@@ -1,0 +1,35 @@
+# Gradle and Android build output (the Gradle wrapper stays in Git)
+.gradle/
+.kotlin/
+build/
+!src/**/build/
+.cxx/
+.externalNativeBuild/
+captures/
+*.apk
+*.aab
+output-metadata.json
+
+# Signing keys: losing or leaking these cannot be undone
+*.jks
+*.keystore
+*.p12
+keystore.properties
+
+# Local settings
+local.properties
+google-services.json
+.env
+.env.*
+!.env.example
+
+# Logs and memory dumps
+*.log
+*.hprof
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
