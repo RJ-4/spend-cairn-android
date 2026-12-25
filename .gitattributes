@@ -1,0 +1,6 @@
+# gradlew runs on Linux in the pipeline, so it must keep LF endings. The .bat file needs CRLF.
+gradlew text eol=lf
+*.bat text eol=crlf
+
+*.jar binary
+*.ttf binary

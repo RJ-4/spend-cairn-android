@@ -6,23 +6,48 @@ Instructions for coding agents working on `spend-cairn-android`, the Android app
 
 ## Status and layout
 
-No code yet. The planned structure is in section 9 of the design. Replace this section with the real layout when the first code is added.
+App skeleton only: the theme and one temporary screen that says whether the server can be reached. No login or expenses yet.
+
+All code is in `app/`, package `io.github.rj_4.spendcairn`:
+
+| Path in `app/src/main/` | Contents |
+|---|---|
+| `java/.../data/` | Retrofit interfaces and repositories |
+| `java/.../ui/theme/` | Taxi colours and fonts |
+| `java/.../ui/status/` | The temporary server status screen. Delete it when real screens replace it. |
+| `res/xml/network_security_config.xml` | HTTPS only. `app/src/debug/` replaces it so the test version can reach the PC. |
+
+Exact versions are in `gradle/libs.versions.toml`. Its comment says why some are not the newest, so read it before you update one.
 
 ## Commands
 
-None yet. Add the commands to build, install, run all tests and run one test with the first code.
+PowerShell, in this folder, with `ANDROID_HOME` set (see `README.md`). Quote every `-P` argument, because PowerShell splits it at the dot.
+
+```powershell
+.\gradlew.bat installDebug                 # build and install the test version
+.\gradlew.bat assembleDebug assembleRelease   # build both versions
+.\gradlew.bat check                        # unit tests, lint, HTTPS check of the real version
+.\gradlew.bat connectedDebugAndroidTest    # UI tests, needs an emulator or phone
+.\gradlew.bat testDebugUnitTest --tests "*ServerStatusViewModelTest"
+.\gradlew.bat connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=io.github.rj_4.spendcairn.ui.status.ServerStatusRouteTest"
+```
+
+`gradlew` must be committed as executable, or Linux cannot run it. This Windows clone ignores file modes, so add it with `git add --chmod=+x gradlew` and check that `git ls-files -s gradlew` shows `100755`.
 
 ## Rules for this code
 
 Section 9 of the design explains these.
 
 - **Structure:** a Compose UI and a ViewModel per screen. ViewModels get data from repositories, which call the API.
+- **Colours** come from `TaxiTheme.colors`, which has the names in `theme.css`. Never write a colour in a screen.
+- **Local network:** Android 17 blocks the PC's address until the user allows "nearby devices". The permission belongs to the test version only, so keep it in `app/src/debug/`.
 - **No expenses on the phone:** no local database or cache of them (APP-4).
 - **Totals come from the server.** The app may repeat the server's checks for quick feedback, but it does not calculate totals.
 - **Amounts:** convert text to paise without floating-point numbers. Show Indian digit grouping, and hide paise when they are zero (MON-9).
 - **No secrets in the APK.** Anyone can open it and read it. The session token is stored encrypted and left out of phone backups.
 - **Unknown fields** in server responses are ignored, so the server can add new ones.
 - **After a save, edit or delete,** reload the home, list and analysis data.
+- **KDoc:** every class, object, interface, function and composable has it, private and test ones too. Say the purpose and use `@param`, `@property`, `@return` and `@throws`. If nothing is thrown, write "Throws no exceptions."
 
 ## Design
 
@@ -34,6 +59,8 @@ Section 9 of the design explains these.
 
 - Unit tests for ViewModels and for converting and showing amounts.
 - UI tests for adding, editing and filtering expenses.
+- ViewModel tests use a fake repository and `runTest`, so delays take no real time. Repository tests use `mockwebserver3`.
+- In Compose UI tests, delays of the screen run on the test clock. Move it with `rule.mainClock.advanceTimeBy`. `Thread.sleep` does not move it, so a test that sleeps and then expects nothing to happen cannot fail.
 
 ## Keeping this file current
 

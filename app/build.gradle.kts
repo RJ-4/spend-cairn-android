@@ -1,0 +1,214 @@
+import com.android.build.api.artifact.SingleArtifact
+import java.io.ByteArrayOutputStream
+import java.net.URI
+import javax.inject.Inject
+import org.gradle.process.ExecOperations
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+/**
+ * Reads the server address for one kind of build from a Gradle property, and checks it, so that a
+ * wrong address stops the build instead of reaching a phone.
+ *
+ * @param property name of the Gradle property, for example `spendcairn.serverUrl`.
+ * @param default address to use when the property is not given.
+ * @param schemes URL schemes that this kind of build allows.
+ * @return the address, ready to be written into `BuildConfig`.
+ * @throws IllegalArgumentException if the address is not a URL with an allowed scheme, a host and
+ *   a final `/`.
+ */
+fun serverUrl(property: String, default: String, schemes: Set<String>): String {
+    val url = providers.gradleProperty(property).getOrElse(default)
+    val parsed = runCatching { URI(url) }.getOrNull()
+    require(parsed?.scheme in schemes && parsed?.host != null && url.endsWith("/")) {
+        "$property must start with ${schemes.joinToString(" or ") { "$it://" }}, name a host and end with /"
+    }
+    return url
+}
+
+android {
+    namespace = "io.github.rj_4.spendcairn"
+    // The installed SDK platform is 37.0.
+    compileSdk {
+        version = release(37)
+    }
+
+    defaultConfig {
+        applicationId = "io.github.rj_4.spendcairn"
+        minSdk = 29
+        targetSdk = 37
+        versionCode = 1
+        versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildTypes {
+        // The test version. It installs next to the real one and uses the server on the PC.
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            val url = serverUrl("spendcairn.testServerUrl", "http://10.0.2.2:8080/", setOf("http", "https"))
+            buildConfigField("String", "SERVER_URL", "\"$url\"")
+        }
+        // The real version. The default address can never be resolved, so no real one is in Git.
+        release {
+            val url = serverUrl("spendcairn.serverUrl", "https://server.invalid/", setOf("https"))
+            buildConfigField("String", "SERVER_URL", "\"$url\"")
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+        compose = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+/**
+ * Fails the build unless the built real version allows HTTPS only. It reads the APK itself, so it
+ * sees what libraries and other source sets merge into it. It follows the manifest to the network
+ * security configuration that the manifest names, and checks every variant of that resource, such
+ * as one for newer Android versions only. What it cannot read counts as a failure.
+ */
+abstract class CheckHttpsOnly : DefaultTask() {
+    /** Folder that holds the built APK. */
+    @get:InputDirectory
+    abstract val apkFolder: DirectoryProperty
+
+    /** The `aapt2` tool of the Android SDK, which reads compiled Android files. */
+    @get:InputFile
+    abstract val aapt2: RegularFileProperty
+
+    /** Runs `aapt2`. Gradle provides it. */
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
+    /**
+     * Checks every network security configuration that the APK's manifest can lead to.
+     *
+     * @throws GradleException if the real version could send plain HTTP.
+     * @throws org.gradle.process.ProcessExecutionException if `aapt2` fails.
+     */
+    @TaskAction
+    fun check() {
+        val apk = apkFolder.get().asFile.listFiles().orEmpty().single { it.extension == "apk" }
+        val files = configurationFiles(apk.path)
+        files.forEach { checkConfiguration(apk.path, it) }
+        logger.lifecycle("HTTPS only: checked ${files.size} network configuration(s) in ${apk.name}")
+    }
+
+    /**
+     * Finds the files behind the resource that the manifest names as network security
+     * configuration.
+     *
+     * @param apk path of the APK.
+     * @return the path inside the APK of every variant of the resource.
+     * @throws GradleException if the manifest names none, or a variant is not a file.
+     * @throws org.gradle.process.ProcessExecutionException if `aapt2` fails.
+     */
+    private fun configurationFiles(apk: String): List<String> {
+        val manifest = dump("dump", "xmltree", apk, "--file", "AndroidManifest.xml")
+        val id = Regex("""android:networkSecurityConfig\(0x[0-9a-f]+\)=@(0x[0-9a-f]+)""")
+            .find(manifest)?.groupValues?.get(1)
+            ?: throw GradleException("The real version has no network security configuration.")
+
+        // Under "resource <id> <name>" there is one line per variant: "(v31) (file) res/x.xml ...".
+        val variants = dump("dump", "resources", apk).lineSequence()
+            .map { it.trim() }
+            .dropWhile { !it.startsWith("resource $id ") }
+            .drop(1)
+            .takeWhile { it.startsWith("(") }
+            .toList()
+        val file = Regex("""\([^)]*\) \(file\) (\S+) type=XML""")
+        val files = variants.mapNotNull { file.matchEntire(it)?.groupValues?.get(1) }
+        if (files.isEmpty() || files.size != variants.size) {
+            throw GradleException("Cannot read the network security configuration $id: $variants")
+        }
+        return files
+    }
+
+    /**
+     * Checks one configuration file. It must forbid plain HTTP by default, and nothing in it may
+     * allow it again.
+     *
+     * @param apk path of the APK.
+     * @param path path of the file inside the APK.
+     * @throws GradleException if the file could let the app send plain HTTP.
+     * @throws org.gradle.process.ProcessExecutionException if `aapt2` fails.
+     */
+    private fun checkConfiguration(apk: String, path: String) {
+        val config = dump("dump", "xmltree", apk, "--file", path)
+        val forbidsByDefault = Regex("""base-config[^\n]*\n\s*A: cleartextTrafficPermitted="?false""")
+            .containsMatchIn(config)
+        // Every value must be the plain word false, not "true" and not a reference to a resource.
+        val onlyForbids = Regex("""cleartextTrafficPermitted=(\S+)""")
+            .findAll(config)
+            .all { it.groupValues[1].trim('"') == "false" }
+        if (!forbidsByDefault || !onlyForbids) {
+            throw GradleException("The real version must forbid plain HTTP. $path is:\n$config")
+        }
+    }
+
+    /**
+     * Runs `aapt2` and collects what it prints.
+     *
+     * @param arguments arguments for `aapt2`.
+     * @return the standard output of the tool.
+     * @throws org.gradle.process.ProcessExecutionException if `aapt2` fails.
+     */
+    private fun dump(vararg arguments: String): String {
+        val output = ByteArrayOutputStream()
+        execOperations.exec {
+            executable = aapt2.get().asFile.path
+            args(*arguments)
+            standardOutput = output
+        }
+        return output.toString(Charsets.UTF_8)
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        val checkHttpsOnly = tasks.register<CheckHttpsOnly>("checkHttpsOnly") {
+            group = "verification"
+            description = "Fails unless the real version allows HTTPS only."
+            apkFolder.set(variant.artifacts.get(SingleArtifact.APK))
+            aapt2.set(sdkComponents.aapt2.flatMap { it.executable })
+        }
+        tasks.named("check") { dependsOn(checkHttpsOnly) }
+    }
+}
+
+dependencies {
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.material3)
+    implementation(libs.activity.compose)
+    implementation(libs.lifecycle.runtime.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.coroutines.android)
+    implementation(libs.serialization.json)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.serialization)
+    implementation(libs.okhttp)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
+
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
+    // Named here because the older version that Compose asks for fails on new Android versions.
+    androidTestImplementation(libs.espresso.core)
+    debugImplementation(libs.compose.ui.test.manifest)
+}

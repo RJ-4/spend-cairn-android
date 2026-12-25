@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SpendCairn</string>
+
+    <!-- The temporary server status screen -->
+    <string name="server_checking_title">Checking the server</string>
+    <string name="server_checking_text">SpendCairn is trying to reach the server.</string>
+    <string name="server_reachable_title">Server reachable</string>
+    <string name="server_reachable_text">SpendCairn can reach the server.</string>
+    <string name="server_unreachable_title">Server not reachable</string>
+    <string name="server_unreachable_text">SpendCairn needs the server to load your expenses. Check your internet connection.</string>
+    <string name="server_check_again">Check again</string>
+</resources>
