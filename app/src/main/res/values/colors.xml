@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only what Android draws before Compose starts. All other colours are in TaxiColors.kt. -->
+<resources>
+    <color name="bg">#FAFAF8</color>
+</resources>
