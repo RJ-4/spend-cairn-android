@@ -38,7 +38,8 @@ PowerShell, in this folder, with `ANDROID_HOME` set (see `README.md`). Quote eve
 
 Section 9 of the design explains these.
 
-- **Structure:** a Compose UI and a ViewModel per screen. ViewModels get data from repositories, which call the API.
+- **Layers:** Compose screen, ViewModel, repository, Retrofit API. A screen shows state and passes on actions, the ViewModel holds the screen's logic, and only repositories call the API.
+- **Packages:** one `ui/<feature>/` per screen or feature, and one shared `data/`, because several screens use the same repository. This differs from "feature, then layer" in the shared rules.
 - **Colours** come from `TaxiTheme.colors`, which has the names in `theme.css`. Never write a colour in a screen.
 - **Local network:** Android 17 blocks the PC's address until the user allows "nearby devices". The permission belongs to the test version only, so keep it in `app/src/debug/`.
 - **No expenses on the phone:** no local database or cache of them (APP-4).
@@ -58,6 +59,7 @@ Section 9 of the design explains these.
 ## Testing
 
 - Unit tests for ViewModels and for converting and showing amounts.
+- Composables do not count towards the 80% coverage, because UI tests check them on an emulator. ViewModels, repositories and amount handling do count.
 - UI tests for adding, editing and filtering expenses.
 - ViewModel tests use a fake repository and `runTest`, so delays take no real time. Repository tests use `mockwebserver3`.
 - In Compose UI tests, delays of the screen run on the test clock. Move it with `rule.mainClock.advanceTimeBy`. `Thread.sleep` does not move it, so a test that sleeps and then expects nothing to happen cannot fail.
