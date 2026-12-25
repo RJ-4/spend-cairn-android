@@ -7,6 +7,156 @@ permissions:
   contents: read
 
 jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Get the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+
+      # Unit tests, lint, the HTTPS check of the real version, and line coverage, which fails
+      # below the minimum in app/build.gradle.kts. --continue still writes the reports then.
+      - name: Run the checks with coverage
+        run: ./gradlew check koverHtmlReport koverXmlReport --continue --no-daemon
+
+      # The two steps below also run after a failure, when the report is needed most.
+      - name: Show coverage in the run's summary
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+
+          report = "app/build/reports/kover/report.xml"
+          if os.path.exists(report):
+              lines = ET.parse(report).getroot().find("counter[@type='LINE']")
+              covered, missed = int(lines.get("covered")), int(lines.get("missed"))
+              print(f"Line coverage: {100 * covered / (covered + missed):.1f}% ({covered} of {covered + missed} lines)")
+          PY
+
+      - name: Publish the test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-report
+          path: |
+            app/build/reports/
+            app/build/test-results/
+          retention-days: 14
+
+  ui-tests:
+    name: UI tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Get the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+
+      # The emulator needs the machine's virtualization, which only root may use by default.
+      - name: Let the emulator use virtualization
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # Gradle creates the emulator that app/build.gradle.kts describes and runs the tests on it.
+      - name: Run the UI tests on an emulator
+        run: ./gradlew pipelineDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect --no-daemon
+
+      - name: Publish the UI test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-test-report
+          path: |
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+          retention-days: 14
+
+  semgrep:
+    name: Semgrep
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # The digest fixes the exact image. Change it together with the version.
+      SEMGREP_IMAGE: semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
+    steps:
+      - name: Get the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Prints every finding and saves them to a file. The next step decides what fails.
+      # Without --strict the scan passes when it cannot parse a file or a rule times out.
+      # --verbose names the file that failed.
+      - name: Scan the code
+        run: |
+          docker run --rm --volume "$PWD:/src" --workdir /src \
+            "$SEMGREP_IMAGE" semgrep scan --config p/default --metrics=off --strict --verbose --disable-version-check \
+            --json-output=semgrep.json
+
+      # Rules use ERROR, HIGH or CRITICAL for what must stop the build (SEC-7). Semgrep's
+      # --severity option cannot select the last two, so the check is made here. A level
+      # that is not in the list fails too.
+      - name: Fail on high and critical findings
+        run: |
+          blocking=$(jq -r '.results[]
+            | select(.extra.severity | IN("INFO", "LOW", "WARNING", "MEDIUM") | not)
+            | "\(.extra.severity) \(.path):\(.start.line) \(.check_id)"' semgrep.json)
+          if [ -n "$blocking" ]; then
+            echo "$blocking"
+            exit 1
+          fi
+
+  trivy:
+    name: Trivy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TRIVY_VERSION: 0.77.0
+      # From the checksums file of that release. Change both together.
+      TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+    steps:
+      - name: Get the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Downloaded and checked here instead of using Trivy's GitHub Action, whose
+      # versions were replaced with harmful ones in March 2026.
+      - name: Install Trivy
+        working-directory: ${{ runner.temp }}
+        run: |
+          file="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -sSfLO "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${file}"
+          echo "${TRIVY_SHA256}  ${file}" | sha256sum --check
+          tar -xzf "$file" trivy
+
+      # Reads app/gradle.lockfile. Test libraries are included because they run on the build machine.
+      - name: Scan the dependencies
+        run: >
+          "$RUNNER_TEMP/trivy" fs --scanners vuln --severity HIGH,CRITICAL --include-dev-deps
+          --exit-code 1 --no-progress --disable-telemetry --skip-version-check .
+
   secrets:
     name: Check for secrets
     runs-on: ubuntu-latest

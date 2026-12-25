@@ -72,6 +72,29 @@ The APKs are in `app/build/outputs/apk/`. The real one is not signed yet, so it 
 
 The unit test report is in `app/build/reports/tests/testDebugUnitTest/`, and the UI test report is in `app/build/reports/androidTests/connected/`.
 
+On every push, GitHub runs both, the UI tests on an emulator that Gradle creates. Each run has the reports as a download. `check` fails if the unit tests cover less than 80% of the lines. Composables, the two files that only draw the screen, the table of colours, `MainActivity` and generated code are not counted; `app/build.gradle.kts` says why. For the coverage report:
+
+```powershell
+.\gradlew.bat koverHtmlReport      # app/build/reports/kover/html/
+```
+
+GitHub also scans the code with [Semgrep](https://semgrep.dev/docs/) and the libraries in `app/gradle.lockfile` with [Trivy](https://trivy.dev/). A high or critical finding fails the run (SEC-7). Both use current rules and vulnerability lists, so a run can fail although nothing here changed. To run the same scans here (they need uv and Trivy installed):
+
+```
+uvx semgrep@1.190.0 scan --config p/default --metrics=off --strict
+trivy fs --scanners vuln --severity HIGH,CRITICAL --include-dev-deps --exit-code 1 .
+```
+
+Semgrep prints findings of every level, and findings alone do not fail it. In CI, a later step fails the run on `ERROR`, `HIGH` and `CRITICAL`.
+
+## Change a library
+
+`app/gradle.lockfile` holds the exact version of every library that the app and its tests run with, and the build fails if it would use another. After adding, removing or updating one, write the file again and commit it:
+
+```powershell
+.\gradlew.bat :app:dependencies --write-locks
+```
+
 ## Technology
 
 Kotlin, Jetpack Compose, Retrofit and OkHttp. Google login with Credential Manager comes later.
