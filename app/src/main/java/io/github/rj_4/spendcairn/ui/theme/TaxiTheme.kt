@@ -71,7 +71,7 @@ fun TaxiTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> 
  * @param dark whether these are the dark colours.
  * @return the Material colour scheme.
  */
-private fun TaxiColors.toColorScheme(dark: Boolean): ColorScheme {
+internal fun TaxiColors.toColorScheme(dark: Boolean): ColorScheme {
     val base = if (dark) darkColorScheme() else lightColorScheme()
     return base.copy(
         primary = act,

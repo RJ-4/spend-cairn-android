@@ -17,6 +17,8 @@ All code is in `app/`, package `io.github.rj_4.spendcairn`:
 | `java/.../ui/status/` | The temporary server status screen. Delete it when real screens replace it. |
 | `res/xml/network_security_config.xml` | HTTPS only. `app/src/debug/` replaces it so the test version can reach the PC. |
 
+`app/gradle.lockfile` lists every library the app and its tests run with. Gradle writes it, not you. When it writes locks, Gradle also writes `settings-gradle.lockfile`, which is committed too.
+
 Exact versions are in `gradle/libs.versions.toml`. Its comment says why some are not the newest, so read it before you update one.
 
 ## Commands
@@ -26,7 +28,10 @@ PowerShell, in this folder, with `ANDROID_HOME` set (see `README.md`). Quote eve
 ```powershell
 .\gradlew.bat installDebug                 # build and install the test version
 .\gradlew.bat assembleDebug assembleRelease   # build both versions
-.\gradlew.bat check                        # unit tests, lint, HTTPS check of the real version
+.\gradlew.bat check                        # unit tests, 80% coverage, lint, HTTPS check of the real version
+.\gradlew.bat koverHtmlReport              # coverage report
+.\gradlew.bat :app:dependencies --write-locks   # after changing a library
+uvx semgrep@1.190.0 scan --config p/default --metrics=off --strict
 .\gradlew.bat connectedDebugAndroidTest    # UI tests, needs an emulator or phone
 .\gradlew.bat testDebugUnitTest --tests "*ServerStatusViewModelTest"
 .\gradlew.bat connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=io.github.rj_4.spendcairn.ui.status.ServerStatusRouteTest"
@@ -60,6 +65,8 @@ Section 9 of the design explains these.
 
 - Unit tests for ViewModels and for converting and showing amounts.
 - Composables do not count towards the 80% coverage, because UI tests check them on an emulator. ViewModels, repositories and amount handling do count.
+- The lambdas inside a composable are not left out by the annotation filter. A new file that only holds a screen or a drawing needs its own line under `kover` in `app/build.gradle.kts`, with the reason.
+- CI runs the UI tests on the managed device `pipeline` (API 34), so they must pass there as well as on your emulator.
 - UI tests for adding, editing and filtering expenses.
 - ViewModel tests use a fake repository and `runTest`, so delays take no real time. Repository tests use `mockwebserver3`.
 - In Compose UI tests, delays of the screen run on the test clock. Move it with `rule.mainClock.advanceTimeBy`. `Thread.sleep` does not move it, so a test that sleeps and then expects nothing to happen cannot fail.
