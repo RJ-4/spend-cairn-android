@@ -59,6 +59,9 @@ android {
         release {
             val url = serverUrl("spendcairn.serverUrl", "https://server.invalid/", setOf("https"))
             buildConfigField("String", "SERVER_URL", "\"$url\"")
+            // Signed with the PC's debug key so that it installs on the owner's phone, until step
+            // 5.6 of the plan creates the app's own key. Do not share an APK signed this way.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 

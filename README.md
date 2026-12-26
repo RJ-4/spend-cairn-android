@@ -61,7 +61,32 @@ The quotes matter in PowerShell. Run `adb reverse` again after you reconnect the
 
 Both can be on one phone. An address must end with `/`. Never commit a real server address.
 
-The APKs are in `app/build/outputs/apk/`. The real one is not signed yet, so it cannot be installed. Signing comes with the first release.
+The APKs are in `app/build/outputs/apk/`.
+
+## Run the real version on your phone
+
+It reaches the server on the internet, over HTTPS only.
+
+1. Add this line, with your server's address, to `.gradle\gradle.properties` in your Windows user folder (`%USERPROFILE%`). Create the file if it is missing. Do not use the `gradle.properties` in this folder, which is in Git.
+
+   ```properties
+   spendcairn.serverUrl=https://YOUR_ADDRESS/
+   ```
+
+2. Connect the phone with USB debugging on, and run this in PowerShell in this folder:
+
+   ```powershell
+   $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"   # where the SDK is
+   .\gradlew.bat installRelease
+   ```
+
+3. Turn Wi-Fi off and open **SpendCairn**. It says **Server reachable**.
+
+Without the line, the app installs but never reaches a server. If it says **Server not reachable** with the line in place, open `https://YOUR_ADDRESS/actuator/health` in the phone's browser. If that does not show `UP` either, the problem is not in the app.
+
+The APK and the files in `app/build/` hold the address, so do not share them.
+
+Until the app has its own signing key (step 5.6 of the [plan](https://github.com/RJ-4/spend-cairn/blob/main/docs/plan.md)), the real version is signed with your PC's debug key. Uninstall it once before you install the first version signed with the app's own key.
 
 ## Tests
 
