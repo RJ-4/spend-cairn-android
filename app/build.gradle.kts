@@ -59,6 +59,9 @@ android {
         release {
             val url = serverUrl("spendcairn.serverUrl", "https://server.invalid/", setOf("https"))
             buildConfigField("String", "SERVER_URL", "\"$url\"")
+            // Signed with the PC's debug key so that it installs on the owner's phone, until step
+            // 5.6 of the plan creates the app's own key. Do not share an APK signed this way.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
@@ -207,8 +210,12 @@ androidComponents {
 // with known flaws. The Android plugin's own tools, such as lint, are not listed: they are not in
 // the app, and their versions change only with the plugin.
 dependencyLocking {
-    // Also fails when the lock file, or a configuration's entry in it, is missing.
-    lockMode = LockMode.STRICT
+    // Strict also fails when the lock file, or a configuration's entry in it, is missing. Android
+    // Studio's project sync cannot use it: it resolves copies of the configurations, which are
+    // locked too but have no entry under their own names. The default mode still checks every
+    // version against the entries that exist. Builds and CI stay strict.
+    val studioSync = providers.systemProperty("idea.sync.active").isPresent
+    lockMode = if (studioSync) LockMode.DEFAULT else LockMode.STRICT
 }
 
 configurations.configureEach {
