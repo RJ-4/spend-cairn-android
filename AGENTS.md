@@ -19,6 +19,8 @@ All code is in `app/`, package `io.github.rj_4.spendcairn`:
 
 `app/gradle.lockfile` lists every library the app and its tests run with. Gradle writes it, not you. When it writes locks, Gradle also writes `settings-gradle.lockfile`, which is committed too.
 
+Android Studio's project sync copies the locked configurations, so locking is not strict during a sync (see `app/build.gradle.kts`). The command line and CI never sync, so open the project in Android Studio and sync it after a change to locking.
+
 Exact versions are in `gradle/libs.versions.toml`. Its comment says why some are not the newest, so read it before you update one.
 
 ## Commands

@@ -67,7 +67,7 @@ The APKs are in `app/build/outputs/apk/`.
 
 It reaches the server on the internet, over HTTPS only.
 
-1. Add this line, with your server's address, to `.gradle\gradle.properties` in your Windows user folder (`%USERPROFILE%`). Create the file if it is missing. Do not use the `gradle.properties` in this folder, which is in Git.
+1. Add this line, with your server's address, to `.gradle\gradle.properties` in your Windows user folder (`%USERPROFILE%`). Create the file if it is missing. Do not use the `gradle.properties` in this folder, which is in Git. The name must be exactly `spendcairn.serverUrl`: `spendcairn.testServerUrl` sets the address of the test version instead.
 
    ```properties
    spendcairn.serverUrl=https://YOUR_ADDRESS/
