@@ -40,14 +40,35 @@ The command line also needs `JAVA_HOME` to point to a JDK 17 or later.
 
 ## Run the test version on a real phone
 
-Connect the phone with USB debugging on. Then let the phone reach your PC through the cable:
+This works the same with a USB cable and with wireless debugging.
 
-```powershell
-& "$env:ANDROID_HOME\platform-tools\adb.exe" reverse tcp:8080 tcp:8080
-.\gradlew.bat installDebug "-Pspendcairn.testServerUrl=http://localhost:8080/"
+**Once:** add this line to `.gradle\gradle.properties` in your Windows user folder (`%USERPROFILE%`). Create the file if it is missing. Without the line, the app calls `http://10.0.2.2:8080/`, which is your PC only on the emulator, and a phone shows **No connection** after a few seconds.
+
+```properties
+spendcairn.testServerUrl=http://localhost:8080/
 ```
 
-The quotes matter in PowerShell. Run `adb reverse` again after you reconnect the phone.
+Then choose **File > Sync Project with Gradle Files** in Android Studio.
+
+**Each time the phone connects:**
+
+1. Start the [backend](https://github.com/RJ-4/spend-cairn-api) on this PC, port 8080.
+2. Connect the phone: plug in the cable with USB debugging on, or turn on **Wireless debugging** in the phone's developer options, on the same Wi-Fi as the PC. The first time, pair it in Android Studio (Device Manager, **Pair Devices Using Wi-Fi**).
+3. In PowerShell on your PC, in any folder, make port 8080 of the phone lead to your PC:
+
+   ```powershell
+   & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" reverse tcp:8080 tcp:8080
+   ```
+
+4. In Android Studio, choose the phone and press **Run**. Or use `.\gradlew.bat installDebug` in PowerShell in this folder.
+
+The link of step 3 is gone when the phone disconnects: after the cable is pulled out, Wi-Fi drops, wireless debugging is turned off, or the phone or PC restarts. If the app says **No connection** again, repeat step 3 and press **Retry**. This shows whether the link is there:
+
+```powershell
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" reverse --list
+```
+
+With more than one device, such as a phone and an emulator, `adb` asks which one. `adb.exe devices` lists their names, and `adb.exe -s NAME reverse tcp:8080 tcp:8080` chooses one. With the line above in place, the emulator needs the link too.
 
 ## Log in with Google on your phone
 
@@ -89,13 +110,7 @@ The privacy notice comes from the backend (step 2.6 of the plan). The login scre
    .\gradlew.bat bootRun --no-daemon
    ```
 
-5. Connect the phone with USB debugging on, and run this in PowerShell in this folder. `adb reverse` lets the phone reach port 8080 of your PC through the cable.
-
-   ```powershell
-   $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"   # where the SDK is
-   & "$env:ANDROID_HOME\platform-tools\adb.exe" reverse tcp:8080 tcp:8080
-   .\gradlew.bat installDebug "-Pspendcairn.testServerUrl=http://localhost:8080/"
-   ```
+5. Connect the phone and install the app, as [Run the test version on a real phone](#run-the-test-version-on-a-real-phone) describes.
 
 6. Open **SpendCairn Test**, allow **nearby devices** if it asks, and tap **Continue with Google**. The screen then shows your name. An address that is not on the list sees **SpendCairn is not open yet**.
 
@@ -109,7 +124,13 @@ spendcairn.googleClientId=YOUR_WEB_CLIENT_ID.apps.googleusercontent.com
 
 Without the line the app builds, but Google login fails.
 
-Google Cloud also needs one **Android** client ID for each version, with its ID from the table below and the SHA-1 fingerprint of the key that signs it. Both are signed with your PC's debug key for now. The app does not use these two IDs.
+Google Cloud also needs one **Android** client ID for each version, with its ID from the table below and the SHA-1 fingerprint of the key that signs it. Both are signed with your PC's debug key for now. You write these two IDs nowhere: Google itself uses them to recognise the app.
+
+| Client in Google Cloud | Type | Where its ID goes |
+|---|---|---|
+| Server | Web | `spendcairn.googleClientId` here, and `SPENDCAIRN_GOOGLE_CLIENT_ID` of the backend. The same ID in both, for the test version and the real one. |
+| Test version | Android, `io.github.rj_4.spendcairn.debug` | Nowhere |
+| Real version | Android, `io.github.rj_4.spendcairn` | Nowhere |
 
 ## The two versions
 
@@ -118,7 +139,7 @@ Google Cloud also needs one **Android** client ID for each version, with its ID 
 | Build | `.\gradlew.bat assembleDebug` | `.\gradlew.bat assembleRelease` |
 | Name and ID | SpendCairn Test, `io.github.rj_4.spendcairn.debug` | SpendCairn, `io.github.rj_4.spendcairn` |
 | Server | `http://10.0.2.2:8080/` (your PC, seen from the emulator) | `https://server.invalid/`, which never answers |
-| To use another server | `"-Pspendcairn.testServerUrl=..."` | `"-Pspendcairn.serverUrl=https://.../"` |
+| To use another server | `spendcairn.testServerUrl` | `spendcairn.serverUrl` |
 | Plain HTTP | Only to `10.0.2.2` and `localhost` | Never |
 
 Both can be on one phone. An address must end with `/`. Never commit a real server address.
@@ -135,7 +156,7 @@ It reaches the server on the internet, over HTTPS only.
    spendcairn.serverUrl=https://YOUR_ADDRESS/
    ```
 
-2. Connect the phone with USB debugging on, and run this in PowerShell in this folder:
+2. Connect the phone by cable or with wireless debugging, and run this in PowerShell in this folder:
 
    ```powershell
    $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"   # where the SDK is
