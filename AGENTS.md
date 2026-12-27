@@ -6,13 +6,13 @@ Instructions for coding agents working on `spend-cairn-android`, the Android app
 
 ## Status and layout
 
-The theme and login: the logic, and the screens for it. After login a temporary screen shows the name and "Log out", until Home replaces it. No expenses yet.
+The theme and login: the logic, and the screens for it. After login a temporary screen shows the name and "Log out", until Home replaces it. Amounts can be shown and read, but no screen does so yet, and there are no expenses yet.
 
 All code is in `app/`, package `io.github.rj_4.spendcairn`:
 
 | Path in `app/src/main/` | Contents |
 |---|---|
-| `java/.../data/` | Retrofit interfaces and repositories, the encrypted token store and Google sign-in |
+| `java/.../data/` | Retrofit interfaces and repositories, the encrypted token store, Google sign-in and amounts (`Amounts.kt`) |
 | `java/.../ui/session/` | `SessionViewModel` and `SessionState` (login, logout, the privacy notice and what blocks the app) and their screens |
 | `java/.../ui/theme/` | Taxi colours and fonts |
 | `res/xml/network_security_config.xml` | HTTPS only. `app/src/debug/` replaces it so the test version can reach the PC. |
@@ -51,7 +51,7 @@ Section 9 of the design explains these.
 - **Local network:** Android 17 blocks the PC's address until the user allows "nearby devices". The permission belongs to the test version only, so keep it in `app/src/debug/`.
 - **No expenses on the phone:** no local database or cache of them (APP-4).
 - **Totals come from the server.** The app may repeat the server's checks for quick feedback, but it does not calculate totals.
-- **Amounts:** convert between text and `BigDecimal`, never through floating-point numbers, and compare with `compareTo`. Show Indian digit grouping, and hide paise when they are zero (MON-9).
+- **Amounts:** show, read and send them with the functions in `data/Amounts.kt`, never through floating-point numbers or a locale's formatter, and compare with `compareTo`. In its patterns write `[0-9]`: on Android `\d` also matches digits of other scripts, which the unit tests on the PC do not show.
 - **No secrets in the APK.** Anyone can open it and read it. The session token is stored encrypted and left out of phone backups.
 - **API calls** go through `apiClient`, which adds the app version and the token, and `apiCall` or `apiCommand`, which turn errors into `ApiFailure`.
 - **The Google Web client ID** is the Gradle property `spendcairn.googleClientId`, kept with the server's address. It ends up in the APK, but never in Git.
