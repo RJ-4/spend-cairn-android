@@ -2,7 +2,7 @@
 
 The Android app of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal expense tracker for users in India. A user logs in, records expenses, and sees what they really spent, separately from money they paid for others and expect back.
 
-**Status:** login is being built. The app has the login screen and the screens for "not open yet", "update required" and "no connection". The privacy notice screen is a placeholder, and after login a temporary screen shows your name with **Log out**. There are no expenses yet.
+**Status:** login is being built. The app has the login screen, the privacy notice and the screens for "not open yet", "update required" and "no connection". After login a temporary screen shows your name with **Log out**. There are no expenses yet.
 
 ## What it will do
 
@@ -53,7 +53,7 @@ The quotes matter in PowerShell. Run `adb reverse` again after you reconnect the
 
 This is a real Google login with the test version, against the backend on your PC. It needs a backend with login sessions (step 2.3 of the [plan](https://github.com/RJ-4/spend-cairn/blob/main/docs/plan.md)), which the branch `feat/20-phase-2-login` has. With an older one, the app says that it could not log you in.
 
-Until the backend has the privacy notice (step 2.6), the login screen says that the privacy notice could not be loaded and that you will be asked to accept it after you log in. With such a backend, nothing asks you to accept it.
+The privacy notice comes from the backend (step 2.6 of the plan). The login screen links to it, and your first login with **Continue with Google** accepts it. When its version goes up, the app shows the new text the next time you open it, with a button to accept it and one to log out instead. With a backend that does not have the notice yet, the login screen says that it could not be loaded, and nothing asks you to accept it.
 
 **Once**
 

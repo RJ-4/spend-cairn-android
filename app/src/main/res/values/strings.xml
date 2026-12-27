@@ -21,6 +21,8 @@
     <!-- Privacy notice -->
     <string name="notice_accept">I am 18 or older, and I accept</string>
     <string name="notice_accepting">Saving your answer</string>
+    <string name="notice_decline">Do not accept and log out</string>
+    <string name="notice_changed">The notice has changed. Read the new text before you accept it.</string>
     <string name="notice_back">Back</string>
     <string name="notice_problem">Your answer could not be saved. Try again.</string>
 

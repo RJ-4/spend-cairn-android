@@ -97,6 +97,9 @@ private class FakeAccounts : AccountRepository {
     var acceptance: ApiResult<Unit> = ApiResult.Success(Unit)
     val accepted = mutableListOf<Int>()
 
+    /** While set, an acceptance stays unanswered until the test completes it. */
+    var saving: CompletableDeferred<Unit>? = null
+
     /**
      * Gives the account that the test set.
      *
@@ -118,13 +121,13 @@ private class FakeAccounts : AccountRepository {
     /**
      * Records the version. After a success the account has accepted it.
      *
-     * Throws no exceptions.
-     *
      * @param version the accepted version.
      * @return [acceptance].
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      */
     override suspend fun acceptNotice(version: Int): ApiResult<Unit> {
         accepted += version
+        saving?.await()
         val user = account
         if (acceptance is ApiResult.Success && user is ApiResult.Success) {
             account = ApiResult.Success(user.value.copy(acceptedNoticeVersion = version))
@@ -408,7 +411,10 @@ class SessionViewModelTest {
         accounts.currentNotice = ApiResult.Success(newer)
         accounts.acceptance = ApiResult.Failure(ApiFailure.NoticeOutdated)
 
-        assertEquals(SessionState.NoticeRequired(newer), tapGoogle(viewModel))
+        assertEquals(
+            SessionState.NoticeRequired(newer, problem = ApiFailure.NoticeOutdated),
+            tapGoogle(viewModel),
+        )
     }
 
     /**
@@ -456,6 +462,155 @@ class SessionViewModelTest {
     }
 
     /**
+     * The acceptance that goes with the tap fails: the notice screen says so, and only a tap on
+     * its button tries again.
+     *
+     * @throws AssertionError if the problem is lost or something is sent without a tap.
+     */
+    @Test
+    fun `AUTH-5 a failed acceptance after the login can be tried again`() = runTest {
+        accounts.account = ApiResult.Success(NEW_USER)
+        val failure = ApiFailure.Other("INTERNAL_SERVER_ERROR")
+        accounts.acceptance = ApiResult.Failure(failure)
+        val viewModel = open()
+
+        assertEquals(SessionState.NoticeRequired(NOTICE, problem = failure), tapGoogle(viewModel))
+        assertEquals(listOf(2), accounts.accepted)
+
+        accounts.acceptance = ApiResult.Success(Unit)
+        viewModel.acceptNotice()
+        advanceUntilIdle()
+        assertEquals(listOf(2, 2), accounts.accepted)
+        assertEquals(SessionState.LoggedIn("Asha"), viewModel.state.value)
+    }
+
+    /**
+     * A user who is in meets a raised version the next time the app is opened.
+     *
+     * @throws AssertionError if the user is let in without the new notice.
+     */
+    @Test
+    fun `PRIV-2 a raised version is asked for on the next start`() = runTest {
+        auth.token = true
+        assertEquals(SessionState.LoggedIn("Asha"), open().state.value)
+
+        val newer = NOTICE.copy(version = 3)
+        accounts.currentNotice = ApiResult.Success(newer)
+        accounts.account = ApiResult.Success(ACCEPTED.copy(noticeVersion = 3))
+
+        assertEquals(SessionState.NoticeRequired(newer), open().state.value)
+        assertEquals(emptyList<Int>(), accounts.accepted)
+    }
+
+    /**
+     * A server that refuses a call until the notice is accepted leads to the notice.
+     *
+     * @throws AssertionError if another screen is shown.
+     */
+    @Test
+    fun `PRIV-2 a 403 NOTICE_REQUIRED shows the notice`() = runTest {
+        auth.token = true
+        accounts.account = ApiResult.Failure(ApiFailure.NoticeRequired)
+
+        assertEquals(SessionState.NoticeRequired(NOTICE), open().state.value)
+        assertEquals(true, auth.token)
+        assertEquals(emptyList<Int>(), accounts.accepted)
+    }
+
+    /**
+     * A notice without a title or text is never linked to, shown or accepted.
+     *
+     * @throws AssertionError if an empty notice can be accepted.
+     */
+    @Test
+    fun `AUTH-5 an empty notice is never accepted`() = runTest {
+        for (empty in listOf(
+            Notice(2, "Privacy", emptyList()),
+            Notice(2, "Privacy", listOf("", "  ")),
+            Notice(2, " ", listOf("Made-up text.")),
+        )) {
+            accounts.currentNotice = ApiResult.Success(empty)
+            accounts.account = ApiResult.Success(NEW_USER)
+            auth.token = false
+            val viewModel = open()
+            assertEquals(SessionState.LoggedOut(notice = null), viewModel.state.value)
+
+            assertEquals(SessionState.Unavailable(ApiFailure.Other(null)), tapGoogle(viewModel))
+            viewModel.acceptNotice()
+            advanceUntilIdle()
+
+            assertEquals(emptyList<Int>(), accounts.accepted)
+        }
+    }
+
+    /**
+     * After an outdated version, a newer notice that cannot be loaded leaves nothing to accept.
+     *
+     * @throws AssertionError if the old notice can still be accepted.
+     */
+    @Test
+    fun `AUTH-5 a newer notice that cannot be loaded cannot be accepted`() = runTest {
+        auth.token = true
+        accounts.account = ApiResult.Success(OUTDATED)
+        val viewModel = open()
+        accounts.currentNotice = ApiResult.Failure(ApiFailure.Other(null))
+        accounts.acceptance = ApiResult.Failure(ApiFailure.NoticeOutdated)
+
+        viewModel.acceptNotice()
+        advanceUntilIdle()
+        viewModel.acceptNotice()
+        advanceUntilIdle()
+
+        assertEquals(SessionState.Unavailable(ApiFailure.Other(null)), viewModel.state.value)
+        assertEquals(listOf(2), accounts.accepted)
+    }
+
+    /**
+     * Not accepting is logging out.
+     *
+     * @throws AssertionError if the session is kept or something is accepted.
+     */
+    @Test
+    fun `AUTH-5 not accepting the notice logs out`() = runTest {
+        auth.token = true
+        accounts.account = ApiResult.Success(OUTDATED)
+        val viewModel = open()
+
+        viewModel.logOut()
+        advanceUntilIdle()
+
+        assertEquals(SessionState.LoggedOut(NOTICE), viewModel.state.value)
+        assertEquals(1, auth.logouts)
+        assertEquals(1, cleared)
+        assertEquals(emptyList<Int>(), accounts.accepted)
+    }
+
+    /**
+     * While the answer is saved, the screen says so and further taps do nothing.
+     *
+     * @throws AssertionError if it is sent twice or the user is logged out meanwhile.
+     */
+    @Test
+    fun `AUTH-5 taps while the answer is saved do nothing`() = runTest {
+        auth.token = true
+        accounts.account = ApiResult.Success(OUTDATED)
+        val viewModel = open()
+        accounts.saving = CompletableDeferred()
+
+        viewModel.acceptNotice()
+        advanceUntilIdle()
+        assertEquals(SessionState.NoticeRequired(NOTICE, accepting = true), viewModel.state.value)
+        viewModel.acceptNotice()
+        viewModel.logOut()
+        accounts.saving?.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf(2), accounts.accepted)
+        assertEquals(0, auth.logouts)
+        assertEquals(SessionState.LoggedIn("Asha"), viewModel.state.value)
+    }
+
+    /**
      * An outdated version loads the new notice, and an ended session leads to login.
      *
      * @throws AssertionError if the wrong screen follows.
@@ -471,7 +626,12 @@ class SessionViewModelTest {
 
         viewModel.acceptNotice()
         advanceUntilIdle()
-        assertEquals(SessionState.NoticeRequired(newer), viewModel.state.value)
+        // The new text is on the screen, and nothing has accepted it yet.
+        assertEquals(
+            SessionState.NoticeRequired(newer, problem = ApiFailure.NoticeOutdated),
+            viewModel.state.value,
+        )
+        assertEquals(listOf(2), accounts.accepted)
 
         accounts.acceptance = ApiResult.Failure(ApiFailure.Unauthenticated)
         viewModel.acceptNotice()

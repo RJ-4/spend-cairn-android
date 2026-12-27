@@ -26,11 +26,13 @@ sealed interface SessionState {
     data object NotOpen : SessionState
 
     /**
-     * The privacy notice screen, with an explicit accept button.
+     * The privacy notice screen, with an explicit accept button and a button that does not accept
+     * and logs out.
      *
      * @property notice the notice to show.
      * @property accepting whether the acceptance is being sent.
      * @property problem why the last attempt did not work, or `null`.
+     *   [ApiFailure.NoticeOutdated] means that [notice] is a newer text than the one before.
      */
     data class NoticeRequired(
         val notice: Notice,

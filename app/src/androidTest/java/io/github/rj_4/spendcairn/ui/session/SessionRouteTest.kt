@@ -204,6 +204,23 @@ class SessionRouteTest {
     }
 
     /**
+     * Logs out from the notice without accepting it.
+     *
+     * @throws AssertionError if the button does not reach the ViewModel, or something is accepted.
+     */
+    @Test
+    fun auth5_notAcceptingTheNoticeLogsOut() {
+        server.token = true
+        server.account = ApiResult.Success(Account("Asha", noticeVersion = 1))
+        open()
+
+        tap("Do not accept and log out")
+
+        waitFor("Continue with Google")
+        assertEquals(listOf("logOut", "clearGoogle"), server.asked)
+    }
+
+    /**
      * Asks again after "Retry".
      *
      * @throws AssertionError if the button does not reach the ViewModel.

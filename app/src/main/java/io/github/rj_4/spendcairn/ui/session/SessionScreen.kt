@@ -60,7 +60,7 @@ fun SessionRoute(viewModel: SessionViewModel, google: GoogleSignIn, installedVer
  * @param onContinueWithGoogle called when the user taps "Continue with Google".
  * @param onAcceptNotice called when the user accepts the notice and confirms the age.
  * @param onRetry called when the user taps "Retry".
- * @param onLogOut called when the user taps "Log out".
+ * @param onLogOut called when the user taps "Log out", or does not accept the notice.
  * @param onUseAnotherAccount called when the user taps "Use another account".
  * @param modifier changes the size or place of the screen.
  */
@@ -97,13 +97,14 @@ fun SessionScreen(
             enabled = !state.accepting,
             problem = state.problem?.let {
                 stringResource(
-                    if (it is ApiFailure.RateLimited) {
-                        R.string.problem_too_many_tries
-                    } else {
-                        R.string.notice_problem
+                    when (it) {
+                        ApiFailure.NoticeOutdated -> R.string.notice_changed
+                        is ApiFailure.RateLimited -> R.string.problem_too_many_tries
+                        else -> R.string.notice_problem
                     },
                 )
             },
+            onDecline = onLogOut,
         )
         is SessionState.LoggedIn -> MessageScreen(
             pile = Pile.LoggedIn,
