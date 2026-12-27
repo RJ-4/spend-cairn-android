@@ -6,13 +6,14 @@ Instructions for coding agents working on `spend-cairn-android`, the Android app
 
 ## Status and layout
 
-App skeleton only: the theme and one temporary screen that says whether the server can be reached. No login or expenses yet.
+The theme, one temporary screen that says whether the server can be reached, and the logic behind login. No login screens or expenses yet: `MainActivity` does not use `SessionViewModel`.
 
 All code is in `app/`, package `io.github.rj_4.spendcairn`:
 
 | Path in `app/src/main/` | Contents |
 |---|---|
-| `java/.../data/` | Retrofit interfaces and repositories |
+| `java/.../data/` | Retrofit interfaces and repositories, the encrypted token store and Google sign-in |
+| `java/.../ui/session/` | `SessionViewModel` and `SessionState`: login, logout, the privacy notice and what blocks the app |
 | `java/.../ui/theme/` | Taxi colours and fonts |
 | `java/.../ui/status/` | The temporary server status screen. Delete it when real screens replace it. |
 | `res/xml/network_security_config.xml` | HTTPS only. `app/src/debug/` replaces it so the test version can reach the PC. |
@@ -53,6 +54,8 @@ Section 9 of the design explains these.
 - **Totals come from the server.** The app may repeat the server's checks for quick feedback, but it does not calculate totals.
 - **Amounts:** convert between text and `BigDecimal`, never through floating-point numbers, and compare with `compareTo`. Show Indian digit grouping, and hide paise when they are zero (MON-9).
 - **No secrets in the APK.** Anyone can open it and read it. The session token is stored encrypted and left out of phone backups.
+- **API calls** go through `apiClient`, which adds the app version and the token, and `apiCall` or `apiCommand`, which turn errors into `ApiFailure`.
+- **The Google Web client ID** is the Gradle property `spendcairn.googleClientId`, kept with the server's address. It ends up in the APK, but never in Git.
 - **The server's address** is in `gradle.properties` in the owner's user folder (see `README.md`). Never open or print that file. A build of the real version holds the address, so never print or search its built files. When you build it, also with `check`, pass `"-Pspendcairn.serverUrl=https://server.invalid/"`, which overrides the file.
 - **Unknown fields** in server responses are ignored, so the server can add new ones.
 - **After a save, edit or delete,** reload the home, list and analysis data.
@@ -71,7 +74,8 @@ Section 9 of the design explains these.
 - The lambdas inside a composable are not left out by the annotation filter. A new file that only holds a screen or a drawing needs its own line under `kover` in `app/build.gradle.kts`, with the reason.
 - CI runs the UI tests on the managed device `pipeline` (API 34), so they must pass there as well as on your emulator.
 - UI tests for adding, editing and filtering expenses.
-- ViewModel tests use a fake repository and `runTest`, so delays take no real time. Repository tests use `mockwebserver3`.
+- ViewModel tests use a fake repository and `runTest`, so delays take no real time. A ViewModel that uses `viewModelScope` also needs `Dispatchers.setMain`. Repository tests use `mockwebserver3`, and API tests extend `FakeServerTest`.
+- Android's Keystore, Credential Manager and the Google ID library do not run in unit tests. Instrumented tests check them. Google ID tokens in tests are put together at run time, because the library refuses other texts and a written one could look like a leaked secret.
 - In Compose UI tests, delays of the screen run on the test clock. Move it with `rule.mainClock.advanceTimeBy`. `Thread.sleep` does not move it, so a test that sleeps and then expects nothing to happen cannot fail.
 
 ## Keeping this file current

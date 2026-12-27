@@ -31,6 +31,22 @@ fun serverUrl(property: String, default: String, schemes: Set<String>): String {
     return url
 }
 
+/**
+ * Reads the Web client ID of the Google Cloud project from the Gradle property
+ * `spendcairn.googleClientId`, which is kept on the PC and not in Git.
+ *
+ * @return the client ID, or an empty text when the property is not given. Such a build cannot log
+ *   in with Google.
+ * @throws IllegalArgumentException if the value has characters that no client ID has.
+ */
+fun googleClientId(): String {
+    val id = providers.gradleProperty("spendcairn.googleClientId").getOrElse("")
+    require(id.matches(Regex("[A-Za-z0-9._-]*"))) {
+        "spendcairn.googleClientId must be the client ID alone, without quotes or spaces"
+    }
+    return id
+}
+
 android {
     namespace = "io.github.rj_4.spendcairn"
     // The installed SDK platform is 37.0.
@@ -45,6 +61,7 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "GOOGLE_CLIENT_ID", "\"${googleClientId()}\"")
     }
 
     buildTypes {
@@ -261,6 +278,15 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.coroutines.android)
+    implementation(libs.credentials)
+    implementation(libs.credentials.play.services)
+    implementation(libs.googleid)
+    constraints {
+        // Without this the app is compiled against Fragment 1.2.5 but runs with 1.5.7, which
+        // Google's sign-in libraries bring. Lint sees the old one and fails the build, because
+        // versions before 1.3.0 break permission requests. This compiles with what runs.
+        implementation(libs.fragment)
+    }
     implementation(libs.serialization.json)
     implementation(libs.retrofit)
     implementation(libs.retrofit.serialization)
