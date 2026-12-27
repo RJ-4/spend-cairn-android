@@ -51,7 +51,9 @@ The quotes matter in PowerShell. Run `adb reverse` again after you reconnect the
 
 ## Log in with Google on your phone
 
-This is a real Google login with the test version, against the backend on your PC. It needs a backend with login sessions and the privacy notice (steps 2.3 and 2.6 of the [plan](https://github.com/RJ-4/spend-cairn/blob/main/docs/plan.md)). With an older one, the app says that it could not log you in.
+This is a real Google login with the test version, against the backend on your PC. It needs a backend with login sessions (step 2.3 of the [plan](https://github.com/RJ-4/spend-cairn/blob/main/docs/plan.md)), which the branch `feat/20-phase-2-login` has. With an older one, the app says that it could not log you in.
+
+Until the backend has the privacy notice (step 2.6), the login screen says that the privacy notice could not be loaded and that you will be asked to accept it after you log in. With such a backend, nothing asks you to accept it.
 
 **Once**
 
