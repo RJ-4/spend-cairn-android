@@ -3,6 +3,7 @@ package io.github.rj_4.spendcairn.data
 import kotlinx.serialization.Serializable
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.Header
 import retrofit2.http.POST
 
 /**
@@ -35,11 +36,13 @@ interface AuthApi {
     /**
      * Ends the session of the token that the request carries.
      *
+     * @param authorization `Bearer` and the token. It is passed here because the token is already
+     *   deleted from the phone, so the client does not add it.
      * @return the whole response, so that errors can be read.
      * @throws java.io.IOException if the server cannot be reached or does not answer in time.
      */
     @POST("api/v1/auth/logout")
-    suspend fun logout(): Response<Unit>
+    suspend fun logout(@Header("Authorization") authorization: String): Response<Unit>
 }
 
 /**

@@ -1,9 +1,14 @@
 package io.github.rj_4.spendcairn.data
 
 import java.io.IOException
+import java.time.Duration
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -113,7 +118,7 @@ class HttpAuthRepositoryTest : FakeServerTest() {
     }
 
     /**
-     * Checks that logout tells the server with the token and then deletes it.
+     * Checks that logout tells the server with the token and deletes it.
      *
      * @throws AssertionError if the server is not told or the token stays.
      * @throws InterruptedException if interrupted while reading the request.
@@ -130,6 +135,44 @@ class HttpAuthRepositoryTest : FakeServerTest() {
         assertEquals("/api/v1/auth/logout", request.url.encodedPath)
         assertEquals("Bearer made-up-token", request.headers["Authorization"])
         assertNull(tokens.token)
+    }
+
+    /**
+     * Checks that the token is gone while the server has not answered yet, so that an app whose
+     * process ends during the wait stays logged out. The fake server holds the request until an
+     * answer is queued.
+     *
+     * @throws AssertionError if the token is still stored, or no request arrives.
+     * @throws InterruptedException if interrupted while waiting for the request.
+     */
+    @Test
+    fun `AUTH-6 logout deletes the token before the server answers`() = runBlocking {
+        tokens.token = "made-up-token"
+        val auth = HttpAuthRepository(
+            client(Duration.ofSeconds(30)).create(AuthApi::class.java),
+            tokens,
+        )
+
+        val logout = launch(Dispatchers.IO) { auth.logOut() }
+        val request = server.takeRequest(10, TimeUnit.SECONDS)
+
+        assertNotNull(request)
+        assertNull(tokens.token)
+        assertTrue(logout.isActive)
+        answer(204)
+        logout.join()
+    }
+
+    /**
+     * Checks that the server is not asked to end a session when there is no token.
+     *
+     * @throws AssertionError if a request is sent.
+     */
+    @Test
+    fun `AUTH-6 logout without a token does not ask the server`() {
+        runBlocking { auth().logOut() }
+
+        assertEquals(0, server.requestCount)
     }
 
     /**

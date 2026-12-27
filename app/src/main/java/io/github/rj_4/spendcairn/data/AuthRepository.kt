@@ -38,8 +38,9 @@ interface AuthRepository {
     suspend fun logIn(idToken: String): ApiResult<Unit>
 
     /**
-     * Tells the server to end the session, and deletes the token on the phone even if the server
-     * cannot be reached or the caller is cancelled.
+     * Deletes the token on the phone, and then tells the server to end the session. The token is
+     * gone before the server is asked, so it is gone even if the server cannot be reached, the
+     * caller is cancelled or the app's process ends while waiting.
      *
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      */
@@ -100,16 +101,14 @@ class HttpAuthRepository(
         }
 
     /**
-     * Ends the session on the server, and deletes the token whatever the server says.
+     * Deletes the token, and then ends its session on the server, whatever the server says. Without
+     * a stored token the server is not asked.
      *
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      */
     override suspend fun logOut() {
-        try {
-            apiCommand { api.logout() }
-        } finally {
-            withContext(NonCancellable) { forgetSession() }
-        }
+        val token = withContext(NonCancellable + disk) { tokens.read().also { tokens.clear() } }
+        if (token != null) apiCommand { api.logout("Bearer $token") }
     }
 
     /**

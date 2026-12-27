@@ -74,7 +74,7 @@ Section 9 of the design explains these.
 - The lambdas inside a composable are not left out by the annotation filter. A new file that only holds a screen or a drawing needs its own line under `kover` in `app/build.gradle.kts`, with the reason.
 - CI runs the UI tests on the managed device `pipeline` (API 34), so they must pass there as well as on your emulator.
 - UI tests for adding, editing and filtering expenses.
-- ViewModel tests use a fake repository and `runTest`, so delays take no real time. A ViewModel that uses `viewModelScope` also needs `Dispatchers.setMain`. Repository tests use `mockwebserver3`, and API tests extend `FakeServerTest`.
+- ViewModel tests use a fake repository and `runTest`, so delays take no real time. A ViewModel that uses `viewModelScope` also needs `Dispatchers.setMain`. Repository tests use `mockwebserver3`, and API tests extend `FakeServerTest`. Its server holds a request until an answer is queued, so a test can check what has happened while the app still waits.
 - Android's Keystore, Credential Manager and the Google ID library do not run in unit tests. Instrumented tests check them. Google ID tokens in tests are put together at run time, because the library refuses other texts and a written one could look like a leaked secret.
 - In Compose UI tests, delays of the screen run on the test clock. Move it with `rule.mainClock.advanceTimeBy`. `Thread.sleep` does not move it, so a test that sleeps and then expects nothing to happen cannot fail.
 

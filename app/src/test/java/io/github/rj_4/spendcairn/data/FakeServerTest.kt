@@ -63,13 +63,14 @@ abstract class FakeServerTest {
      *
      * Throws no exceptions.
      *
+     * @param timeout longest time one call may take.
      * @return the client.
      */
-    protected fun client() = apiClient(
+    protected fun client(timeout: Duration = Duration.ofMillis(500)) = apiClient(
         server.url("/").toString(),
         "0.1.0-debug",
         tokens,
-        Duration.ofMillis(500),
+        timeout,
     )
 
     /**
