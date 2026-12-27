@@ -2,7 +2,7 @@
 
 The Android app of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal expense tracker for users in India. A user logs in, records expenses, and sees what they really spent, separately from money they paid for others and expect back.
 
-**Status:** app skeleton. It has the look (colours and fonts) and one temporary screen that says whether the server can be reached. There is no login and there are no expenses yet.
+**Status:** login is being built. The logic behind it (the calls to the server, the encrypted session token and Google sign-in) is there, but no screen uses it yet: the app still shows one temporary screen that says whether the server can be reached. There are no expenses yet.
 
 ## What it will do
 
@@ -48,6 +48,18 @@ Connect the phone with USB debugging on. Then let the phone reach your PC throug
 ```
 
 The quotes matter in PowerShell. Run `adb reverse` again after you reconnect the phone.
+
+## Set up Google login
+
+Both versions need the **Web** client ID of the Google Cloud project. The server checks the login against it. It is not committed, so add this line to `.gradle\gradle.properties` in your Windows user folder (`%USERPROFILE%`), without quotes:
+
+```properties
+spendcairn.googleClientId=YOUR_WEB_CLIENT_ID.apps.googleusercontent.com
+```
+
+Without the line the app builds, but Google login fails.
+
+Google Cloud also needs one **Android** client ID for each version, with its ID from the table below and the SHA-1 fingerprint of the key that signs it. Both are signed with your PC's debug key for now. The app does not use these two IDs.
 
 ## The two versions
 
@@ -122,7 +134,7 @@ Semgrep prints findings of every level, and findings alone do not fail it. In CI
 
 ## Technology
 
-Kotlin, Jetpack Compose, Retrofit and OkHttp. Google login with Credential Manager comes later.
+Kotlin, Jetpack Compose, Retrofit, OkHttp, and Credential Manager for Google login.
 
 The fonts are [Hind](https://github.com/google/fonts/tree/main/ofl/hind) and [Laila](https://github.com/google/fonts/tree/main/ofl/laila), under the SIL Open Font License. The licences are in `app/src/main/assets/licenses/`.
 
