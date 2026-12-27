@@ -51,7 +51,7 @@ Section 9 of the design explains these.
 - **Local network:** Android 17 blocks the PC's address until the user allows "nearby devices". The permission belongs to the test version only, so keep it in `app/src/debug/`.
 - **No expenses on the phone:** no local database or cache of them (APP-4).
 - **Totals come from the server.** The app may repeat the server's checks for quick feedback, but it does not calculate totals.
-- **Amounts:** convert text to paise without floating-point numbers. Show Indian digit grouping, and hide paise when they are zero (MON-9).
+- **Amounts:** convert between text and `BigDecimal`, never through floating-point numbers, and compare with `compareTo`. Show Indian digit grouping, and hide paise when they are zero (MON-9).
 - **No secrets in the APK.** Anyone can open it and read it. The session token is stored encrypted and left out of phone backups.
 - **The server's address** is in `gradle.properties` in the owner's user folder (see `README.md`). Never open or print that file. A build of the real version holds the address, so never print or search its built files. When you build it, also with `check`, pass `"-Pspendcairn.serverUrl=https://server.invalid/"`, which overrides the file.
 - **Unknown fields** in server responses are ignored, so the server can add new ones.
