@@ -254,10 +254,14 @@ kover {
                 // Android creates it, so a unit test cannot run it. The UI tests check the screen it
                 // shows, but not the activity itself.
                 classes("io.github.rj_4.spendcairn.MainActivity*")
-                // A screen and a drawing. What these files hold outside the composables only
-                // serves them, and the UI tests and screenshots check it.
-                classes("io.github.rj_4.spendcairn.ui.status.ServerStatusScreenKt*")
-                classes("io.github.rj_4.spendcairn.ui.status.CairnPictureKt*")
+                // Screens and a drawing. What these files hold outside the composables only
+                // serves them, such as the choice of words, and the UI tests and screenshots check
+                // it.
+                classes("io.github.rj_4.spendcairn.ui.session.*ScreenKt*")
+                classes("io.github.rj_4.spendcairn.ui.session.PartsKt*")
+                classes("io.github.rj_4.spendcairn.ui.session.StonePileKt*")
+                // The sizes of the drawn piles of stones, with no logic.
+                classes("io.github.rj_4.spendcairn.ui.session.Pile")
                 // A table of colours, with no logic.
                 classes("io.github.rj_4.spendcairn.ui.theme.TaxiColors*")
             }

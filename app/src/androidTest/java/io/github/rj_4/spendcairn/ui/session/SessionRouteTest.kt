@@ -1,0 +1,222 @@
+package io.github.rj_4.spendcairn.ui.session
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import io.github.rj_4.spendcairn.data.Account
+import io.github.rj_4.spendcairn.data.AccountRepository
+import io.github.rj_4.spendcairn.data.ApiFailure
+import io.github.rj_4.spendcairn.data.ApiResult
+import io.github.rj_4.spendcairn.data.AuthRepository
+import io.github.rj_4.spendcairn.data.GoogleSignInResult
+import io.github.rj_4.spendcairn.data.Notice
+import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+
+/** A server and a phone that answer what the test says, and record what was asked of them. */
+private class FakeSession : AuthRepository, AccountRepository {
+    @Volatile var token = false
+    @Volatile var login: ApiResult<Unit> = ApiResult.Success(Unit)
+    @Volatile var account: ApiResult<Account> =
+        ApiResult.Success(Account("Asha", noticeVersion = 1, acceptedNoticeVersion = 1))
+    @Volatile var currentNotice: ApiResult<Notice> =
+        ApiResult.Success(Notice(1, "Privacy notice", listOf("Made-up text.")))
+    val asked = mutableListOf<String>()
+
+    /**
+     * Says whether there is a token.
+     *
+     * Throws no exceptions.
+     *
+     * @return [token].
+     */
+    override suspend fun hasSession() = token
+
+    /**
+     * Gives a made-up one-time value.
+     *
+     * Throws no exceptions.
+     *
+     * @return the value.
+     */
+    override suspend fun newNonce(): ApiResult<String> = ApiResult.Success("made-up-nonce")
+
+    /**
+     * Records the login and gives the answer that the test set.
+     *
+     * Throws no exceptions.
+     *
+     * @param idToken the token.
+     * @return [login].
+     */
+    override suspend fun logIn(idToken: String): ApiResult<Unit> {
+        asked += "logIn $idToken"
+        if (login is ApiResult.Success) token = true
+        return login
+    }
+
+    /** Records a logout. Throws no exceptions. */
+    override suspend fun logOut() {
+        asked += "logOut"
+        token = false
+    }
+
+    /** Records that the token was deleted. Throws no exceptions. */
+    override suspend fun forgetSession() {
+        asked += "forgetSession"
+        token = false
+    }
+
+    /**
+     * Gives the account that the test set.
+     *
+     * Throws no exceptions.
+     *
+     * @return [account].
+     */
+    override suspend fun me() = account
+
+    /**
+     * Gives the notice that the test set.
+     *
+     * Throws no exceptions.
+     *
+     * @return [currentNotice].
+     */
+    override suspend fun notice() = currentNotice
+
+    /**
+     * Records the acceptance. After it the account has accepted that version.
+     *
+     * Throws no exceptions.
+     *
+     * @param version the accepted version.
+     * @return success.
+     */
+    override suspend fun acceptNotice(version: Int): ApiResult<Unit> {
+        asked += "accept $version"
+        account = ApiResult.Success(Account("Asha", noticeVersion = 1, acceptedNoticeVersion = version))
+        return ApiResult.Success(Unit)
+    }
+}
+
+/**
+ * Tests that the buttons of the screens reach the ViewModel, in a real activity with a fake server
+ * and a fake Google sign-in.
+ */
+class SessionRouteTest {
+    /** Draws composables in an empty activity. */
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val server = FakeSession()
+
+    /** Shows the screens with the fakes. Throws no exceptions. */
+    private fun open() {
+        val viewModel = SessionViewModel(server, server) { server.asked += "clearGoogle" }
+        rule.setContent {
+            TaxiTheme {
+                SessionRoute(viewModel, { GoogleSignInResult.IdToken("made-up") }, "0.1.0")
+            }
+        }
+    }
+
+    /**
+     * Waits for a text and taps it.
+     *
+     * @param text the whole text of a button.
+     * @throws androidx.compose.ui.test.ComposeTimeoutException if the text does not appear in time.
+     */
+    private fun tap(text: String) {
+        waitFor(text)
+        rule.onNodeWithText(text).performClick()
+    }
+
+    /**
+     * Waits until a text is on the screen.
+     *
+     * @param text the whole text.
+     * @throws androidx.compose.ui.test.ComposeTimeoutException if the text does not appear in time.
+     */
+    private fun waitFor(text: String) {
+        rule.waitUntil("'$text' is shown", 5_000) {
+            rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /**
+     * Logs in with the Google button and out with "Log out".
+     *
+     * @throws AssertionError if a button does not reach the ViewModel.
+     */
+    @Test
+    fun auth6_logsInWithTheGoogleButtonAndOutWithLogOut() {
+        open()
+
+        tap("Continue with Google")
+        waitFor("Hello, Asha")
+        tap("Log out")
+
+        waitFor("Continue with Google")
+        assertEquals(listOf("logIn made-up", "logOut", "clearGoogle"), server.asked)
+    }
+
+    /**
+     * Returns to the login screen from "not open".
+     *
+     * @throws AssertionError if the button does not reach the ViewModel.
+     */
+    @Test
+    fun auth3_useAnotherAccountReturnsToTheLoginScreen() {
+        server.login = ApiResult.Failure(ApiFailure.NotOpen)
+        open()
+
+        tap("Continue with Google")
+        tap("Use another account")
+
+        waitFor("Continue with Google")
+        assertEquals(listOf("logIn made-up", "forgetSession", "clearGoogle"), server.asked)
+    }
+
+    /**
+     * Shows the notice to a user who accepted an older one, and accepts it on the tap only.
+     *
+     * @throws AssertionError if it is accepted without the tap, or the tap does not reach the
+     *   ViewModel.
+     */
+    @Test
+    fun auth5_anAccountWithoutTheCurrentNoticeAcceptsWithTheButton() {
+        server.token = true
+        server.account = ApiResult.Success(Account("Asha", noticeVersion = 1))
+        open()
+
+        waitFor("I am 18 or older, and I accept")
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), server.asked)
+        tap("I am 18 or older, and I accept")
+
+        waitFor("Hello, Asha")
+        assertEquals(listOf("accept 1"), server.asked)
+    }
+
+    /**
+     * Asks again after "Retry".
+     *
+     * @throws AssertionError if the button does not reach the ViewModel.
+     */
+    @Test
+    fun app3_retryAsksTheServerAgain() {
+        server.currentNotice = ApiResult.Failure(ApiFailure.NoConnection)
+        open()
+        waitFor("No connection")
+
+        server.currentNotice = ApiResult.Success(Notice(1, "Privacy notice", emptyList()))
+        tap("Retry")
+
+        waitFor("Continue with Google")
+    }
+}
