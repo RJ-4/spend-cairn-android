@@ -133,3 +133,15 @@ val DarkTaxiColors = TaxiColors(
     t3 = Color(0xFF1A1A18),
     t4 = Color(0xFF1A1A18),
 )
+
+// The "Continue with Google" button. Google's branding rules fix its colours, and `app.css` of the
+// design has the same ones for light and dark.
+
+/** Background of the Google button. */
+val GoogleButtonFill = Color(0xFFFFFFFF)
+
+/** Text of the Google button. */
+val GoogleButtonText = Color(0xFF1F1F1F)
+
+/** Outline of the Google button. */
+val GoogleButtonEdge = Color(0xFF747775)

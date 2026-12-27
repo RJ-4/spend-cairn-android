@@ -6,15 +6,15 @@ Instructions for coding agents working on `spend-cairn-android`, the Android app
 
 ## Status and layout
 
-App skeleton only: the theme and one temporary screen that says whether the server can be reached. No login or expenses yet.
+The theme and login: the logic, and the screens for it. After login a temporary screen shows the name and "Log out", until Home replaces it. No expenses yet.
 
 All code is in `app/`, package `io.github.rj_4.spendcairn`:
 
 | Path in `app/src/main/` | Contents |
 |---|---|
-| `java/.../data/` | Retrofit interfaces and repositories |
+| `java/.../data/` | Retrofit interfaces and repositories, the encrypted token store and Google sign-in |
+| `java/.../ui/session/` | `SessionViewModel` and `SessionState` (login, logout, the privacy notice and what blocks the app) and their screens |
 | `java/.../ui/theme/` | Taxi colours and fonts |
-| `java/.../ui/status/` | The temporary server status screen. Delete it when real screens replace it. |
 | `res/xml/network_security_config.xml` | HTTPS only. `app/src/debug/` replaces it so the test version can reach the PC. |
 
 `app/gradle.lockfile` lists every library the app and its tests run with. Gradle writes it, not you. When it writes locks, Gradle also writes `settings-gradle.lockfile`, which is committed too.
@@ -35,8 +35,8 @@ PowerShell, in this folder, with `ANDROID_HOME` set (see `README.md`). Quote eve
 .\gradlew.bat :app:dependencies --write-locks   # after changing a library
 uvx semgrep@1.190.0 scan --config p/default --metrics=off --strict
 .\gradlew.bat connectedDebugAndroidTest    # UI tests, needs an emulator or phone
-.\gradlew.bat testDebugUnitTest --tests "*ServerStatusViewModelTest"
-.\gradlew.bat connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=io.github.rj_4.spendcairn.ui.status.ServerStatusRouteTest"
+.\gradlew.bat testDebugUnitTest --tests "*SessionViewModelTest"
+.\gradlew.bat connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=io.github.rj_4.spendcairn.ui.session.SessionRouteTest"
 ```
 
 `gradlew` must be committed as executable, or Linux cannot run it. This Windows clone ignores file modes, so add it with `git add --chmod=+x gradlew` and check that `git ls-files -s gradlew` shows `100755`.
@@ -53,7 +53,11 @@ Section 9 of the design explains these.
 - **Totals come from the server.** The app may repeat the server's checks for quick feedback, but it does not calculate totals.
 - **Amounts:** convert between text and `BigDecimal`, never through floating-point numbers, and compare with `compareTo`. Show Indian digit grouping, and hide paise when they are zero (MON-9).
 - **No secrets in the APK.** Anyone can open it and read it. The session token is stored encrypted and left out of phone backups.
+- **API calls** go through `apiClient`, which adds the app version and the token, and `apiCall` or `apiCommand`, which turn errors into `ApiFailure`.
+- **The Google Web client ID** is the Gradle property `spendcairn.googleClientId`, kept with the server's address. It ends up in the APK, but never in Git.
 - **The server's address** is in `gradle.properties` in the owner's user folder (see `README.md`). Never open or print that file. A build of the real version holds the address, so never print or search its built files. When you build it, also with `check`, pass `"-Pspendcairn.serverUrl=https://server.invalid/"`, which overrides the file.
+- **The privacy notice** is accepted only by a tap: the button of the notice screen, or "Continue with Google" for a user who never accepted one. A notice without a title or text counts as not loaded. No screen calls an endpoint that can answer `NOTICE_REQUIRED` yet. The first one that does must pass it to `SessionViewModel`, which shows the notice.
+- **To reset a remembered value,** such as a scroll position, give it to `rememberSaveable` as an input. `key()` around `rememberScrollState()` crashed Compose when a longer text replaced a shorter one.
 - **Unknown fields** in server responses are ignored, so the server can add new ones.
 - **After a save, edit or delete,** reload the home, list and analysis data.
 - **KDoc:** every class, object, interface, function and composable has it, private and test ones too. Say the purpose and use `@param`, `@property`, `@return` and `@throws`. If nothing is thrown, write "Throws no exceptions."
@@ -63,16 +67,22 @@ Section 9 of the design explains these.
 - `../designs/final/README.md` has the rules for colours, type and shapes, and lists what is not designed yet. The pictures are in `../designs/final/screens/`.
 - If a picture and the specification disagree about what the app does, the specification wins.
 - Every screen must work in light and dark mode, with larger text and with TalkBack. Colour is never the only signal (UX-1, UX-2).
+- To compare screenshots with the pictures, give the emulator the design's size of 360 x 800 dp: `adb shell wm size 720x1600` and `adb shell wm density 320`, and `reset` afterwards.
+- Compose never makes a line lower than its font, whatever `lineHeight` says. Laila is 1.55 em high and the design's headings 1.15 to 1.25, so make the space around a heading smaller.
 
 ## Testing
 
 - Unit tests for ViewModels and for converting and showing amounts.
 - Composables do not count towards the 80% coverage, because UI tests check them on an emulator. ViewModels, repositories and amount handling do count.
-- The lambdas inside a composable are not left out by the annotation filter. A new file that only holds a screen or a drawing needs its own line under `kover` in `app/build.gradle.kts`, with the reason.
+- The lambdas inside a composable are not left out by the annotation filter. `*Screen.kt` in `ui/session/` is left out already. Another file that only holds a screen or a drawing needs its own line under `kover` in `app/build.gradle.kts`, with the reason.
+- A UI test that changes a screen's state also changes what the app would, such as the number of paragraphs. A crash showed only then.
 - CI runs the UI tests on the managed device `pipeline` (API 34), so they must pass there as well as on your emulator.
 - UI tests for adding, editing and filtering expenses.
-- ViewModel tests use a fake repository and `runTest`, so delays take no real time. Repository tests use `mockwebserver3`.
+- ViewModel tests use a fake repository and `runTest`, so delays take no real time. A ViewModel that uses `viewModelScope` also needs `Dispatchers.setMain`. Repository tests use `mockwebserver3`, and API tests extend `FakeServerTest`. Its server holds a request until an answer is queued, so a test can check what has happened while the app still waits.
+- Android's Keystore, Credential Manager and the Google ID library do not run in unit tests. Instrumented tests check them. Google ID tokens in tests are put together at run time, because the library refuses other texts and a written one could look like a leaked secret.
 - In Compose UI tests, delays of the screen run on the test clock. Move it with `rule.mainClock.advanceTimeBy`. `Thread.sleep` does not move it, so a test that sleeps and then expects nothing to happen cannot fail.
+- To check that something is seen when it appears, such as a problem, use `assertIsDisplayed()` without `performScrollTo()` first. Scrolling to it hid a message that was off the screen.
+- Before a test calls the activity directly, such as for the back button, assert on what the last tap should show. Only the test's own finders wait for the screen to be drawn again.
 
 ## Keeping this file current
 

@@ -9,24 +9,27 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import io.github.rj_4.spendcairn.ui.status.ServerStatusRoute
-import io.github.rj_4.spendcairn.ui.status.ServerStatusViewModel
+import io.github.rj_4.spendcairn.data.CredentialManagerGoogleSignIn
+import io.github.rj_4.spendcairn.ui.session.SessionRoute
+import io.github.rj_4.spendcairn.ui.session.SessionViewModel
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 
 /**
  * The only activity of the app. It draws the theme and the current screen.
  */
 class MainActivity : ComponentActivity() {
-    private val viewModel: ServerStatusViewModel by viewModels {
-        ServerStatusViewModel.factory(BuildConfig.SERVER_URL)
+    private val viewModel: SessionViewModel by viewModels {
+        SessionViewModel.factory(this, BuildConfig.SERVER_URL, BuildConfig.VERSION_NAME)
     }
 
-    // Nothing to do with the answer: the screen checks the server again when it is back in front.
+    // The first calls were blocked without the permission, so they are made again.
     private val askForPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+            if (allowed) viewModel.retry()
+        }
 
     /**
-     * Shows the screen.
+     * Shows the screen of the session.
      *
      * Throws no exceptions.
      *
@@ -35,9 +38,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        val google = CredentialManagerGoogleSignIn(this, BuildConfig.GOOGLE_CLIENT_ID)
         setContent {
             TaxiTheme {
-                ServerStatusRoute(viewModel)
+                SessionRoute(viewModel, google, BuildConfig.VERSION_NAME)
             }
         }
         if (savedInstanceState == null) askForLocalNetworkAccess()
