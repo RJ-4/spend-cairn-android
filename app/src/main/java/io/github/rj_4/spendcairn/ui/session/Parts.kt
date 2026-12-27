@@ -1,5 +1,6 @@
 package io.github.rj_4.spendcairn.ui.session
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -9,11 +10,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -28,20 +31,39 @@ import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 internal val Corners = RoundedCornerShape(8.dp)
 
 /**
- * The main button at the bottom of a screen: black in light mode, yellow in dark mode.
+ * A button at the bottom of a screen. The main one is black in light mode and yellow in dark mode.
+ * A second one below it has only an outline, as `.btn.ghost` in the design.
  *
  * Throws no exceptions.
  *
  * @param text what the button does.
  * @param onClick called when the user taps it.
- * @param enabled whether it can be tapped. The [text] must then say why not.
+ * @param enabled whether it can be tapped. The text of the screen's main button must then say why
+ *   not.
+ * @param outlined whether it is the second button.
  */
 @Composable
-internal fun FootButton(text: String, onClick: () -> Unit, enabled: Boolean = true) {
+internal fun FootButton(
+    text: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    outlined: Boolean = false,
+) {
     Button(
         onClick = onClick,
         enabled = enabled,
         shape = Corners,
+        border = if (outlined) BorderStroke(1.5.dp, TaxiTheme.colors.edge) else null,
+        colors = if (outlined) {
+            ButtonDefaults.buttonColors(
+                containerColor = Color.Transparent,
+                contentColor = TaxiTheme.colors.ink,
+                disabledContainerColor = Color.Transparent,
+                disabledContentColor = TaxiTheme.colors.mute,
+            )
+        } else {
+            ButtonDefaults.buttonColors()
+        },
         modifier = Modifier
             .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 6.dp)
             .fillMaxWidth()

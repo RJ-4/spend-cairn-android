@@ -81,7 +81,8 @@ class SessionViewModel(
     fun acceptNotice() = act { accept() }
 
     /**
-     * Ends the session on the server and on the phone.
+     * Ends the session on the server and on the phone. It is also how a user does not accept the
+     * notice.
      *
      * Throws no exceptions.
      */
@@ -147,13 +148,27 @@ class SessionViewModel(
     }
 
     /**
+     * Gets the current notice. A notice without a title or without text is a failure, so that it
+     * is never shown, linked to or accepted.
+     *
+     * @return the notice, or why there is none.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    private suspend fun loadNotice(): ApiResult<Notice> {
+        val answer = accounts.notice()
+        val empty = answer is ApiResult.Success &&
+            (answer.value.title.isBlank() || answer.value.paragraphs.all { it.isBlank() })
+        return if (empty) ApiResult.Failure(ApiFailure.Other(null)) else answer
+    }
+
+    /**
      * Loads the notice and shows the login screen with it. Without the notice the screen is still
      * shown, unless there is no connection or the app is too old.
      *
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      */
     private suspend fun showLogin() {
-        when (val answer = accounts.notice()) {
+        when (val answer = loadNotice()) {
             is ApiResult.Success -> mutableState.value = SessionState.LoggedOut(answer.value)
             is ApiResult.Failure -> when (answer.failure) {
                 ApiFailure.NoConnection, is ApiFailure.UpdateRequired -> show(answer.failure)
@@ -165,11 +180,13 @@ class SessionViewModel(
     /**
      * Loads the notice and shows the screen that asks to accept it.
      *
+     * @param problem why the screen is shown again, or `null`.
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      */
-    private suspend fun showNotice() {
-        when (val answer = accounts.notice()) {
-            is ApiResult.Success -> mutableState.value = SessionState.NoticeRequired(answer.value)
+    private suspend fun showNotice(problem: ApiFailure? = null) {
+        when (val answer = loadNotice()) {
+            is ApiResult.Success ->
+                mutableState.value = SessionState.NoticeRequired(answer.value, problem = problem)
             is ApiResult.Failure -> when (answer.failure) {
                 // Asking for the notice again would go round in circles.
                 ApiFailure.NoticeRequired, ApiFailure.NoticeOutdated ->
@@ -191,7 +208,9 @@ class SessionViewModel(
                 auth.forgetSession()
                 showLogin()
             }
-            ApiFailure.NoticeRequired, ApiFailure.NoticeOutdated -> showNotice()
+            ApiFailure.NoticeRequired -> showNotice()
+            // The new text is loaded first, and the screen says that it changed.
+            ApiFailure.NoticeOutdated -> showNotice(failure)
             ApiFailure.NotOpen -> mutableState.value = SessionState.NotOpen
             ApiFailure.NoConnection -> mutableState.value = SessionState.NoConnection
             is ApiFailure.UpdateRequired ->
@@ -260,7 +279,8 @@ class SessionViewModel(
         }
         when (val answer = accounts.acceptNotice(notice.version)) {
             is ApiResult.Success -> mutableState.value = SessionState.LoggedIn(account.displayName)
-            is ApiResult.Failure -> show(answer.failure)
+            is ApiResult.Failure ->
+                acceptanceFailed(SessionState.NoticeRequired(notice), answer.failure)
         }
     }
 
@@ -274,11 +294,23 @@ class SessionViewModel(
         mutableState.value = screen.copy(accepting = true, problem = null)
         when (val answer = accounts.acceptNotice(screen.notice.version)) {
             is ApiResult.Success -> start()
-            is ApiResult.Failure -> when (answer.failure) {
-                is ApiFailure.RateLimited, is ApiFailure.Other ->
-                    mutableState.value = screen.copy(accepting = false, problem = answer.failure)
-                else -> show(answer.failure)
-            }
+            is ApiResult.Failure -> acceptanceFailed(screen, answer.failure)
+        }
+    }
+
+    /**
+     * Shows the notice screen with the problem, so that the user can tap again, or the screen
+     * that belongs to the failure.
+     *
+     * @param screen the notice screen to stay on.
+     * @param failure why the acceptance was not recorded.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    private suspend fun acceptanceFailed(screen: SessionState.NoticeRequired, failure: ApiFailure) {
+        when (failure) {
+            is ApiFailure.RateLimited, is ApiFailure.Other ->
+                mutableState.value = screen.copy(accepting = false, problem = failure)
+            else -> show(failure)
         }
     }
 

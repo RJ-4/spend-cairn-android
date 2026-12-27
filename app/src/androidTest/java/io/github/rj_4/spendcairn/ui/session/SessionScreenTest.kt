@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
@@ -33,6 +35,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.rj_4.spendcairn.data.ApiFailure
@@ -56,6 +59,16 @@ private const val CONSENT =
 /** The text of the button that accepts the notice. */
 private const val ACCEPT = "I am 18 or older, and I accept"
 
+/** The text of the button that does not accept it. */
+private const val DECLINE = "Do not accept and log out"
+
+/** A made-up notice that is longer than a screen. */
+private val LONG_NOTICE = Notice(
+    3,
+    "Privacy notice",
+    List(12) { "Made-up paragraph ${it + 1}. It says nothing real, and it is here to fill the screen." },
+)
+
 /** Tests what each state of the session shows, and what its buttons do. */
 class SessionScreenTest {
     /** Draws composables in an empty activity. */
@@ -73,14 +86,20 @@ class SessionScreenTest {
      * @param first the state.
      * @param dark whether to use dark mode.
      * @param fontScale text size setting of the phone. 2 is the largest.
+     * @param height height of the screen. A phone on its side has little.
      */
-    private fun show(first: SessionState, dark: Boolean = false, fontScale: Float = 1f) {
+    private fun show(
+        first: SessionState,
+        dark: Boolean = false,
+        fontScale: Float = 1f,
+        height: Dp = 640.dp,
+    ) {
         state = first
         rule.setContent {
             val density = LocalDensity.current.density
             CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
                 TaxiTheme(dark = dark) {
-                    Box(Modifier.size(360.dp, 640.dp)) {
+                    Box(Modifier.size(360.dp, height)) {
                         SessionScreen(
                             state = state,
                             installedVersion = "1.0.0",
@@ -95,6 +114,9 @@ class SessionScreenTest {
             }
         }
     }
+
+    /** Matches what TalkBack announces as a button. */
+    private val isButton = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
 
     /**
      * Finds a text.
@@ -173,7 +195,8 @@ class SessionScreenTest {
         text("And a second one.").assertIsDisplayed()
         // Reading it accepts nothing.
         text(ACCEPT).assertDoesNotExist()
-        text("Back").performClick()
+        text(DECLINE).assertDoesNotExist()
+        text("Back").assert(isButton).performClick()
 
         text("Continue with Google").assertIsDisplayed()
         assertEquals(emptyList<String>(), tapped)
@@ -317,6 +340,47 @@ class SessionScreenTest {
     }
 
     /**
+     * Checks that the notice can be refused, which logs out, and that TalkBack gets two buttons.
+     *
+     * @throws AssertionError if the button is missing or does something else.
+     */
+    @Test
+    fun auth5_theNoticeCanBeRefusedByLoggingOut() {
+        show(SessionState.NoticeRequired(NOTICE))
+
+        text(ACCEPT).assert(isButton)
+        text(DECLINE).assert(isButton).assertHeightIsAtLeast(50.dp).performClick()
+
+        assertEquals(listOf("logOut"), tapped)
+    }
+
+    /**
+     * Checks that a newer text, which has more paragraphs, says that it changed, starts at the top
+     * and is accepted only by another tap.
+     *
+     * @throws AssertionError if the change is not said, or something is tapped by itself.
+     */
+    @Test
+    fun priv2_aChangedNoticeSaysSoAndStartsAtTheTop() {
+        val old = LONG_NOTICE.copy(version = 2, paragraphs = LONG_NOTICE.paragraphs.dropLast(1))
+        show(SessionState.NoticeRequired(old))
+        rule.onNodeWithText("Made-up paragraph 11.", substring = true).performScrollTo()
+        text("Privacy notice").assertIsNotDisplayed()
+
+        // The same steps as in the app: the answer is sent, then the newer text arrives.
+        state = SessionState.NoticeRequired(old, accepting = true)
+        text("Saving your answer").assertIsNotEnabled()
+        state = SessionState.NoticeRequired(LONG_NOTICE, problem = ApiFailure.NoticeOutdated)
+
+        text("The notice has changed. Read the new text before you accept it.")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        text("Privacy notice").assertIsDisplayed()
+        text(ACCEPT).assertIsEnabled()
+        assertEquals(emptyList<String>(), tapped)
+    }
+
+    /**
      * Checks that a running acceptance is said in words and cannot be sent twice.
      *
      * @throws AssertionError if the button does not wait.
@@ -326,6 +390,7 @@ class SessionScreenTest {
         show(SessionState.NoticeRequired(NOTICE, accepting = true))
 
         text("Saving your answer").assertIsNotEnabled()
+        text(DECLINE).assertIsNotEnabled()
     }
 
     /**
@@ -476,6 +541,64 @@ class SessionScreenTest {
     }
 
     /**
+     * Checks that a long notice can be read to its end with the largest text, in dark mode, with
+     * both buttons in reach.
+     *
+     * @throws AssertionError if text or a button cannot be reached.
+     */
+    @Test
+    fun priv1_aLongNoticeCanBeReadWithTheLargestText() {
+        show(SessionState.NoticeRequired(LONG_NOTICE), dark = true, fontScale = 2f)
+
+        assertHeading("Privacy notice")
+        text("Privacy notice").assertIsDisplayed()
+        rule.onNodeWithText("Made-up paragraph 12.", substring = true)
+            .performScrollTo().assertIsDisplayed()
+        text(ACCEPT).assertIsDisplayed().assertHeightIsAtLeast(50.dp)
+        text(DECLINE).assertIsDisplayed().assertHeightIsAtLeast(50.dp)
+    }
+
+    /**
+     * Checks that on a short screen with the largest text the notice can still be read, because
+     * the buttons then scroll with it instead of covering it.
+     *
+     * @throws AssertionError if text or a button cannot be reached.
+     */
+    @Test
+    fun ux2_onAShortScreenTheNoticeAndItsButtonsScrollTogether() {
+        show(
+            SessionState.NoticeRequired(NOTICE, problem = ApiFailure.Other(null)),
+            fontScale = 2f,
+            height = 320.dp,
+        )
+
+        text("And a second one.").performScrollTo().assertIsDisplayed()
+        text("Your answer could not be saved. Try again.").performScrollTo().assertIsDisplayed()
+        text(ACCEPT).performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(50.dp)
+        text(DECLINE).performScrollTo().assertIsDisplayed().performClick()
+
+        assertEquals(listOf("logOut"), tapped)
+    }
+
+    /**
+     * Checks that the notice screen uses the light page colour in light mode.
+     *
+     * @throws AssertionError if the colour differs.
+     */
+    @Test
+    fun ux1_theNoticeUsesTheLightColours() =
+        assertPageColour(dark = false, LightTaxiColors, SessionState.NoticeRequired(NOTICE))
+
+    /**
+     * Checks that the notice screen uses the dark page colour in dark mode.
+     *
+     * @throws AssertionError if the colour differs.
+     */
+    @Test
+    fun ux1_theNoticeUsesTheDarkColours() =
+        assertPageColour(dark = true, DarkTaxiColors, SessionState.NoticeRequired(NOTICE))
+
+    /**
      * Checks that light mode uses the light page colour.
      *
      * @throws AssertionError if the colour differs.
@@ -492,14 +615,19 @@ class SessionScreenTest {
     fun ux1_darkModeUsesTheDarkColours() = assertPageColour(dark = true, DarkTaxiColors)
 
     /**
-     * Draws the login screen and looks at its top corner.
+     * Draws a screen and looks at its top corner.
      *
      * @param dark whether to use dark mode.
      * @param colors colours that the page must have.
+     * @param screen the screen to draw, the login screen by default.
      * @throws AssertionError if the colour differs.
      */
-    private fun assertPageColour(dark: Boolean, colors: TaxiColors) {
-        show(SessionState.LoggedOut(NOTICE), dark = dark)
+    private fun assertPageColour(
+        dark: Boolean,
+        colors: TaxiColors,
+        screen: SessionState = SessionState.LoggedOut(NOTICE),
+    ) {
+        show(screen, dark = dark)
 
         val pixel = rule.onRoot().captureToImage().toPixelMap()[2, 2]
 
