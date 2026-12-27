@@ -15,6 +15,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -37,8 +38,9 @@ private val SHORT_SCREEN = 480.dp
  * not drawn in the design, so it follows the other message screens.
  *
  * The text scrolls, and the buttons stay at the bottom. On a short screen, such as a phone on its
- * side, fixed buttons could leave no room for the text, so they scroll with it instead. A new
- * version of the notice starts at the top.
+ * side, fixed buttons could leave no room for the text, so they scroll with it instead. A problem
+ * is then said above the title, and the screen goes to the top when one arrives, so that it is seen.
+ * A new version of the notice starts at the top.
  *
  * Throws no exceptions.
  *
@@ -71,12 +73,19 @@ internal fun NoticeScreen(
         // Starts at the top again when the version changes. Not with key() around
         // rememberScrollState(): that crashed Compose when a longer text arrived.
         val scroll = rememberSaveable(notice.version, saver = ScrollState.Saver) { ScrollState(0) }
-        val foot: @Composable () -> Unit = {
-            // Shows where the text ends.
-            HorizontalDivider(color = TaxiTheme.colors.line)
+        // On a short screen the foot is below the text, where a problem would not be seen.
+        LaunchedEffect(problem) {
+            if (short && problem != null) scroll.scrollTo(0)
+        }
+        val message: @Composable () -> Unit = {
             if (problem != null) {
                 ErrorMessage(problem, Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp))
             }
+        }
+        val foot: @Composable () -> Unit = {
+            // Shows where the text ends.
+            HorizontalDivider(color = TaxiTheme.colors.line)
+            if (!short) message()
             FootButton(button, onClick, enabled)
             if (onDecline != null) {
                 FootButton(stringResource(R.string.notice_decline), onDecline, enabled, outlined = true)
@@ -84,6 +93,7 @@ internal fun NoticeScreen(
         }
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
+                if (short) message()
                 Column(Modifier.padding(horizontal = 18.dp, vertical = 24.dp)) {
                     Text(
                         text = notice.title,

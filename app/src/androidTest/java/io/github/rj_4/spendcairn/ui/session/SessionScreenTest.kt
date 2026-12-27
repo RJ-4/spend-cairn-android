@@ -581,6 +581,36 @@ class SessionScreenTest {
     }
 
     /**
+     * Checks that on a short screen a problem is in sight as soon as it appears: when the screen
+     * opens with it, when an answer that was sent from the bottom fails, and when a newer text
+     * arrives. Nothing is scrolled to the message first.
+     *
+     * @throws AssertionError if the message is out of sight.
+     */
+    @Test
+    fun ux2_onAShortScreenAProblemIsSeenWhenItAppears() {
+        val failed = "Your answer could not be saved. Try again."
+        val changed = "The notice has changed. Read the new text before you accept it."
+        val old = LONG_NOTICE.copy(version = 2, paragraphs = LONG_NOTICE.paragraphs.dropLast(1))
+        // As after "Continue with Google", when the acceptance fails.
+        show(SessionState.NoticeRequired(old, problem = ApiFailure.Other(null)), height = 320.dp)
+        text(failed).assertIsDisplayed()
+
+        text(ACCEPT).performScrollTo()
+        state = SessionState.NoticeRequired(old, accepting = true)
+        text("Saving your answer").assertIsDisplayed()
+        state = SessionState.NoticeRequired(old, problem = ApiFailure.Other(null))
+        text(failed).assertIsDisplayed()
+
+        text(ACCEPT).performScrollTo()
+        state = SessionState.NoticeRequired(old, accepting = true)
+        text("Saving your answer").assertIsDisplayed()
+        state = SessionState.NoticeRequired(LONG_NOTICE, problem = ApiFailure.NoticeOutdated)
+        text(changed).assertIsDisplayed()
+        assertEquals(emptyList<String>(), tapped)
+    }
+
+    /**
      * Checks that the notice screen uses the light page colour in light mode.
      *
      * @throws AssertionError if the colour differs.
