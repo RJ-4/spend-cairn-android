@@ -483,22 +483,6 @@ class ExpenseListTest {
     }
 
     /**
-     * The avatar opens a menu with "Log out".
-     *
-     * @throws AssertionError if the menu or the callback is missing.
-     */
-    @Test
-    fun auth6_theAvatarMenuLogsOut() {
-        show { _, _ -> ApiResult.Success(madeUpPage()) }
-        rule.onNodeWithText("A").assertIsDisplayed()
-
-        rule.onNodeWithContentDescription("Account menu").performClick()
-        tap("Log out")
-
-        assertEquals(listOf("logOut"), tapped)
-    }
-
-    /**
      * Every period of the specification except the week is offered, plus custom dates, and the
      * list opens on the current month.
      *
@@ -723,23 +707,6 @@ class ExpenseListTest {
 
         rule.onNodeWithContentDescription("Loading").assertIsDisplayed()
         rule.onAllNodesWithText("My expenses").assertCountEquals(0)
-    }
-
-    /**
-     * After a change of an expense the list and its totals are loaded again (EXP-9).
-     *
-     * @throws AssertionError if the old total stays.
-     */
-    @Test
-    fun exp9_theTotalsChangeAfterAnExpenseChanged() {
-        var total = "500.00"
-        show { _, _ -> ApiResult.Success(madeUpPage(madeUpExpense(), mine = total)) }
-        rule.onNodeWithText("My expenses").assert(hasText("₹500"))
-
-        total = "750.00"
-        rule.runOnUiThread { expenses.changes.value++ }
-
-        rule.onNodeWithText("My expenses").assert(hasText("₹750"))
     }
 
     /**

@@ -100,6 +100,10 @@ android {
     }
 
     testOptions {
+        // The UI tests run with the device's animations off. With them on, a test waited about
+        // 7 seconds after most changes of screen on the pipeline's emulator (API 34), which was
+        // most of the test time.
+        animationsDisabled = true
         managedDevices {
             localDevices {
                 // The emulator that the pipeline creates for the UI tests. "aosp-atd" is a small

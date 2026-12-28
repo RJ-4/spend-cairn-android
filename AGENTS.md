@@ -104,6 +104,7 @@ Section 9 of the design explains these.
 - A UI test that changes a screen's state also changes what the app would, such as the number of paragraphs. A crash showed only then.
 - CI runs the UI tests on the managed device `pipeline` (API 34), so they must pass there as well as on your emulator.
 - UI tests for adding, editing and filtering expenses.
+- UI tests run with animations off (`animationsDisabled` in `app/build.gradle.kts`). With them on, most changes of screen cost a test about 7 s on the API 34 emulator. When you run tests with `adb shell am instrument`, pass `--no-window-animation`.
 - ViewModel tests use a fake repository (`FakeExpenseRepository` for expenses) and `runTest`, so delays take no real time. A ViewModel that uses `viewModelScope` also needs `Dispatchers.setMain`. Repository tests use `mockwebserver3`, and API tests extend `FakeServerTest`. Its server holds a request until an answer is queued, so a test can check what has happened while the app still waits.
 - `FakeServerTest` gives a call 30 s, because the first call of a run can take seconds on a busy machine. Give a shorter limit only in a test whose call gets no answer.
 - A UI test that types into a field shows its screen in `WithoutKeyboard`. The keyboard moves "Save" in its own time, which the tests do not wait for, so a tap missed the button now and then.
