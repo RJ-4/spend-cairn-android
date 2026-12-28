@@ -260,6 +260,44 @@ class HttpExpenseRepositoryTest : FakeServerTest() {
     }
 
     /**
+     * The total of each day is read, as exact decimals.
+     *
+     * @throws AssertionError if a day total is lost or wrong.
+     */
+    @Test
+    fun `LIST-5 the total of each day of a page is read`() {
+        val days = """[{"date":"2026-12-23","myExpenseAmount":"123456789.50"},
+            {"date":"2026-12-21","myExpenseAmount":"0.00"}]"""
+        answer(200, page(nextCursor = "null").removeSuffix("}") + ""","days":$days}""")
+
+        val result = runBlocking { expenses.list(ExpenseFilter()) }
+
+        assertEquals(
+            listOf(
+                DayTotal(LocalDate.of(2026, 12, 23), BigDecimal("123456789.50")),
+                DayTotal(LocalDate.of(2026, 12, 21), BigDecimal("0.00")),
+            ),
+            (result as ApiResult.Success).value.days,
+        )
+    }
+
+    /**
+     * A server from before the day totals sends none, and its answer is read as before.
+     *
+     * @throws AssertionError if the answer is refused or has day totals.
+     */
+    @Test
+    fun `LIST-5 an answer without days, as of an older server, has none`() {
+        answer(200, page(nextCursor = "null"))
+
+        val result = runBlocking { expenses.list(ExpenseFilter()) }
+
+        val read = (result as ApiResult.Success).value
+        assertEquals(listOf(EXPECTED_DINNER), read.expenses)
+        assertEquals(emptyList<DayTotal>(), read.days)
+    }
+
+    /**
      * A custom period sends both days.
      *
      * @throws AssertionError if the query is wrong.

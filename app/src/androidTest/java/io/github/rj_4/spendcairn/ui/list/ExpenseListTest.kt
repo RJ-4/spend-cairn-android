@@ -48,6 +48,7 @@ import io.github.rj_4.spendcairn.data.ExpenseTotals
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.data.apiJson
+import io.github.rj_4.spendcairn.data.madeUpDayTotal
 import io.github.rj_4.spendcairn.data.madeUpExpense
 import io.github.rj_4.spendcairn.data.madeUpPage
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
@@ -57,6 +58,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -101,6 +103,19 @@ private val API_ANSWER = """
       "nextCursor": null
     }
 """.trimIndent()
+
+/** [API_ANSWER] with the day totals, which are not the sums of the rows on the page. */
+private val API_ANSWER_WITH_DAYS = API_ANSWER.replace(
+    "\"nextCursor\": null",
+    """
+      "days": [
+        { "date": "2026-12-23", "myExpenseAmount": "635.50" },
+        { "date": "2026-12-22", "myExpenseAmount": "2640.00" },
+        { "date": "2025-12-05", "myExpenseAmount": "450.00" }
+      ],
+      "nextCursor": null
+    """.trimIndent(),
+)
 
 /**
  * Tests the expense list with its filter screen and date picker, as a user sees them, with a
@@ -337,6 +352,117 @@ class ExpenseListTest {
         rule.onNodeWithText("Dec 2025").assert(hasText("5")).assert(hasText("Fri"))
         rule.onNodeWithText("Made-up pizza").assert(hasText("of ₹900"))
         rule.onAllNodesWithText("of ₹349").assertCountEquals(0)
+    }
+
+    /**
+     * Each day is headed with the total that the server sent for it, also when the rows under it
+     * add up to something else. TalkBack reads the day and its total together, as a heading.
+     *
+     * @throws AssertionError if a heading shows another figure, or reads in another order.
+     */
+    @Test
+    fun list5_eachDayShowsTheServersTotal() {
+        show { _, _ ->
+            ApiResult.Success(apiJson.decodeFromString<ExpensePage>(API_ANSWER_WITH_DAYS))
+        }
+
+        // The only row of the day says ₹349.
+        assertHeading("Today, Wed", "23", "Dec", "Today, Wed", "₹635.50")
+        assertHeading("Yesterday, Tue", "22", "Dec", "Yesterday, Tue", "₹2,640")
+        scrollTo("Made-up pizza")
+        assertHeading("Fri", "5", "Dec 2025", "Fri", "₹450")
+    }
+
+    /**
+     * A server from before the day totals sends none, and the days are headed without a figure.
+     *
+     * @throws AssertionError if a heading has a figure, or the list does not show.
+     */
+    @Test
+    fun list5_anAnswerWithoutDaysShowsNoDayTotal() {
+        show { _, _ -> ApiResult.Success(apiJson.decodeFromString<ExpensePage>(API_ANSWER)) }
+
+        assertHeading("Today, Wed", "23", "Dec", "Today, Wed")
+        assertHeading("Yesterday, Tue", "22", "Dec", "Yesterday, Tue")
+        rule.onNodeWithText("Made-up dinner").assert(hasText("₹1,000"))
+    }
+
+    /**
+     * A day that two pages share has one heading, which shows the figure of the later page.
+     *
+     * @throws AssertionError if the day is headed twice, or an old figure stays.
+     */
+    @Test
+    fun list5_aDaySplitOverTwoPagesShowsTheLaterFigure() {
+        val first = madeUpPage(
+            *page(1..30),
+            nextCursor = "made-up-cursor",
+            days = listOf(madeUpDayTotal(23, "15500.00")),
+        )
+        val second = madeUpPage(*page(31..31), days = listOf(madeUpDayTotal(23, "15750.00")))
+        show { _, after -> ApiResult.Success(if (after == null) first else second) }
+        assertHeading("Today, Wed", "23", "Dec", "Today, Wed", "₹15,500")
+
+        scrollTo("Made-up expense 30")
+        rule.waitForIdle()
+        scrollTo("Made-up expense 31")
+        scrollTo("Today, Wed")
+
+        assertHeading("Today, Wed", "23", "Dec", "Today, Wed", "₹15,750")
+        rule.onAllNodesWithText("Today, Wed").assertCountEquals(1)
+    }
+
+    /**
+     * At the normal text size the total stands at the end of the day's line, as in the design.
+     *
+     * @throws AssertionError if it is on another line or away from the edge.
+     */
+    @Test
+    fun list5_theDayTotalStandsAtTheEndOfTheLine() {
+        showDayTotal(1f, "123456789.50")
+
+        val weekday = boundsOf("Yesterday, Tue")
+        val total = boundsOf("₹12,34,56,789.50")
+
+        assertTrue("on the same line", total.top < weekday.bottom && total.bottom > weekday.top)
+        // 360 dp less the padding of 18 dp.
+        assertEquals(342f, total.right.value, 1f)
+        assertOneLine("₹12,34,56,789.50")
+    }
+
+    /**
+     * A large total with slightly larger text stays whole (UX-2, MON-9).
+     *
+     * @throws AssertionError if the amount breaks, or leaves the screen.
+     */
+    @Test
+    fun list5_ux2_aLargeDayTotalStaysWholeAtFontScale130() {
+        showDayTotal(1.3f, "9876543210.50")
+
+        scrollTo("Yesterday, Tue")
+
+        assertOneLine("₹9,87,65,43,210.50")
+        assertTrue(boundsOf("₹9,87,65,43,210.50").right.value <= 342f + 1f)
+    }
+
+    /**
+     * With the largest text a total that does not fit beside the day goes under the month, and
+     * stays whole (UX-2, MON-9).
+     *
+     * @throws AssertionError if the amount breaks, leaves the screen or stays beside the day.
+     */
+    @Test
+    fun list5_ux2_aLargeDayTotalGoesUnderTheDayAtFontScale200() {
+        showDayTotal(2f, "9876543210.50")
+
+        scrollTo("Yesterday, Tue")
+
+        assertOneLine("₹9,87,65,43,210.50")
+        val month = boundsOf("Dec")
+        val total = boundsOf("₹9,87,65,43,210.50")
+        assertTrue("under the month", total.top >= month.bottom)
+        assertEquals(month.left.value, total.left.value, 1f)
+        assertTrue(total.right.value <= 342f + 1f)
     }
 
     /**
@@ -695,6 +821,49 @@ class ExpenseListTest {
             ApiResult.Success(madeUpPage(madeUpExpense()).copy(totals = totals))
         }
     }
+
+    /**
+     * Shows one expense of yesterday under a day total of the test's choice.
+     *
+     * Throws no exceptions.
+     *
+     * @param fontScale text size setting of the phone.
+     * @param total the day total that the server sends.
+     */
+    private fun showDayTotal(fontScale: Float, total: String) {
+        show(fontScale) { _, _ ->
+            ApiResult.Success(
+                madeUpPage(
+                    madeUpExpense().copy(date = TODAY.minusDays(1)),
+                    days = listOf(madeUpDayTotal(22, total)),
+                ),
+            )
+        }
+    }
+
+    /**
+     * Checks that a day is a heading, and what TalkBack reads for it.
+     *
+     * @param part one of its texts, to find it by.
+     * @param texts all its texts, in order.
+     * @throws AssertionError if there is no such heading, or it has other texts.
+     */
+    private fun assertHeading(part: String, vararg texts: String) {
+        val node = rule.onNodeWithText(part)
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+            .fetchSemanticsNode()
+        assertEquals(texts.toList(), node.config[SemanticsProperties.Text].map { it.text })
+    }
+
+    /**
+     * Where one text stands, apart from what it is merged with.
+     *
+     * @param text the whole text.
+     * @return its bounds.
+     * @throws AssertionError if it is not there once.
+     */
+    private fun boundsOf(text: String) =
+        rule.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()
 
     /**
      * Checks that a text is laid out on one line.

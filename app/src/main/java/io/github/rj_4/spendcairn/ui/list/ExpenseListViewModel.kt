@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.ExpenseFilter
+import io.github.rj_4.spendcairn.data.ExpensePage
 import io.github.rj_4.spendcairn.data.ExpenseRepository
 import io.github.rj_4.spendcairn.data.todayInIndia
+import java.math.BigDecimal
 import java.time.LocalDate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,7 +19,7 @@ import kotlinx.coroutines.launch
 /**
  * Holds the expense list and its filter. It loads the first page at the start, again after every
  * change of an expense (EXP-9), and when the screen comes back on another day. It never adds
- * anything up: the totals are the server's.
+ * anything up: the totals, also those of the days, are the server's.
  *
  * Only one request runs at a time. A new first page cancels the one before, so that a late answer
  * for an old filter never replaces the answer for the new one.
@@ -160,8 +162,11 @@ class ExpenseListViewModel(
         request = viewModelScope.launch {
             setContent(
                 when (val answer = expenses.list(filter)) {
-                    is ApiResult.Success ->
-                        ListContent.Loaded(answer.value.expenses, answer.value)
+                    is ApiResult.Success -> ListContent.Loaded(
+                        answer.value.expenses,
+                        answer.value,
+                        answer.value.totalsByDate(),
+                    )
                     is ApiResult.Failure -> ListContent.Failed(answer.failure)
                 },
             )
@@ -185,6 +190,8 @@ class ExpenseListViewModel(
                         // An expense whose date was edited elsewhere can come a second time.
                         (shown.expenses + answer.value.expenses).distinctBy { it.id },
                         answer.value,
+                        // The newer figure wins for a day that both pages have.
+                        shown.dayTotals + answer.value.totalsByDate(),
                     )
                     is ApiResult.Failure -> shown.copy(moreFailure = answer.failure)
                 },
@@ -201,4 +208,14 @@ class ExpenseListViewModel(
      */
     private fun setContent(content: ListContent) =
         mutableState.update { it.copy(content = content) }
+
+    /**
+     * The day totals of a page, to look up by date.
+     *
+     * Throws no exceptions.
+     *
+     * @return the server's total of each date of the page.
+     */
+    private fun ExpensePage.totalsByDate(): Map<LocalDate, BigDecimal> =
+        days.associate { it.date to it.myExpenseAmount }
 }

@@ -88,8 +88,7 @@ private val AvatarShape = RoundedCornerShape(19.dp, 16.dp, 20.dp, 15.dp)
 private val AddShape = RoundedCornerShape(28.dp, 24.dp, 28.dp, 23.dp)
 
 /**
- * The expense list, as `list.png` in the design, without the day totals, which the server does not
- * send, and without the tabs, whose screens do not exist yet.
+ * The expense list, as `list.png` in the design, without the tabs, whose screens do not exist yet.
  *
  * Throws no exceptions.
  *
@@ -152,7 +151,7 @@ internal fun ExpenseListScreen(
                         is ListContent.Loaded -> if (content.expenses.isEmpty()) {
                             item(key = "empty") { Empty(state.filter, onClearFilters) }
                         } else {
-                            days(content.expenses, state.today, largeText, onOpen)
+                            days(content, state.today, largeText, onOpen)
                             if (content.latest.nextCursor != null) {
                                 item(key = "more") { More(content, onLoadMore, onRetryMore) }
                             }
@@ -367,19 +366,19 @@ private fun Total(name: Int, amount: BigDecimal, modifier: Modifier) {
  *
  * Throws no exceptions.
  *
- * @param expenses the loaded expenses.
+ * @param list the loaded expenses and the day totals.
  * @param today the current date in India.
  * @param largeText whether the amounts go under the description.
  * @param onOpen called with the ID of the expense that the user taps.
  */
 private fun LazyListScope.days(
-    expenses: List<Expense>,
+    list: ListContent.Loaded,
     today: LocalDate,
     largeText: Boolean,
     onOpen: (id: String) -> Unit,
 ) {
-    expenses.groupBy { it.date }.forEach { (date, ofDay) ->
-        item(key = date.toString()) { DayHeading(date, today) }
+    list.expenses.groupBy { it.date }.forEach { (date, ofDay) ->
+        item(key = date.toString()) { DayHeading(date, list.dayTotals[date], today) }
         itemsIndexed(ofDay, key = { _, expense -> expense.id }) { index, expense ->
             if (index > 0) {
                 HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = TaxiTheme.colors.line)
@@ -390,19 +389,21 @@ private fun LazyListScope.days(
 }
 
 /**
- * The heading of a day. TalkBack reads it as a heading, so a user can jump from day to day.
+ * The heading of a day, with the day's total at the end (LIST-5). The total goes under the date
+ * when both do not fit on one line, so that its number never breaks. TalkBack reads all of it
+ * together, as a heading, so a user can jump from day to day.
  *
  * Throws no exceptions.
  *
  * @param date the day.
+ * @param total what the server says was spent that day, or `null` if it did not say.
  * @param today the current date in India.
  */
 @Composable
-private fun DayHeading(date: LocalDate, today: LocalDate) {
+private fun DayHeading(date: LocalDate, total: BigDecimal?, today: LocalDate) {
     val colors = TaxiTheme.colors
     val weekday = weekdayText(date)
     Row(
-        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -420,25 +421,45 @@ private fun DayHeading(date: LocalDate, today: LocalDate) {
             ),
             color = colors.ink,
             textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(min = 38.dp),
+            modifier = Modifier.widthIn(min = 38.dp).alignByBaseline(),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                text = monthText(date, today),
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = colors.ink,
-                modifier = Modifier.alignByBaseline(),
-            )
-            Text(
-                text = when (date) {
-                    today -> stringResource(R.string.list_today, weekday)
-                    today.minusDays(1) -> stringResource(R.string.list_yesterday, weekday)
-                    else -> weekday
-                },
-                style = small(),
-                color = colors.mute,
-                modifier = Modifier.alignByBaseline(),
-            )
+        // The number stays on the first line, also when the total takes a second one.
+        FlowRow(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.weight(1f).alignByBaseline(),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(end = 12.dp),
+            ) {
+                Text(
+                    text = monthText(date, today),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = colors.ink,
+                    modifier = Modifier.alignByBaseline(),
+                )
+                Text(
+                    text = when (date) {
+                        today -> stringResource(R.string.list_today, weekday)
+                        today.minusDays(1) -> stringResource(R.string.list_yesterday, weekday)
+                        else -> weekday
+                    },
+                    style = small(),
+                    color = colors.mute,
+                    modifier = Modifier.alignByBaseline(),
+                )
+            }
+            if (total != null) {
+                Text(
+                    text = formatAmount(total),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = colors.ink,
+                )
+            }
         }
     }
 }
