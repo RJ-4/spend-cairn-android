@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -236,28 +238,66 @@ internal fun BillField(
 
 /**
  * The box with the amounts of a shared or discounted expense, `.strip` in the design. Its cells
- * sit side by side, with lines between them, or below each other with large text.
+ * sit side by side in equal widths, with lines between them. A cell whose amount needs more gets
+ * it from the others, and if they cannot all be that wide, or with large text, the cells stand
+ * below each other. So an amount never breaks inside its number and none is cut off (MON-9).
+ *
+ * The cells stay the same composables when their places change, so a field keeps the cursor while
+ * the amount that is typed in it grows.
  *
  * Throws no exceptions.
  *
- * @param content the cells. Each takes the given modifier, which is its place.
+ * @param content the cells.
  */
 @Composable
-internal fun AmountStrip(content: @Composable (cell: Modifier) -> Unit) {
+internal fun AmountStrip(content: @Composable () -> Unit) {
     val edge = TaxiTheme.colors.edge
-    val box = Modifier
-        .fillMaxWidth()
-        .clip(Corners)
-        .background(edge)
-        .border(1.dp, edge, Corners)
-        .padding(1.dp)
-    if (LocalDensity.current.fontScale > LARGE_TEXT) {
-        Column(box, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            content(Modifier.fillMaxWidth())
+    val large = LocalDensity.current.fontScale > LARGE_TEXT
+    Layout(
+        content = content,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(Corners)
+            .background(edge)
+            .border(1.dp, edge, Corners)
+            .padding(1.dp),
+    ) { cells, constraints ->
+        val line = 1.dp.roundToPx()
+        val width = constraints.maxWidth
+        val free = width - line * (cells.size - 1)
+        // The least width at which no word or amount breaks, and room for the cursor. Names may
+        // take two lines.
+        val needed = cells.map { it.minIntrinsicWidth(Constraints.Infinity) + 2.dp.roundToPx() }
+        val share = free / cells.size
+        val spare = (free - needed.sum()) / cells.size
+        val widths = when {
+            large || spare < 0 -> null
+            needed.all { it <= share } -> List(cells.size) { share }
+            else -> needed.map { it + spare }
         }
-    } else {
-        Row(box.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-            content(Modifier.weight(1f).fillMaxHeight())
+        if (widths == null) {
+            val placed = cells.map { it.measure(Constraints.fixedWidth(width)) }
+            layout(width, placed.sumOf { it.height } + line * (cells.size - 1)) {
+                var y = 0
+                placed.forEach {
+                    it.placeRelative(0, y)
+                    y += it.height + line
+                }
+            }
+        } else {
+            val height = cells.indices.maxOf { cells[it].minIntrinsicHeight(widths[it]) }
+            val placed = cells.mapIndexed { index, cell ->
+                // The last one takes the pixels that the division left over.
+                val rest = if (index == cells.lastIndex) free - widths.sum() else 0
+                cell.measure(Constraints.fixed(widths[index] + rest, height))
+            }
+            layout(width, height) {
+                var x = 0
+                placed.forEach {
+                    it.placeRelative(x, 0)
+                    x += it.width + line
+                }
+            }
         }
     }
 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -25,6 +27,8 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SelectableDates
@@ -123,8 +127,9 @@ internal fun AddExpenseRoute(
 }
 
 /**
- * The form for a new expense, as `add.png`, `err.png` and `off.png` in the design. The fields
- * scroll, and "Save" stays at the bottom, above the keyboard.
+ * The expense form, as `add.png`, `err.png` and `off.png` in the design for a new expense, and as
+ * `plain.png`, `edit.png` and `less.png` for a stored one. The fields scroll, and "Save" stays at
+ * the bottom, above the keyboard.
  *
  * Throws no exceptions.
  *
@@ -135,6 +140,8 @@ internal fun AddExpenseRoute(
  * @param onYesterday called when the user chooses "Yesterday".
  * @param onPickDate called before the date picker opens, so that [state] has today's date.
  * @param modifier changes the size or place of the screen.
+ * @param onDelete called when the user taps the bin of a stored expense, or `null` for a new one.
+ * @param scroll where the fields are scrolled to.
  */
 @Composable
 internal fun ExpenseFormScreen(
@@ -145,7 +152,10 @@ internal fun ExpenseFormScreen(
     onYesterday: () -> Unit,
     onPickDate: () -> Unit,
     modifier: Modifier = Modifier,
+    onDelete: (() -> Unit)? = null,
+    scroll: ScrollState = rememberScrollState(),
 ) {
+    val stored = onDelete != null
     val colors = TaxiTheme.colors
     val focus = LocalFocusManager.current
     val billFocus = remember { FocusRequester() }
@@ -159,15 +169,23 @@ internal fun ExpenseFormScreen(
             .background(colors.bg)
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        ScreenHeader(stringResource(R.string.add_expense), onClose, enabled = !state.saving)
+        ScreenHeader(
+            title = stringResource(if (stored) R.string.edit_expense else R.string.add_expense),
+            onClose = onClose,
+            enabled = !state.saving,
+            back = stored,
+        ) {
+            if (onDelete != null) DeleteAction(onDelete, enabled = !state.saving)
+        }
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(start = 18.dp, end = 18.dp, bottom = 12.dp),
         ) {
-            FormFields(state, onChange, onYesterday, onPickDate, Modifier.focusRequester(billFocus))
+            val bill = Modifier.focusRequester(billFocus)
+            FormFields(state, stored, onChange, onYesterday, onPickDate, bill)
         }
         state.problem?.let { ProblemBanner(it) }
         FootButton(
@@ -175,6 +193,7 @@ internal fun ExpenseFormScreen(
                 when {
                     state.saving -> R.string.saving
                     state.problem != null -> R.string.retry
+                    stored -> R.string.save_changes
                     else -> R.string.save_expense
                 },
             ),
@@ -189,13 +208,37 @@ internal fun ExpenseFormScreen(
 }
 
 /**
+ * The bin at the top of a stored expense.
+ *
+ * Throws no exceptions.
+ *
+ * @param onClick called when the user taps it.
+ * @param enabled whether it can be tapped.
+ */
+@Composable
+private fun DeleteAction(onClick: () -> Unit, enabled: Boolean) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        colors = IconButtonDefaults.iconButtonColors(contentColor = TaxiTheme.colors.ink),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_trash),
+            contentDescription = stringResource(R.string.delete_expense),
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+/**
  * The fields, in the order of the design. The amounts, category and notes of the collapsed part
- * show only when the form is expanded (EXP-3). A refused "Save" scrolls to the first message, and
- * typing never scrolls to one.
+ * show only when the form is expanded (EXP-3), but the category of a stored expense shows always.
+ * A refused "Save" scrolls to the first message, and typing never scrolls to one.
  *
  * Throws no exceptions.
  *
  * @param state what to show.
+ * @param stored whether the expense is stored already.
  * @param onChange called when the user types or chooses something.
  * @param onYesterday called when the user chooses "Yesterday".
  * @param onPickDate called before the date picker opens.
@@ -204,6 +247,7 @@ internal fun ExpenseFormScreen(
 @Composable
 private fun FormFields(
     state: ExpenseFormState,
+    stored: Boolean,
     onChange: ((ExpenseDraft) -> ExpenseDraft) -> Unit,
     onYesterday: () -> Unit,
     onPickDate: () -> Unit,
@@ -282,9 +326,11 @@ private fun FormFields(
         weights = listOf(1f, 1f, 1f),
     )
     messageOf(Field.MODE)
-    if (draft.expanded) {
+    if (draft.expanded || stored) {
         CategoryChoice(draft.category, enabled) { category -> onChange { it.copy(category = category) } }
         messageOf(Field.CATEGORY)
+    }
+    if (draft.expanded) {
         LineField(
             label = stringResource(R.string.notes),
             value = draft.notes,
@@ -296,7 +342,9 @@ private fun FormFields(
         )
         messageOf(Field.NOTES)
     } else {
-        MoreRow(enabled) { onChange { it.copy(expanded = true) } }
+        MoreRow(if (stored) R.string.form_more_stored else R.string.form_more, enabled) {
+            onChange { it.copy(expanded = true) }
+        }
     }
 }
 
@@ -316,14 +364,13 @@ private fun Amounts(
     onChange: ((ExpenseDraft) -> ExpenseDraft) -> Unit,
 ) {
     val draft = state.draft
-    AmountStrip { cell ->
+    AmountStrip {
         AmountCell(
             label = stringResource(R.string.amount_paid),
             value = draft.paidText,
             onChange = { text -> onChange { it.copy(paid = text) } },
             enabled = !state.saving,
             problem = messages[Field.PAID],
-            modifier = cell,
         )
         AmountCell(
             label = stringResource(R.string.expected_back),
@@ -331,11 +378,10 @@ private fun Amounts(
             onChange = { text -> onChange { it.copy(expectedBack = text) } },
             enabled = !state.saving,
             problem = messages[Field.EXPECTED_BACK],
-            modifier = cell,
             empty = "0",
         )
         draft.myExpense()?.let {
-            ResultCell(stringResource(R.string.my_expense), formatAmount(it), cell)
+            ResultCell(stringResource(R.string.my_expense), formatAmount(it))
         }
     }
 }
@@ -470,7 +516,9 @@ private fun dayText(date: LocalDate, today: LocalDate): String =
     (if (date.year == today.year) DAY_AND_MONTH else WHOLE_DATE).format(date)
 
 /**
- * The row that shows the chosen category and opens the sheet to choose one (CAT-1).
+ * The row that shows the chosen category and opens the sheet to choose one (CAT-1). A name that
+ * does not fit beside the label, as with large text, goes below it, so that neither breaks inside
+ * a word (UX-2).
  *
  * Throws no exceptions.
  *
@@ -482,9 +530,10 @@ private fun dayText(date: LocalDate, today: LocalDate): String =
 private fun CategoryChoice(category: Category?, enabled: Boolean, onChoose: (Category) -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     val colors = TaxiTheme.colors
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    FlowRow(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Center,
+        itemVerticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .padding(top = 8.dp)
             .fillMaxWidth()
@@ -496,20 +545,27 @@ private fun CategoryChoice(category: Category?, enabled: Boolean, onChoose: (Cat
         Text(
             text = stringResource(R.string.category),
             style = labelStyle(),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.padding(end = 8.dp),
         )
-        if (category != null) CategoryBadge(category)
-        Text(
-            text = stringResource(category?.label ?: R.string.category_none),
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
-            color = colors.ink,
-        )
-        Icon(
-            painter = painterResource(R.drawable.ic_down),
-            contentDescription = null,
-            tint = colors.ink,
-            modifier = Modifier.size(18.dp),
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (category != null) CategoryBadge(category)
+            Text(
+                text = stringResource(category?.label ?: R.string.category_none),
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
+                color = colors.ink,
+                // The arrow is measured first, so that a long name cannot push it away.
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Icon(
+                painter = painterResource(R.drawable.ic_down),
+                contentDescription = null,
+                tint = colors.ink,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
     if (choosing) {
         CategorySheet(
@@ -598,11 +654,12 @@ private fun CategorySheet(selected: Category?, onChoose: (Category) -> Unit, onD
  *
  * Throws no exceptions.
  *
+ * @param text what it offers.
  * @param enabled whether it can be tapped.
  * @param onClick called when the user taps it.
  */
 @Composable
-private fun MoreRow(enabled: Boolean, onClick: () -> Unit) {
+private fun MoreRow(@StringRes text: Int, enabled: Boolean, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
@@ -619,7 +676,7 @@ private fun MoreRow(enabled: Boolean, onClick: () -> Unit) {
             modifier = Modifier.size(20.dp),
         )
         Text(
-            text = stringResource(R.string.form_more),
+            text = stringResource(text),
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
             color = TaxiTheme.colors.ink,
             textAlign = TextAlign.Center,

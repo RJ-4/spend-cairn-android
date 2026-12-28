@@ -74,6 +74,28 @@
     <string name="form_more">Paid less, shared it, category or notes</string>
     <string name="save_expense">Save expense</string>
     <string name="saving">Saving</string>
+    <!-- A stored expense -->
+    <string name="edit_expense">Edit expense</string>
+    <string name="back">Back</string>
+    <string name="delete_expense">Delete expense</string>
+    <string name="form_more_stored">Paid less, shared it or notes</string>
+    <string name="save_changes">Save changes</string>
+    <string name="delete_title">Delete this expense?</string>
+    <!-- %1$s is the description, %2$s the bill amount and %3$s the date. -->
+    <string name="delete_text">%1$s, %2$s, %3$s. This is permanent.</string>
+    <string name="delete_confirm">Delete</string>
+    <string name="delete_keep">Keep it</string>
+    <string name="deleting">Deleting</string>
+    <string name="not_deleted_offline">Not deleted. There is no connection.</string>
+    <string name="not_deleted_too_many">Not deleted. Too many tries.</string>
+    <string name="not_deleted_other">Not deleted. Something went wrong.</string>
+    <string name="changed_title">This expense was changed elsewhere</string>
+    <string name="changed_text">Your changes were not saved. Load the latest version, then edit it again.</string>
+    <string name="changed_show">Show latest version</string>
+    <string name="gone_title">This expense was deleted</string>
+    <string name="gone_text">It was deleted elsewhere, so your changes were not saved.</string>
+    <string name="gone_close">Back to the list</string>
+
     <string name="not_saved_offline">Not saved. There is no connection.</string>
     <string name="not_saved_too_many">Not saved. Too many tries.</string>
     <string name="not_saved_other">Not saved. Something went wrong.</string>

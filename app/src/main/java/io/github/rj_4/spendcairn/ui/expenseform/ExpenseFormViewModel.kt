@@ -15,49 +15,12 @@ import io.github.rj_4.spendcairn.data.PaymentModeStore
 import io.github.rj_4.spendcairn.data.editTo
 import io.github.rj_4.spendcairn.data.todayInIndia
 import java.time.Clock
-import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
 /** Key of the draft in the saved state. */
 private const val DRAFT = "expenseDraft"
-
-/** Why a save did not work, when it is not about one field. */
-enum class SaveProblem {
-    NO_CONNECTION,
-    TOO_MANY_TRIES,
-    OTHER,
-}
-
-/**
- * What the form screen shows.
- *
- * @property draft what the form holds.
- * @property today the date in India, which says what "Today" and "Yesterday" are.
- * @property tried whether "Save" was tapped, after which the app's own checks are shown.
- * @property refused what the server said about fields that have not changed since.
- * @property refusals how often "Save" was refused because of a field. The screen scrolls to the
- *   first message each time it goes up, and only then.
- * @property saving whether the expense is being sent. Nothing can be changed then, so that what is
- *   saved is what is seen.
- * @property problem why the last try did not work, or `null`.
- * @property saved whether the expense is stored, so that the form can close.
- */
-data class ExpenseFormState(
-    val draft: ExpenseDraft,
-    val today: LocalDate,
-    val tried: Boolean = false,
-    val refused: Map<Field, FieldProblem> = emptyMap(),
-    val refusals: Int = 0,
-    val saving: Boolean = false,
-    val problem: SaveProblem? = null,
-    val saved: Boolean = false,
-) {
-    /** What is said next to the fields (EXP-5). */
-    val problems: Map<Field, FieldProblem>
-        get() = if (tried) draft.problems() + refused else refused
-}
 
 /**
  * Holds the form for a new expense and saves it.
@@ -99,13 +62,7 @@ class ExpenseFormViewModel(
      */
     fun change(edit: (ExpenseDraft) -> ExpenseDraft) {
         if (state.saving || state.saved) return
-        val before = state.draft
-        val after = edit(before)
-        state = state.copy(
-            draft = after,
-            today = todayInIndia(clock),
-            refused = state.refused.filterKeys { it.valueIn(before) == it.valueIn(after) },
-        )
+        state = state.changed(edit, todayInIndia(clock))
         keep()
     }
 
@@ -135,16 +92,11 @@ class ExpenseFormViewModel(
     fun save() {
         if (state.saving || state.saved) return
         val today = todayInIndia(clock)
-        val checked = state.copy(today = today, tried = true, refused = emptyMap(), problem = null)
-        if (state.draft.problems().isNotEmpty()) {
-            state = checked.copy(refusals = state.refusals + 1)
-            return
-        }
-        // From now on the day is fixed: a retry after midnight must send the same one.
-        val draft = state.draft.copy(date = state.draft.date ?: today)
-        state = checked.copy(draft = draft, saving = true)
+        state = state.tapped(today)
+        if (!state.saving) return
         keep()
-        viewModelScope.launch { finish(send(draft.toExpense(today))) }
+        val expense = state.draft.toExpense(today)
+        viewModelScope.launch { finish(send(expense)) }
     }
 
     /**
@@ -204,41 +156,11 @@ class ExpenseFormViewModel(
                 saved.remove<String>(DRAFT)
                 state = state.copy(saving = false, saved = true)
             }
-            is ApiResult.Failure -> failed(result.failure)
+            is ApiResult.Failure -> {
+                state = state.failed(result.failure)
+                keep()
+            }
         }
-    }
-
-    /**
-     * Keeps what was typed and says why it is not saved (APP-3). The server's messages go to their
-     * fields, and collapsed ones are opened. A failure that concerns the session needs nothing
-     * here, because the session leaves this screen.
-     *
-     * Throws no exceptions.
-     *
-     * @param failure why the save did not work.
-     */
-    private fun failed(failure: ApiFailure) {
-        val messages = (failure as? ApiFailure.InvalidExpense)?.errors.orEmpty()
-        val refused = Field.entries.filter { it.inRequest in messages }
-            .associateWith { FieldProblem.Server(messages.getValue(it.inRequest)) }
-        val problem = when (failure) {
-            ApiFailure.NoConnection -> SaveProblem.NO_CONNECTION
-            is ApiFailure.RateLimited -> SaveProblem.TOO_MANY_TRIES
-            ApiFailure.Unauthenticated, ApiFailure.NoticeRequired, is ApiFailure.UpdateRequired ->
-                null
-            // A refusal that names no field of the form must still be said.
-            is ApiFailure.InvalidExpense -> SaveProblem.OTHER.takeIf { refused.isEmpty() }
-            else -> SaveProblem.OTHER
-        }
-        val draft = state.draft
-        state = state.copy(
-            draft = draft.copy(expanded = draft.expanded || refused.keys.any { it.collapsed }),
-            refused = refused,
-            refusals = state.refusals + if (refused.isEmpty()) 0 else 1,
-            saving = false,
-            problem = problem,
-        )
-        keep()
     }
 
     /**

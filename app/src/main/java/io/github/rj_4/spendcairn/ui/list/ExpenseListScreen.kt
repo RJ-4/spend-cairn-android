@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -68,6 +67,9 @@ import io.github.rj_4.spendcairn.data.ExpenseTotals
 import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.data.formatAmount
 import io.github.rj_4.spendcairn.ui.expense.CategoryBadge
+import io.github.rj_4.spendcairn.ui.expense.LoadFailed
+import io.github.rj_4.spendcairn.ui.expense.Message
+import io.github.rj_4.spendcairn.ui.expense.Spinner
 import io.github.rj_4.spendcairn.ui.expense.label
 import io.github.rj_4.spendcairn.ui.session.FootButton
 import io.github.rj_4.spendcairn.ui.theme.Laila
@@ -145,7 +147,7 @@ internal fun ExpenseListScreen(
                             Spinner(Modifier.fillParentMaxWidth().padding(top = 96.dp))
                         }
                         is ListContent.Failed -> item(key = "failed") {
-                            Failed(content.failure, onRetry)
+                            LoadFailed(content.failure, onRetry)
                         }
                         is ListContent.Loaded -> if (content.expenses.isEmpty()) {
                             item(key = "empty") { Empty(state.filter, onClearFilters) }
@@ -587,50 +589,6 @@ private fun More(list: ListContent.Loaded, onLoadMore: () -> Unit, onRetryMore: 
 }
 
 /**
- * The sign that the app is waiting.
- *
- * Throws no exceptions.
- *
- * @param modifier changes the size or place of the box around it.
- */
-@Composable
-private fun Spinner(modifier: Modifier) {
-    val loading = stringResource(R.string.loading)
-    Box(modifier, contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(
-            color = TaxiTheme.colors.act,
-            modifier = Modifier.semantics {
-                contentDescription = loading
-                liveRegion = LiveRegionMode.Polite
-            },
-        )
-    }
-}
-
-/**
- * Says why the list could not be loaded, and offers Retry (APP-3).
- *
- * Throws no exceptions.
- *
- * @param failure why it could not.
- * @param onRetry called when the user taps "Retry".
- */
-@Composable
-private fun Failed(failure: ApiFailure, onRetry: () -> Unit) {
-    val (title, text) = when (failure) {
-        ApiFailure.NoConnection -> R.string.no_connection_title to R.string.no_connection_text
-        is ApiFailure.RateLimited -> R.string.rate_limited_title to R.string.rate_limited_text
-        else -> R.string.unavailable_title to R.string.unavailable_text
-    }
-    Message(
-        title = stringResource(title),
-        text = stringResource(text),
-        button = stringResource(R.string.retry),
-        onClick = onRetry,
-    )
-}
-
-/**
  * Says that nothing matches. With another filter than the one the screen opens with, it offers to
  * clear the filters.
  *
@@ -648,45 +606,6 @@ private fun Empty(filter: ExpenseFilter, onClearFilters: () -> Unit) {
         button = if (filtered) stringResource(R.string.list_clear_filters) else null,
         onClick = onClearFilters,
     )
-}
-
-/**
- * A short message in place of the expenses. TalkBack reads its heading when it appears.
- *
- * Throws no exceptions.
- *
- * @param title the heading.
- * @param text the words under it.
- * @param button text of the button, or `null` for none.
- * @param onClick called when the user taps the button.
- */
-@Composable
-private fun Message(title: String, text: String, button: String?, onClick: () -> Unit) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.fillMaxWidth().padding(top = 64.dp, bottom = 16.dp),
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = 23.sp, lineHeight = 1.25.em),
-            color = TaxiTheme.colors.ink,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .padding(horizontal = 18.dp)
-                .semantics {
-                    heading()
-                    liveRegion = LiveRegionMode.Polite
-                },
-        )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyLarge,
-            color = TaxiTheme.colors.mute,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 10.dp),
-        )
-        if (button != null) FootButton(button, onClick)
-    }
 }
 
 /**
