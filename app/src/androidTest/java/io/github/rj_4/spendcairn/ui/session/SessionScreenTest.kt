@@ -39,7 +39,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.rj_4.spendcairn.data.ApiFailure
+import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.Notice
+import io.github.rj_4.spendcairn.ui.signedin.SignedInScreen
 import io.github.rj_4.spendcairn.ui.theme.DarkTaxiColors
 import io.github.rj_4.spendcairn.ui.theme.LightTaxiColors
 import io.github.rj_4.spendcairn.ui.theme.TaxiColors
@@ -108,6 +110,10 @@ class SessionScreenTest {
                             onRetry = { tapped += "retry" },
                             onLogOut = { tapped += "logOut" },
                             onUseAnotherAccount = { tapped += "anotherAccount" },
+                            signedIn = { name, modifier ->
+                                val expenses = FakeExpenseRepository()
+                                SignedInScreen(name, expenses, { tapped += "logOut" }, modifier)
+                            },
                         )
                     }
                 }

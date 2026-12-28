@@ -9,6 +9,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -22,9 +23,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import io.github.rj_4.spendcairn.R
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.GoogleSignIn
+import io.github.rj_4.spendcairn.ui.signedin.SignedInScreen
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 
 /**
@@ -35,9 +38,18 @@ import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
  * @param viewModel holds where the user is.
  * @param google Google sign-in for the activity that shows the screens.
  * @param installedVersion version name of the app.
+ * @param signedIn what a user who is in sees. Its ViewModels live in
+ *   [SessionViewModel.signedIn]. Tests replace it.
  */
 @Composable
-fun SessionRoute(viewModel: SessionViewModel, google: GoogleSignIn, installedVersion: String) {
+fun SessionRoute(
+    viewModel: SessionViewModel,
+    google: GoogleSignIn,
+    installedVersion: String,
+    signedIn: @Composable (displayName: String, modifier: Modifier) -> Unit = { name, modifier ->
+        SignedInScreen(name, viewModel.expenses, viewModel::logOut, modifier)
+    },
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     SessionScreen(
         state = state,
@@ -47,6 +59,11 @@ fun SessionRoute(viewModel: SessionViewModel, google: GoogleSignIn, installedVer
         onRetry = viewModel::retry,
         onLogOut = viewModel::logOut,
         onUseAnotherAccount = viewModel::useAnotherAccount,
+        signedIn = { name, modifier ->
+            CompositionLocalProvider(LocalViewModelStoreOwner provides viewModel.signedIn) {
+                signedIn(name, modifier)
+            }
+        },
     )
 }
 
@@ -60,8 +77,9 @@ fun SessionRoute(viewModel: SessionViewModel, google: GoogleSignIn, installedVer
  * @param onContinueWithGoogle called when the user taps "Continue with Google".
  * @param onAcceptNotice called when the user accepts the notice and confirms the age.
  * @param onRetry called when the user taps "Retry".
- * @param onLogOut called when the user taps "Log out", or does not accept the notice.
+ * @param onLogOut called when the user does not accept the notice.
  * @param onUseAnotherAccount called when the user taps "Use another account".
+ * @param signedIn what a user who is in sees.
  * @param modifier changes the size or place of the screen.
  */
 @Composable
@@ -73,6 +91,7 @@ fun SessionScreen(
     onRetry: () -> Unit,
     onLogOut: () -> Unit,
     onUseAnotherAccount: () -> Unit,
+    signedIn: @Composable (displayName: String, modifier: Modifier) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when (state) {
@@ -106,14 +125,7 @@ fun SessionScreen(
             },
             onDecline = onLogOut,
         )
-        is SessionState.LoggedIn -> MessageScreen(
-            pile = Pile.LoggedIn,
-            title = stringResource(R.string.logged_in_title, state.displayName),
-            paragraphs = listOf(stringResource(R.string.logged_in_text)),
-            modifier = modifier,
-            button = stringResource(R.string.log_out),
-            onClick = onLogOut,
-        )
+        is SessionState.LoggedIn -> signedIn(state.displayName, modifier)
         is SessionState.UpdateRequired -> MessageScreen(
             pile = Pile.Update,
             title = stringResource(R.string.update_title),

@@ -1,21 +1,29 @@
 package io.github.rj_4.spendcairn.ui.session
 
 import androidx.activity.ComponentActivity
+import androidx.compose.material3.Text
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.rj_4.spendcairn.data.Account
 import io.github.rj_4.spendcairn.data.AccountRepository
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.AuthRepository
+import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.GoogleSignInResult
 import io.github.rj_4.spendcairn.data.Notice
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+
+/** Stands for the ViewModel of a signed-in screen: it keeps what it was first given. */
+private class Held(val forUser: String) : ViewModel()
 
 /** A server and a phone that answer what the test says, and record what was asked of them. */
 private class FakeSession : AuthRepository, AccountRepository {
@@ -114,10 +122,21 @@ class SessionRouteTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val server = FakeSession()
+    private val expenses = FakeExpenseRepository()
+
+    /**
+     * Makes the ViewModel of the session with the fakes.
+     *
+     * Throws no exceptions.
+     *
+     * @return the ViewModel.
+     */
+    private fun session() =
+        SessionViewModel(server, server, expenses) { server.asked += "clearGoogle" }
 
     /** Shows the screens with the fakes. Throws no exceptions. */
     private fun open() {
-        val viewModel = SessionViewModel(server, server) { server.asked += "clearGoogle" }
+        val viewModel = session()
         rule.setContent {
             TaxiTheme {
                 SessionRoute(viewModel, { GoogleSignInResult.IdToken("made-up") }, "0.1.0")
@@ -235,5 +254,58 @@ class SessionRouteTest {
         tap("Retry")
 
         waitFor("Continue with Google")
+    }
+
+    /**
+     * A ViewModel of a signed-in screen does not survive the logout, so the next account gets a
+     * new one and never sees what the earlier one held.
+     *
+     * @throws AssertionError if the next account sees the earlier user's ViewModel.
+     */
+    @Test
+    fun app4_theNextAccountNeverGetsTheEarlierUsersViewModel() {
+        server.token = true
+        val session = session()
+        rule.setContent {
+            TaxiTheme {
+                SessionRoute(
+                    session,
+                    { GoogleSignInResult.IdToken("made-up") },
+                    "0.1.0",
+                    signedIn = { name, _ ->
+                        val held = viewModel { Held(name) }
+                        // A new screen of the same user would still show the same ViewModel.
+                        val shown = remember { "Held for ${held.forUser}" }
+                        Text(shown)
+                    },
+                )
+            }
+        }
+        waitFor("Held for Asha")
+
+        session.logOut()
+        waitFor("Continue with Google")
+        server.account =
+            ApiResult.Success(Account("Ravi", noticeVersion = 1, acceptedNoticeVersion = 1))
+        tap("Continue with Google")
+
+        waitFor("Held for Ravi")
+    }
+
+    /**
+     * A session that ends while a signed-in screen is used leads to the login screen.
+     *
+     * @throws AssertionError if the user stays in.
+     */
+    @Test
+    fun auth6_aSessionThatEndsOnASignedInScreenShowsTheLoginScreen() {
+        server.token = true
+        open()
+        waitFor("Hello, Asha")
+
+        expenses.sessionFailures.tryEmit(ApiFailure.Unauthenticated)
+
+        waitFor("Continue with Google")
+        assertEquals(listOf("forgetSession"), server.asked)
     }
 }

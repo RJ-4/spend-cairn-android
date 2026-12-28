@@ -1,0 +1,187 @@
+package io.github.rj_4.spendcairn.data
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+/**
+ * The user's expenses. They are read from the server every time and never stored on the phone
+ * (APP-4).
+ */
+interface ExpenseRepository {
+    /**
+     * A number that goes up whenever the app learns that the stored expenses differ from what it
+     * may show: after an add, edit or delete, and when the server says that an expense was changed
+     * or deleted elsewhere. A screen that shows expenses or totals loads them when it collects the
+     * first number and again after each new one (EXP-9).
+     */
+    val changes: StateFlow<Int>
+
+    /**
+     * Failures of any call that concern the whole session, not the screen that made the call: the
+     * session is over, the privacy notice has to be accepted, or the app is too old. The session
+     * then leaves the signed-in screens, so a screen does nothing about them.
+     */
+    val sessionFailures: Flow<ApiFailure>
+
+    /**
+     * Adds an expense. After a lost connection, send the same one again: it is added once (EXP-10).
+     *
+     * @param expense the new expense.
+     * @return the stored expense, or why it was not stored.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     * @throws IllegalArgumentException if an amount is below 0.
+     * @throws ArithmeticException if an amount has a part smaller than a paisa.
+     */
+    suspend fun add(expense: NewExpense): ApiResult<Expense>
+
+    /**
+     * Gets one expense as it is stored now.
+     *
+     * @param id ID of the expense.
+     * @return the expense, or why there is none.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    suspend fun expense(id: String): ApiResult<Expense>
+
+    /**
+     * Edits an expense.
+     *
+     * @param id ID of the expense.
+     * @param edit the version and the changed fields.
+     * @return the expense after the edit, or why nothing changed.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     * @throws IllegalArgumentException if an amount is below 0.
+     * @throws ArithmeticException if an amount has a part smaller than a paisa.
+     */
+    suspend fun edit(id: String, edit: ExpenseEdit): ApiResult<Expense>
+
+    /**
+     * Deletes an expense for good (EXP-8). The screen asks for confirmation first.
+     *
+     * @param id ID of the expense.
+     * @return success, or why it was not deleted.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    suspend fun delete(id: String): ApiResult<Unit>
+
+    /**
+     * Gets a page of the list, with the totals of all matching expenses.
+     *
+     * @param filter which expenses.
+     * @param after the page before, for the next one, or `null` for the first page. The next page
+     *   is asked for with the days of the page before, so that the period does not move at
+     *   midnight.
+     * @return the page, or why there is none.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     * @throws IllegalArgumentException if [after] is the last page.
+     */
+    suspend fun list(filter: ExpenseFilter, after: ExpensePage? = null): ApiResult<ExpensePage>
+}
+
+/**
+ * Reads and changes expenses over HTTP. It keeps none of them.
+ *
+ * @property api the expense endpoints.
+ */
+class HttpExpenseRepository(private val api: ExpenseApi) : ExpenseRepository {
+    private val changeCount = MutableStateFlow(0)
+    private val failures = MutableSharedFlow<ApiFailure>(extraBufferCapacity = 1)
+
+    override val changes: StateFlow<Int> = changeCount.asStateFlow()
+
+    override val sessionFailures: Flow<ApiFailure> = failures.asSharedFlow()
+
+    /**
+     * Sends the new expense to the server.
+     *
+     * @param expense the new expense.
+     * @return the stored expense, or why it was not stored.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     * @throws IllegalArgumentException if an amount is below 0.
+     * @throws ArithmeticException if an amount has a part smaller than a paisa.
+     */
+    override suspend fun add(expense: NewExpense): ApiResult<Expense> =
+        noted(apiCall { api.add(expense) }, writes = true)
+
+    /**
+     * Gets one expense from the server.
+     *
+     * @param id ID of the expense.
+     * @return the expense, or why there is none.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    override suspend fun expense(id: String): ApiResult<Expense> =
+        noted(apiCall { api.get(id) })
+
+    /**
+     * Sends the edit to the server.
+     *
+     * @param id ID of the expense.
+     * @param edit the version and the changed fields.
+     * @return the expense after the edit, or why nothing changed.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     * @throws IllegalArgumentException if an amount is below 0.
+     * @throws ArithmeticException if an amount has a part smaller than a paisa.
+     */
+    override suspend fun edit(id: String, edit: ExpenseEdit): ApiResult<Expense> =
+        noted(apiCall { api.edit(id, edit) }, writes = true)
+
+    /**
+     * Asks the server to delete the expense.
+     *
+     * @param id ID of the expense.
+     * @return success, or why it was not deleted.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    override suspend fun delete(id: String): ApiResult<Unit> =
+        noted(apiCommand { api.delete(id) }, writes = true)
+
+    /**
+     * Gets a page of the list from the server.
+     *
+     * @param filter which expenses.
+     * @param after the page before, or `null` for the first page.
+     * @return the page, or why there is none.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     * @throws IllegalArgumentException if [after] is the last page.
+     */
+    override suspend fun list(filter: ExpenseFilter, after: ExpensePage?): ApiResult<ExpensePage> {
+        val cursor = after?.let { requireNotNull(it.nextCursor) { "There is no next page" } }
+        val period = if (after == null) filter.period else ListPeriod.CUSTOM
+        val from = if (after == null) filter.from else after.from
+        val to = if (after == null) filter.to else after.to
+        return noted(apiCall { api.list(period, from, to, filter.categories.toList(), cursor) })
+    }
+
+    /**
+     * Passes on what a result says beyond the call that got it: that the expenses changed, or that
+     * something concerns the whole session.
+     *
+     * Throws no exceptions.
+     *
+     * @param T what the call gives.
+     * @param result what came of the call.
+     * @param writes whether a success of the call changes the stored expenses.
+     * @return [result].
+     */
+    private fun <T> noted(result: ApiResult<T>, writes: Boolean = false): ApiResult<T> {
+        val failure = (result as? ApiResult.Failure)?.failure
+        val changed = when (failure) {
+            null -> writes
+            ApiFailure.ExpenseChanged, ApiFailure.ExpenseIdConflict, ApiFailure.NotFound -> true
+            else -> false
+        }
+        if (changed) changeCount.update { it + 1 }
+        when (failure) {
+            ApiFailure.Unauthenticated, ApiFailure.NoticeRequired, is ApiFailure.UpdateRequired ->
+                failures.tryEmit(failure)
+            else -> Unit
+        }
+        return result
+    }
+}

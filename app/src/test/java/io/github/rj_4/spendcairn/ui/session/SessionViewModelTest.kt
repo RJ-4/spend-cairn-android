@@ -1,11 +1,17 @@
 package io.github.rj_4.spendcairn.ui.session
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.rj_4.spendcairn.data.Account
 import io.github.rj_4.spendcairn.data.AccountRepository
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.AuthRepository
 import io.github.rj_4.spendcairn.data.CredentialState
+import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.GoogleSignIn
 import io.github.rj_4.spendcairn.data.GoogleSignInResult
 import io.github.rj_4.spendcairn.data.Notice
@@ -20,7 +26,11 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -159,12 +169,36 @@ private class FakeGoogle(
     }
 }
 
+/** A ViewModel of a signed-in screen, as far as this test needs one. */
+private class Probe : ViewModel() {
+    var cleared = false
+
+    /** Records that the ViewModel is gone. Throws no exceptions. */
+    override fun onCleared() {
+        cleared = true
+    }
+}
+
+/**
+ * Gets the probe of the signed-in screens, and makes one if there is none, as a screen does.
+ *
+ * Throws no exceptions.
+ *
+ * @param session holds the signed-in ViewModels.
+ * @return the probe.
+ */
+private fun probeOf(session: SessionViewModel): Probe = ViewModelProvider.create(
+    session.signedIn,
+    viewModelFactory { initializer { Probe() } },
+)[Probe::class]
+
 /** Tests where the user is taken between opening the app and using it. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionViewModelTest {
     private val auth = FakeAuth()
     private val accounts = FakeAccounts()
     private val google = FakeGoogle()
+    private val expenses = FakeExpenseRepository()
     private var cleared = 0
 
     /** Runs the ViewModel's coroutines on test time. Throws no exceptions. */
@@ -183,7 +217,7 @@ class SessionViewModelTest {
      * @return the ViewModel.
      */
     private fun TestScope.open(): SessionViewModel {
-        val viewModel = SessionViewModel(auth, accounts, CredentialState { cleared++ })
+        val viewModel = SessionViewModel(auth, accounts, expenses, CredentialState { cleared++ })
         advanceUntilIdle()
         return viewModel
     }
@@ -209,7 +243,7 @@ class SessionViewModelTest {
      */
     @Test
     fun `AUTH-5 without a token the login screen links to the notice`() = runTest {
-        val viewModel = SessionViewModel(auth, accounts, CredentialState {})
+        val viewModel = SessionViewModel(auth, accounts, expenses, CredentialState {})
         assertEquals(SessionState.Loading, viewModel.state.value)
 
         advanceUntilIdle()
@@ -808,5 +842,128 @@ class SessionViewModelTest {
         assertEquals(SessionState.LoggedIn("Asha"), viewModel.state.value)
         assertEquals(emptyList<Int>(), accounts.accepted)
         assertNull(google.nonces.firstOrNull())
+    }
+
+    /**
+     * What a signed-in screen held is gone after logout, so the next account never sees it.
+     *
+     * @throws AssertionError if a ViewModel survives the logout.
+     */
+    @Test
+    fun `APP-4 logout clears the signed-in ViewModels`() = runTest {
+        auth.token = true
+        val viewModel = open()
+        val first = probeOf(viewModel)
+        assertSame(first, probeOf(viewModel))
+
+        viewModel.logOut()
+
+        advanceUntilIdle()
+        assertTrue(first.cleared)
+        tapGoogle(viewModel)
+        assertEquals(SessionState.LoggedIn("Asha"), viewModel.state.value)
+        assertNotSame(first, probeOf(viewModel))
+        assertFalse(probeOf(viewModel).cleared)
+    }
+
+    /**
+     * When the session ends while a signed-in screen is used, the token is deleted, the login
+     * screen shows and nothing of the signed-in screens is left.
+     *
+     * @throws AssertionError if the user stays in or something is kept.
+     */
+    @Test
+    fun `AUTH-6 an ended session on a signed-in screen shows login`() = runTest {
+        auth.token = true
+        val viewModel = open()
+        val held = probeOf(viewModel)
+
+        expenses.sessionFailures.tryEmit(ApiFailure.Unauthenticated)
+        advanceUntilIdle()
+
+        assertEquals(SessionState.LoggedOut(NOTICE), viewModel.state.value)
+        assertEquals(1, auth.forgotten)
+        assertTrue(held.cleared)
+    }
+
+    /**
+     * A new notice that a signed-in screen runs into is shown, and accepting it lets the user back
+     * in.
+     *
+     * @throws AssertionError if the notice is not shown or is accepted without the tap.
+     */
+    @Test
+    fun `AUTH-5 a signed-in screen that needs the notice shows it`() = runTest {
+        auth.token = true
+        val viewModel = open()
+        accounts.account = ApiResult.Success(OUTDATED)
+
+        expenses.sessionFailures.tryEmit(ApiFailure.NoticeRequired)
+        advanceUntilIdle()
+
+        assertEquals(SessionState.NoticeRequired(NOTICE), viewModel.state.value)
+        assertEquals(emptyList<Int>(), accounts.accepted)
+        viewModel.acceptNotice()
+        advanceUntilIdle()
+        assertEquals(SessionState.LoggedIn("Asha"), viewModel.state.value)
+    }
+
+    /**
+     * A signed-in screen that is told the app is too old leads to the update screen.
+     *
+     * @throws AssertionError if the user stays in.
+     */
+    @Test
+    fun `APP-2 a signed-in screen of an old app shows the update screen`() = runTest {
+        auth.token = true
+        val viewModel = open()
+
+        expenses.sessionFailures.tryEmit(ApiFailure.UpdateRequired("1.2.0"))
+        advanceUntilIdle()
+
+        assertEquals(SessionState.UpdateRequired("1.2.0"), viewModel.state.value)
+    }
+
+    /**
+     * A late answer of a screen that the user has left changes nothing.
+     *
+     * @throws AssertionError if the screen changes or the token is deleted again.
+     */
+    @Test
+    fun `AUTH-6 a session failure after logout is ignored`() = runTest {
+        auth.token = true
+        val viewModel = open()
+        viewModel.logOut()
+        advanceUntilIdle()
+
+        expenses.sessionFailures.tryEmit(ApiFailure.UpdateRequired("1.2.0"))
+        advanceUntilIdle()
+
+        assertEquals(SessionState.LoggedOut(NOTICE), viewModel.state.value)
+    }
+
+    /**
+     * When the app closes for good, the signed-in ViewModels are cleared too.
+     *
+     * @throws AssertionError if one is left.
+     */
+    @Test
+    fun `APP-4 closing the session clears the signed-in ViewModels`() = runTest {
+        auth.token = true
+        val activity = ViewModelStore()
+        val viewModel = ViewModelProvider.create(
+            activity,
+            viewModelFactory {
+                initializer {
+                    SessionViewModel(auth, accounts, expenses, CredentialState {})
+                }
+            },
+        )[SessionViewModel::class]
+        advanceUntilIdle()
+        val held = probeOf(viewModel)
+
+        activity.clear()
+
+        assertTrue(held.cleared)
     }
 }

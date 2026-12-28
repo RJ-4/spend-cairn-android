@@ -1,0 +1,229 @@
+@file:UseSerializers(AmountSerializer::class, DateSerializer::class)
+
+package io.github.rj_4.spendcairn.data
+
+import java.math.BigDecimal
+import java.time.LocalDate
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
+
+/** How an expense was paid (EXP-2), in the order the screens show. */
+enum class PaymentMode {
+    UPI,
+    CASH,
+    CREDIT_CARD,
+    DEBIT_CARD,
+    NETBANKING,
+    PREPAID_CARD,
+    WALLET_GIFT_CARD,
+}
+
+/** What an expense was for, in the order of the specification (section 4.5). */
+enum class Category {
+    GROCERIES,
+    DINING,
+    BILLS_RECHARGES,
+    FUEL_TRANSPORT,
+    SHOPPING,
+    ENTERTAINMENT,
+    HEALTH,
+    INSURANCE,
+    TRAVEL,
+    RENT_HOME,
+    TAX_PAYMENTS,
+    OTHER,
+}
+
+/** Whether money that is expected back has come (MON-4). */
+enum class RepaymentStatus {
+    PENDING,
+    RECEIVED,
+    NOT_COMING_BACK,
+}
+
+/** The periods of the expense list, every one of spec section 3.3 except the week (LIST-1). */
+enum class ListPeriod {
+    TODAY,
+    CURRENT_MONTH,
+    CURRENT_YEAR,
+    LAST_YEAR,
+    LAST_12_MONTHS,
+    CURRENT_FINANCIAL_YEAR,
+    LAST_FINANCIAL_YEAR,
+
+    /** Two dates that the user chooses, both included. */
+    CUSTOM,
+}
+
+/**
+ * A stored expense, as the server answers it. Compare its amounts with `compareTo`.
+ *
+ * @property id UUID that the app made when it added the expense.
+ * @property date the day the expense counts on (MON-7).
+ * @property description what it was.
+ * @property notes further text, or `null`.
+ * @property paymentMode how it was paid.
+ * @property billAmount what the bill said.
+ * @property paidAmount what the user paid.
+ * @property expectedBackAmount what others are to give back.
+ * @property repaymentStatus whether it came back, or `null` when nothing is expected.
+ * @property myExpenseAmount what the user really spent. The server calculates it (MON-5).
+ * @property pendingBackAmount what is still to come back. The server calculates it (MON-6).
+ * @property category what it was for.
+ * @property version goes up with every edit. An edit says which one it started from (EXP-7).
+ */
+@Serializable
+data class Expense(
+    val id: String,
+    val date: LocalDate,
+    val description: String,
+    val notes: String? = null,
+    val paymentMode: PaymentMode,
+    val billAmount: BigDecimal,
+    val paidAmount: BigDecimal,
+    val expectedBackAmount: BigDecimal,
+    val repaymentStatus: RepaymentStatus? = null,
+    val myExpenseAmount: BigDecimal,
+    val pendingBackAmount: BigDecimal,
+    val category: Category,
+    val version: Int,
+)
+
+/**
+ * The body that adds an expense. A value that is `null` is not sent, and the server then uses its
+ * default. Amounts must have at most 2 decimals and be 0 or more, as `readAmount` gives them.
+ *
+ * @property id a new UUID. Sending the same one with the same values again adds nothing (EXP-10).
+ * @property date the day of the expense.
+ * @property description what it was, 1 to 200 characters.
+ * @property paymentMode how it was paid.
+ * @property billAmount what the bill said, more than 0.
+ * @property notes further text, or `null`.
+ * @property paidAmount what the user paid, or `null` for the whole bill.
+ * @property expectedBackAmount what others are to give back, or `null` for nothing.
+ * @property repaymentStatus whether it came back. Only with an expected back above 0, where `null`
+ *   means pending.
+ * @property category what the user chose, or `null` if the user chose none (CAT-1).
+ */
+@Serializable
+data class NewExpense(
+    val id: String,
+    val date: LocalDate,
+    val description: String,
+    val paymentMode: PaymentMode,
+    val billAmount: BigDecimal,
+    val notes: String? = null,
+    val paidAmount: BigDecimal? = null,
+    val expectedBackAmount: BigDecimal? = null,
+    val repaymentStatus: RepaymentStatus? = null,
+    val category: Category? = null,
+)
+
+/**
+ * The body of an edit: the version it started from and only the changed fields. A field that is
+ * `null` is not sent and stays as it is. [Expense.editTo] builds it.
+ *
+ * @property version version of the expense that the user saw (EXP-7).
+ * @property date the new day.
+ * @property description the new description.
+ * @property notes the new notes. An empty text removes them.
+ * @property paymentMode the new payment mode.
+ * @property billAmount the new bill amount. It does not change the paid amount.
+ * @property paidAmount the new paid amount.
+ * @property expectedBackAmount the new expected back. With 0, the server removes the status.
+ * @property repaymentStatus the new repayment status.
+ * @property category the category that the user chose now.
+ */
+@Serializable
+data class ExpenseEdit(
+    val version: Int,
+    val date: LocalDate? = null,
+    val description: String? = null,
+    val notes: String? = null,
+    val paymentMode: PaymentMode? = null,
+    val billAmount: BigDecimal? = null,
+    val paidAmount: BigDecimal? = null,
+    val expectedBackAmount: BigDecimal? = null,
+    val repaymentStatus: RepaymentStatus? = null,
+    val category: Category? = null,
+)
+
+/**
+ * The edit that turns this expense into what a form now holds. Only what differs is in it, and
+ * amounts are compared by value, so that 500 and 500.00 are the same. An unchanged category must
+ * stay out, because a sent one counts as the user's choice (CAT-1).
+ *
+ * Throws no exceptions.
+ *
+ * @param values what the form holds, with the text trimmed as it is to be stored. Its `id` is not
+ *   used. A `null` leaves that field as it is, so a form passes every amount it has. Notes are the
+ *   exception: `null` or an empty text removes them.
+ * @return the body for the edit, from this expense's version.
+ */
+fun Expense.editTo(values: NewExpense): ExpenseEdit = ExpenseEdit(
+    version = version,
+    date = values.date.takeIf { it != date },
+    description = values.description.takeIf { it != description },
+    notes = values.notes.orEmpty().takeIf { it != notes.orEmpty() },
+    paymentMode = values.paymentMode.takeIf { it != paymentMode },
+    billAmount = values.billAmount.takeIf { it.compareTo(billAmount) != 0 },
+    paidAmount = values.paidAmount?.takeIf { it.compareTo(paidAmount) != 0 },
+    expectedBackAmount = values.expectedBackAmount?.takeIf { it.compareTo(expectedBackAmount) != 0 },
+    repaymentStatus = values.repaymentStatus?.takeIf { it != repaymentStatus },
+    category = values.category?.takeIf { it != category },
+)
+
+/**
+ * The totals of all expenses that match a filter, not only of the loaded ones (LIST-3).
+ *
+ * @property myExpenseAmount what the user really spent.
+ * @property totalPaidAmount what the user paid.
+ * @property pendingBackAmount what is still to come back.
+ */
+@Serializable
+data class ExpenseTotals(
+    val myExpenseAmount: BigDecimal,
+    val totalPaidAmount: BigDecimal,
+    val pendingBackAmount: BigDecimal,
+)
+
+/**
+ * One page of the expense list, newest first.
+ *
+ * @property from first day of the period.
+ * @property to last day of the period.
+ * @property totals totals of all matching expenses.
+ * @property expenses the expenses of this page.
+ * @property nextCursor where the next page starts, or `null` if this is the last one.
+ */
+@Serializable
+data class ExpensePage(
+    val from: LocalDate,
+    val to: LocalDate,
+    val totals: ExpenseTotals,
+    val expenses: List<Expense>,
+    val nextCursor: String? = null,
+)
+
+/**
+ * Which expenses the list shows (LIST-1, LIST-2).
+ *
+ * @property period the period. The server works out its days.
+ * @property categories any of these matches. Empty means all.
+ * @property from first day, only with [ListPeriod.CUSTOM]. It must not be after [to].
+ * @property to last day, only with [ListPeriod.CUSTOM].
+ * @throws IllegalArgumentException if a custom period lacks a date, or another period has one.
+ */
+data class ExpenseFilter(
+    val period: ListPeriod = ListPeriod.CURRENT_MONTH,
+    val categories: Set<Category> = emptySet(),
+    val from: LocalDate? = null,
+    val to: LocalDate? = null,
+) {
+    init {
+        val custom = period == ListPeriod.CUSTOM
+        require((from != null) == custom && (to != null) == custom) {
+            "A custom period, and only that, has both dates"
+        }
+    }
+}
