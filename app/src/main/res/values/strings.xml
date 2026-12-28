@@ -129,7 +129,7 @@
     <string name="mode_cash">Cash</string>
     <string name="mode_credit_card">Credit card</string>
     <string name="mode_debit_card">Debit card</string>
-    <string name="mode_netbanking">Bank transfer</string>
+    <string name="mode_netbanking">Net banking</string>
     <string name="mode_prepaid_card">Prepaid card</string>
     <string name="mode_wallet_gift_card">Wallet/gift card</string>
 </resources>

@@ -514,6 +514,23 @@ class AddExpenseTest {
     }
 
     /**
+     * The mode for net banking has the specification's name, and choosing it sends that mode.
+     *
+     * @throws AssertionError if it has another name, or another mode is sent.
+     */
+    @Test
+    fun exp2_netBankingIsCalledByThatName() {
+        openForm()
+        typeExpense()
+
+        node("Net banking").performScrollTo().performClick().assertIsSelected()
+        tap("Save expense")
+
+        assertFormClosed()
+        assertEquals(PaymentMode.NETBANKING, server.added.single().paymentMode)
+    }
+
+    /**
      * The close button and the back button leave nothing behind: the next form is empty.
      *
      * @throws AssertionError if text comes back.
