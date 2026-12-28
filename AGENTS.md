@@ -80,6 +80,7 @@ Section 9 of the design explains these.
 - **What the phone keeps about a user,** such as typed text or the last payment mode, is forgotten in `SessionViewModel.showLogin`, so that the next account never gets it.
 - **Days such as "Yesterday"** are worked out from the ViewModel's clock when they are chosen, because a screen can stay open past midnight.
 - **Scroll to a message only after a refused "Save"** (`ExpenseFormState.refusals`), not when a message appears, or typing moves the form.
+- **Before a sheet or dialog opens over the form, clear the focus.** A field that keeps the cursor brings the keyboard back when the window above it closes, and "Save" moves up under the user's finger.
 - **KDoc:** every class, object, interface, function and composable has it, private and test ones too. Say the purpose and use `@param`, `@property`, `@return` and `@throws`. If nothing is thrown, write "Throws no exceptions."
 
 ## Design
@@ -104,7 +105,8 @@ Section 9 of the design explains these.
 - CI runs the UI tests on the managed device `pipeline` (API 34), so they must pass there as well as on your emulator.
 - UI tests for adding, editing and filtering expenses.
 - ViewModel tests use a fake repository (`FakeExpenseRepository` for expenses) and `runTest`, so delays take no real time. A ViewModel that uses `viewModelScope` also needs `Dispatchers.setMain`. Repository tests use `mockwebserver3`, and API tests extend `FakeServerTest`. Its server holds a request until an answer is queued, so a test can check what has happened while the app still waits.
-- `FakeServerTest` gives a call 500 ms. On a slow or cold machine the first call can take longer and end in `NoConnection`, so give a longer timeout where a test expects an answer.
+- `FakeServerTest` gives a call 30 s, because the first call of a run can take seconds on a busy machine. Give a shorter limit only in a test whose call gets no answer.
+- A UI test that types into a field shows its screen in `WithoutKeyboard`. The keyboard moves "Save" in its own time, which the tests do not wait for, so a tap missed the button now and then.
 - Android's Keystore, Credential Manager and the Google ID library do not run in unit tests. Instrumented tests check them. Google ID tokens in tests are put together at run time, because the library refuses other texts and a written one could look like a leaked secret.
 - In Compose UI tests, delays of the screen run on the test clock. Move it with `rule.mainClock.advanceTimeBy`. `Thread.sleep` does not move it, so a test that sleeps and then expects nothing to happen cannot fail.
 - A UI test reads a text field as it is shown, so an amount field holds "₹3,000". `StoredExpenses` stores as the server does, raises `changes`, can lose answers and can change an expense as another phone would. Change it only after `waitForIdle()`, or the form has not read it yet.

@@ -1,7 +1,6 @@
 package io.github.rj_4.spendcairn.data
 
 import java.io.IOException
-import java.time.Duration
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -148,10 +147,7 @@ class HttpAuthRepositoryTest : FakeServerTest() {
     @Test
     fun `AUTH-6 logout deletes the token before the server answers`() = runBlocking {
         tokens.token = "made-up-token"
-        val auth = HttpAuthRepository(
-            client(Duration.ofSeconds(30)).create(AuthApi::class.java),
-            tokens,
-        )
+        val auth = auth()
 
         val logout = launch(Dispatchers.IO) { auth.logOut() }
         val request = server.takeRequest(10, TimeUnit.SECONDS)

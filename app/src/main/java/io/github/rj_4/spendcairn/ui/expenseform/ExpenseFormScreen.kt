@@ -131,6 +131,10 @@ internal fun AddExpenseRoute(
  * `plain.png`, `edit.png` and `less.png` for a stored one. The fields scroll, and "Save" stays at
  * the bottom, above the keyboard.
  *
+ * Whatever opens a sheet or a dialog over the form first takes the cursor out of its field. A field
+ * that keeps the cursor brings the keyboard back when the window above it closes, and then "Save"
+ * moves up while the user goes to tap it.
+ *
  * Throws no exceptions.
  *
  * @param state what to show.
@@ -175,7 +179,15 @@ internal fun ExpenseFormScreen(
             enabled = !state.saving,
             back = stored,
         ) {
-            if (onDelete != null) DeleteAction(onDelete, enabled = !state.saving)
+            if (onDelete != null) {
+                DeleteAction(
+                    onClick = {
+                        focus.clearFocus()
+                        onDelete()
+                    },
+                    enabled = !state.saving,
+                )
+            }
         }
         Column(
             modifier = Modifier
@@ -427,6 +439,7 @@ private fun DateChoice(
     onPick: () -> Unit,
 ) {
     var picking by rememberSaveable { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
     val chosen = date ?: today
     val selected = when (chosen) {
         today -> 0
@@ -445,6 +458,7 @@ private fun DateChoice(
                 0 -> onChoose(null)
                 1 -> onYesterday()
                 else -> {
+                    focus.clearFocus()
                     onPick()
                     picking = true
                 }
@@ -529,6 +543,7 @@ private fun dayText(date: LocalDate, today: LocalDate): String =
 @Composable
 private fun CategoryChoice(category: Category?, enabled: Boolean, onChoose: (Category) -> Unit) {
     var choosing by rememberSaveable { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
     val colors = TaxiTheme.colors
     FlowRow(
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -538,7 +553,10 @@ private fun CategoryChoice(category: Category?, enabled: Boolean, onChoose: (Cat
             .padding(top = 8.dp)
             .fillMaxWidth()
             .bottomLine(colors.line, 1f)
-            .clickable(enabled = enabled, role = Role.Button) { choosing = true }
+            .clickable(enabled = enabled, role = Role.Button) {
+                focus.clearFocus()
+                choosing = true
+            }
             .heightIn(min = 56.dp)
             .padding(vertical = 6.dp),
     ) {
