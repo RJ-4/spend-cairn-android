@@ -4,10 +4,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.rj_4.spendcairn.data.ExpenseFilter
@@ -28,7 +28,7 @@ import java.time.LocalDate
  * @param onOpen called with the ID of the expense that the user taps.
  * @param onLogOut called when the user chooses "Log out".
  * @param modifier changes the size or place of the screen.
- * @param today the current date in India, for "Today" and "Yesterday". Tests replace it.
+ * @param today gives the current date in India. Tests replace it.
  */
 @Composable
 fun ExpenseListRoute(
@@ -38,19 +38,19 @@ fun ExpenseListRoute(
     onOpen: (id: String) -> Unit,
     onLogOut: () -> Unit,
     modifier: Modifier = Modifier,
-    today: LocalDate = todayInIndia(),
+    today: () -> LocalDate = { todayInIndia() },
 ) {
-    val viewModel = viewModel { ExpenseListViewModel(expenses) }
+    val viewModel = viewModel { ExpenseListViewModel(expenses, today) }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // The app can stay in memory for days, and nothing else tells the list that the day changed.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.checkDate() }
     // Kept while the form or the filter screen is open. A new filter starts at the top.
     val position = rememberSaveable(state.filter, saver = LazyListState.Saver) { LazyListState() }
-    var choosingDates by rememberSaveable { mutableStateOf(false) }
     val draft = state.draft
     when {
         draft == null -> ExpenseListScreen(
             state = state,
             initial = initialOf(displayName),
-            today = today,
             position = position,
             onFilter = viewModel::openFilter,
             onClearFilters = viewModel::clearFilters,
@@ -62,16 +62,16 @@ fun ExpenseListRoute(
             onLogOut = onLogOut,
             modifier = modifier,
         )
-        choosingDates -> {
-            BackHandler { choosingDates = false }
+        state.choosingDates -> {
+            BackHandler(onBack = viewModel::closeDates)
             DatesScreen(
                 from = draft.from,
                 to = draft.to,
                 onChosen = { from, to ->
                     viewModel.editFilter(ExpenseFilter(ListPeriod.CUSTOM, draft.categories, from, to))
-                    choosingDates = false
+                    viewModel.closeDates()
                 },
-                onClose = { choosingDates = false },
+                onClose = viewModel::closeDates,
                 modifier = modifier,
             )
         }
@@ -80,7 +80,7 @@ fun ExpenseListRoute(
             FilterScreen(
                 draft = draft,
                 onChange = viewModel::editFilter,
-                onChooseDates = { choosingDates = true },
+                onChooseDates = viewModel::openDates,
                 onShow = viewModel::applyFilter,
                 onClose = viewModel::closeFilter,
                 modifier = modifier,

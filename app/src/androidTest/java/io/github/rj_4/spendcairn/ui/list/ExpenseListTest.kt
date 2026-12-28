@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -17,9 +18,11 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -28,19 +31,27 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.Category
 import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.ExpensePage
+import io.github.rj_4.spendcairn.data.ExpenseTotals
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.data.apiJson
 import io.github.rj_4.spendcairn.data.madeUpExpense
 import io.github.rj_4.spendcairn.data.madeUpPage
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -112,10 +123,12 @@ class ExpenseListTest {
      * Throws no exceptions.
      *
      * @param fontScale text size setting of the phone. 2 is the largest.
+     * @param today gives the current date in India.
      * @param answer what the server answers to each request.
      */
     private fun show(
         fontScale: Float = 1f,
+        today: () -> LocalDate = { TODAY },
         answer: (ExpenseFilter, ExpensePage?) -> ApiResult<ExpensePage>,
     ) {
         expenses.onList = { filter, after ->
@@ -133,7 +146,7 @@ class ExpenseListTest {
                             onAdd = { tapped += "add" },
                             onOpen = { tapped += "open $it" },
                             onLogOut = { tapped += "logOut" },
-                            today = TODAY,
+                            today = today,
                         )
                     }
                 }
@@ -184,6 +197,122 @@ class ExpenseListTest {
         rule.onNodeWithText("My expenses").assert(hasText("₹1,23,456.50")).assertIsDisplayed()
         rule.onNodeWithText("Total paid").assert(hasText("₹1,34,567")).assertIsDisplayed()
         rule.onNodeWithText("Pending back").assert(hasText("₹2,930")).assertIsDisplayed()
+    }
+
+    /**
+     * The three totals stand side by side, each with a third of the width, as in the design.
+     *
+     * @throws AssertionError if one is on another line or in another place.
+     */
+    @Test
+    fun list3_theTotalsStandInThirds() {
+        show { _, _ -> ApiResult.Success(madeUpPage(madeUpExpense())) }
+
+        val (mine, paid, pending) = listOf("My expenses", "Total paid", "Pending back")
+            .map { rule.onNodeWithText(it).getUnclippedBoundsInRoot() }
+
+        assertEquals(mine.top, paid.top)
+        assertEquals(mine.top, pending.top)
+        // 360 dp less the padding of 18 dp on both sides and two gaps of 8 dp, in three.
+        val third = (360f - 36f - 16f) / 3
+        assertEquals(mine.left.value + third + 8f, paid.left.value, 1f)
+        assertEquals(paid.left.value + third + 8f, pending.left.value, 1f)
+    }
+
+    /**
+     * Totals in crores are whole at the normal text size (MON-9).
+     *
+     * @throws AssertionError if an amount is broken over two lines.
+     */
+    @Test
+    fun mon9_totalsInCroresStayWholeAtTheNormalSize() {
+        showTotals(1f, "12345678.50", "13456789.50")
+
+        assertOneLine("₹1,23,45,678.50")
+        assertOneLine("₹1,34,56,789.50")
+        assertOneLine("₹2,930")
+    }
+
+    /**
+     * Totals in lakhs are whole with slightly larger text (UX-2).
+     *
+     * @throws AssertionError if an amount is broken over two lines.
+     */
+    @Test
+    fun ux2_totalsStayWholeAtFontScale115() {
+        showTotals(1.15f, "1234567.50", "1345678.50")
+
+        assertOneLine("₹12,34,567.50")
+        assertOneLine("₹13,45,678.50")
+        assertOneLine("₹2,930")
+    }
+
+    /**
+     * Totals in lakhs are whole with larger text (UX-2).
+     *
+     * @throws AssertionError if an amount is broken over two lines.
+     */
+    @Test
+    fun ux2_totalsStayWholeAtFontScale130() {
+        showTotals(1.3f, "123456.50", "134567.50")
+
+        assertOneLine("₹1,23,456.50")
+        assertOneLine("₹1,34,567.50")
+        assertOneLine("₹2,930")
+    }
+
+    /**
+     * The app can stay in memory overnight. Coming back to it on another day loads the list again,
+     * and "Today" and "Yesterday" count from the new date.
+     *
+     * @throws AssertionError if the list or its headings stay those of the day before.
+     */
+    @Test
+    fun list1_comingBackOnAnotherDayLoadsTheListAgain() {
+        var date = TODAY
+        show(today = { date }) { _, _ ->
+            ApiResult.Success(madeUpPage(madeUpExpense().copy(date = TODAY)))
+        }
+        rule.onNodeWithText("Today, Wed").assertIsDisplayed()
+        leaveAndComeBack()
+        assertEquals(1, asked.size)
+
+        date = TODAY.plusDays(1)
+        leaveAndComeBack()
+
+        rule.onNodeWithText("Yesterday, Wed").assertIsDisplayed()
+        assertEquals(2, asked.size)
+    }
+
+    /**
+     * Android can end the app while the date picker is open. The filter screen's choices are gone
+     * then, so the picker is not opened again with the next tap.
+     *
+     * @throws AssertionError if the date picker opens instead of the filter screen.
+     */
+    @Test
+    fun list1_theDatePickerDoesNotOutliveTheFilterScreen() {
+        expenses.onList = { _, _ -> ApiResult.Success(madeUpPage()) }
+        var models = ViewModelStore()
+        val restoration = StateRestorationTester(rule)
+        restoration.setContent {
+            val owner = object : ViewModelStoreOwner {
+                override val viewModelStore = models
+            }
+            CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                TaxiTheme { ExpenseListRoute("Asha", expenses, {}, {}, {}, today = { TODAY }) }
+            }
+        }
+        tap("Current month")
+        choose("Custom dates")
+        rule.onNodeWithText("Choose a first and a last day").assertIsDisplayed()
+
+        // The saved state comes back, the ViewModels do not.
+        models = ViewModelStore()
+        restoration.emulateSavedInstanceStateRestore()
+        tap("Current month")
+
+        rule.onNodeWithText("Filter expenses").assertIsDisplayed()
     }
 
     /**
@@ -463,7 +592,7 @@ class ExpenseListTest {
     fun list4_aSpinnerShowsWhileTheListLoads() {
         expenses.onList = { _, _ -> awaitCancellation() }
         rule.setContent {
-            TaxiTheme { ExpenseListRoute("Asha", expenses, {}, {}, {}, today = TODAY) }
+            TaxiTheme { ExpenseListRoute("Asha", expenses, {}, {}, {}, today = { TODAY }) }
         }
 
         rule.onNodeWithContentDescription("Loading").assertIsDisplayed()
@@ -549,6 +678,47 @@ class ExpenseListTest {
         tap("Show expenses")
 
         assertEquals(setOf(Category.OTHER), asked.last().first.categories)
+    }
+
+    /**
+     * Shows the list with totals of the test's choice, and ₹2,930 pending back.
+     *
+     * Throws no exceptions.
+     *
+     * @param fontScale text size setting of the phone.
+     * @param mine the total of "My expenses".
+     * @param paid the total of "Total paid".
+     */
+    private fun showTotals(fontScale: Float, mine: String, paid: String) {
+        val totals = ExpenseTotals(BigDecimal(mine), BigDecimal(paid), BigDecimal("2930.00"))
+        show(fontScale) { _, _ ->
+            ApiResult.Success(madeUpPage(madeUpExpense()).copy(totals = totals))
+        }
+    }
+
+    /**
+     * Checks that a text is laid out on one line.
+     *
+     * @param text the whole text.
+     * @throws AssertionError if it is not there once, or takes more lines.
+     */
+    private fun assertOneLine(text: String) {
+        val layouts = mutableListOf<TextLayoutResult>()
+        // The unmerged tree has the amount's own text, without the name of its total.
+        rule.onNodeWithText(text, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(text, 1, layouts.single().lineCount)
+    }
+
+    /**
+     * Puts the app into the background and brings it back.
+     *
+     * Throws no exceptions.
+     */
+    private fun leaveAndComeBack() {
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.waitForIdle()
     }
 
     /**

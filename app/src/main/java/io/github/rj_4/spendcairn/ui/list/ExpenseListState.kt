@@ -4,18 +4,25 @@ import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.Expense
 import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.ExpensePage
+import java.time.LocalDate
 
 /**
  * What the expense list and its filter screen show.
  *
+ * @property today the date in India when the list was last asked for. "Today" and "Yesterday" in
+ *   the list count from it.
  * @property filter which expenses the list shows.
  * @property content what the server answered for [filter].
  * @property draft what the filter screen holds, or `null` when it is closed.
+ * @property choosingDates whether the date picker is open over the filter screen. It is kept here
+ *   with [draft], so that both are gone together when Android ends the app.
  */
 data class ExpenseListState(
+    val today: LocalDate,
     val filter: ExpenseFilter = ExpenseFilter(),
     val content: ListContent = ListContent.Loading,
     val draft: ExpenseFilter? = null,
+    val choosingDates: Boolean = false,
 )
 
 /** The expenses of the list, or why there are none to show yet. */

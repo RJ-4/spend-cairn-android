@@ -22,7 +22,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -34,6 +36,9 @@ private val RENT = madeUpExpense("rent").copy(date = LocalDate.of(2026, 12, 1))
 @OptIn(ExperimentalCoroutinesApi::class)
 class ExpenseListViewModelTest {
     private val expenses = FakeExpenseRepository()
+
+    /** The date in India. A test moves it on. */
+    private var today = LocalDate.of(2026, 12, 23)
 
     /** Every request for a page: the filter, and the page before for a further one. */
     private val asked = mutableListOf<Pair<ExpenseFilter, ExpensePage?>>()
@@ -64,7 +69,7 @@ class ExpenseListViewModelTest {
      * @return the ViewModel.
      */
     private fun TestScope.open(): ExpenseListViewModel {
-        val viewModel = ExpenseListViewModel(expenses)
+        val viewModel = ExpenseListViewModel(expenses) { today }
         advanceUntilIdle()
         return viewModel
     }
@@ -379,6 +384,55 @@ class ExpenseListViewModelTest {
 
         assertEquals(filter to null, asked.last())
         assertEquals(3, asked.size)
+    }
+
+    /**
+     * The screen that comes back on another day loads the list again, with the chosen filter. On
+     * the same day it asks for nothing.
+     *
+     * @throws AssertionError if the old day stays, or a list is asked for without need.
+     */
+    @Test
+    fun list1_loadsAgainWhenTheDateHasChanged() = runTest {
+        val viewModel = open()
+        val filter = ExpenseFilter(ListPeriod.TODAY)
+        show(viewModel, filter)
+
+        viewModel.checkDate()
+        advanceUntilIdle()
+        assertEquals(2, asked.size)
+
+        today = today.plusDays(1)
+        viewModel.checkDate()
+        advanceUntilIdle()
+        viewModel.checkDate()
+        advanceUntilIdle()
+
+        assertEquals(filter to null, asked.last())
+        assertEquals(3, asked.size)
+        assertEquals(today, viewModel.state.value.today)
+    }
+
+    /**
+     * The date picker opens over the filter screen only, and closes with it.
+     *
+     * @throws AssertionError if it is open without the filter screen.
+     */
+    @Test
+    fun list1_theDatePickerBelongsToTheFilterScreen() = runTest {
+        val viewModel = open()
+
+        viewModel.openDates()
+        assertFalse(viewModel.state.value.choosingDates)
+        viewModel.openFilter()
+        viewModel.openDates()
+        assertTrue(viewModel.state.value.choosingDates)
+        viewModel.closeDates()
+        assertFalse(viewModel.state.value.choosingDates)
+        viewModel.openDates()
+        viewModel.closeFilter()
+
+        assertFalse(viewModel.state.value.choosingDates)
     }
 
     /**

@@ -69,6 +69,7 @@ Section 9 of the design explains these.
 - **To reset a remembered value,** such as a scroll position, give it to `rememberSaveable` as an input. `key()` around `rememberScrollState()` crashed Compose when a longer text replaced a shorter one.
 - **Unknown fields** in server responses are ignored, so the server can add new ones.
 - **After a save, edit or delete,** reload the home, list and analysis data: load on each value of `ExpenseRepository.changes`.
+- **A new day:** the app can stay in memory for days, so a screen that shows a period or "Today" checks `todayInIndia()` on each resume and loads again when it changed.
 - **A write is not cancelled** with the screen that asked for it, and counts as a change when its outcome is unknown, so that the user does not add an expense twice. A call that only lists never raises `changes`, or the list that loads on it would load for ever.
 - **KDoc:** every class, object, interface, function and composable has it, private and test ones too. Say the purpose and use `@param`, `@property`, `@return` and `@throws`. If nothing is thrown, write "Throws no exceptions."
 
@@ -79,6 +80,7 @@ Section 9 of the design explains these.
 - Every screen must work in light and dark mode, with larger text and with TalkBack. Colour is never the only signal (UX-1, UX-2).
 - To compare screenshots with the pictures, give the emulator the design's size of 360 x 800 dp: `adb shell wm size 720x1600` and `adb shell wm density 320`, and `reset` afterwards.
 - From font scale 1.3 (`LARGE_TEXT`), put what stands side by side under each other, or words break in the middle.
+- Never give an amount a fixed share of a row, such as `weight`: a number breaks between its digits, also below font scale 1.3 and with crores at 1. Give it a least width with `widthIn`, and test that it has one line.
 - Compose never makes a line lower than its font, whatever `lineHeight` says. Laila is 1.55 em high and the design's headings 1.15 to 1.25, so make the space around a heading smaller.
 
 ## Testing

@@ -91,9 +91,8 @@ private val AddShape = RoundedCornerShape(28.dp, 24.dp, 28.dp, 23.dp)
  *
  * Throws no exceptions.
  *
- * @param state the filter and what the server answered for it.
+ * @param state the filter, what the server answered for it and the date it was asked for.
  * @param initial letter of the user's avatar.
- * @param today the current date in India.
  * @param position where the list is scrolled to.
  * @param onFilter called when the user taps the period or the categories.
  * @param onClearFilters called when the user taps "Clear filters".
@@ -109,7 +108,6 @@ private val AddShape = RoundedCornerShape(28.dp, 24.dp, 28.dp, 23.dp)
 internal fun ExpenseListScreen(
     state: ExpenseListState,
     initial: String,
-    today: LocalDate,
     position: LazyListState,
     onFilter: () -> Unit,
     onClearFilters: () -> Unit,
@@ -152,7 +150,7 @@ internal fun ExpenseListScreen(
                         is ListContent.Loaded -> if (content.expenses.isEmpty()) {
                             item(key = "empty") { Empty(state.filter, onClearFilters) }
                         } else {
-                            days(content.expenses, today, largeText, onOpen)
+                            days(content.expenses, state.today, largeText, onOpen)
                             if (content.latest.nextCursor != null) {
                                 item(key = "more") { More(content, onLoadMore, onRetryMore) }
                             }
@@ -309,7 +307,8 @@ private fun FilterButton(text: String, onClick: () -> Unit, modifier: Modifier) 
 
 /**
  * The totals of all expenses that match the filter, as the server sent them (LIST-3), over a strong
- * rule. Without an answer there is only the rule.
+ * rule. Without an answer there is only the rule. Each gets a third of the width, as in the design.
+ * One that needs more gets it, and the last then goes to a further line.
  *
  * Throws no exceptions.
  *
@@ -318,15 +317,23 @@ private fun FilterButton(text: String, onClick: () -> Unit, modifier: Modifier) 
 @Composable
 private fun Totals(totals: ExpenseTotals?) {
     if (totals != null) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
+        BoxWithConstraints(
+            Modifier
                 .fillMaxWidth()
                 .padding(start = 18.dp, end = 18.dp, top = 9.dp, bottom = 7.dp),
         ) {
-            Total(R.string.list_my_expenses, totals.myExpenseAmount, Modifier.weight(1f))
-            Total(R.string.list_total_paid, totals.totalPaidAmount, Modifier.weight(1f))
-            Total(R.string.list_pending_back, totals.pendingBackAmount, Modifier.weight(1f))
+            val gap = 8.dp
+            // In whole pixels, rounded down, or rounding could push the third one off the line.
+            val third = with(LocalDensity.current) {
+                ((constraints.maxWidth - 2 * gap.roundToPx()) / 3).toDp()
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                // At least a third, never a fixed one: an amount would break inside its number.
+                val width = Modifier.widthIn(min = third)
+                Total(R.string.list_my_expenses, totals.myExpenseAmount, width)
+                Total(R.string.list_total_paid, totals.totalPaidAmount, width)
+                Total(R.string.list_pending_back, totals.pendingBackAmount, width)
+            }
         }
     }
     HorizontalDivider(thickness = 2.dp, color = TaxiTheme.colors.rule)

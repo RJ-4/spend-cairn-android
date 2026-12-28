@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.ExpenseRepository
+import io.github.rj_4.spendcairn.data.todayInIndia
+import java.time.LocalDate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,16 +15,21 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Holds the expense list and its filter. It loads the first page at the start and again after every
- * change of an expense (EXP-9). It never adds anything up: the totals are the server's.
+ * Holds the expense list and its filter. It loads the first page at the start, again after every
+ * change of an expense (EXP-9), and when the screen comes back on another day. It never adds
+ * anything up: the totals are the server's.
  *
  * Only one request runs at a time. A new first page cancels the one before, so that a late answer
  * for an old filter never replaces the answer for the new one.
  *
  * @property expenses the user's expenses.
+ * @property today gives the current date in India. Tests replace it.
  */
-class ExpenseListViewModel(private val expenses: ExpenseRepository) : ViewModel() {
-    private val mutableState = MutableStateFlow(ExpenseListState())
+class ExpenseListViewModel(
+    private val expenses: ExpenseRepository,
+    private val today: () -> LocalDate = { todayInIndia() },
+) : ViewModel() {
+    private val mutableState = MutableStateFlow(ExpenseListState(today()))
 
     /** What the screens show. */
     val state: StateFlow<ExpenseListState> = mutableState.asStateFlow()
@@ -39,6 +46,17 @@ class ExpenseListViewModel(private val expenses: ExpenseRepository) : ViewModel(
      * Throws no exceptions.
      */
     fun retry() = load()
+
+    /**
+     * Loads the list again if the date in India is no longer the one it was asked for on, for when
+     * the screen comes back. Periods such as "Today" and "Current month" mean other days then, and
+     * the server works those out.
+     *
+     * Throws no exceptions.
+     */
+    fun checkDate() {
+        if (today() != state.value.today) load()
+    }
 
     /**
      * Asks for the next page, when the end of the list comes into view. Nothing happens if there is
@@ -81,11 +99,25 @@ class ExpenseListViewModel(private val expenses: ExpenseRepository) : ViewModel(
         mutableState.update { if (it.draft == null) it else it.copy(draft = draft) }
 
     /**
-     * Closes the filter screen and leaves the list as it was.
+     * Opens the date picker over the filter screen. Nothing happens when that is closed.
      *
      * Throws no exceptions.
      */
-    fun closeFilter() = mutableState.update { it.copy(draft = null) }
+    fun openDates() = mutableState.update { it.copy(choosingDates = it.draft != null) }
+
+    /**
+     * Closes the date picker and goes back to the filter screen.
+     *
+     * Throws no exceptions.
+     */
+    fun closeDates() = mutableState.update { it.copy(choosingDates = false) }
+
+    /**
+     * Closes the filter screen, with its date picker, and leaves the list as it was.
+     *
+     * Throws no exceptions.
+     */
+    fun closeFilter() = mutableState.update { it.copy(draft = null, choosingDates = false) }
 
     /**
      * Shows what the filter screen holds, for "Show expenses". Nothing happens when it is closed.
@@ -111,7 +143,7 @@ class ExpenseListViewModel(private val expenses: ExpenseRepository) : ViewModel(
      * @param filter which expenses.
      */
     private fun show(filter: ExpenseFilter) {
-        mutableState.value = ExpenseListState(filter)
+        mutableState.value = ExpenseListState(state.value.today, filter)
         load()
     }
 
@@ -123,7 +155,7 @@ class ExpenseListViewModel(private val expenses: ExpenseRepository) : ViewModel(
      */
     private fun load() {
         request?.cancel()
-        setContent(ListContent.Loading)
+        mutableState.update { it.copy(today = today(), content = ListContent.Loading) }
         val filter = state.value.filter
         request = viewModelScope.launch {
             setContent(
