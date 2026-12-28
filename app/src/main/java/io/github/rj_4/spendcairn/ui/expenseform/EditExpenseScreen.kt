@@ -101,8 +101,8 @@ internal fun EditExpenseRoute(
             LoadFailed(state.failure, edit::load)
         }
         is EditState.Open -> {
-            // Another version, such as the latest one after a conflict, starts at the top.
-            val scroll = rememberSaveable(state.original.version, saver = ScrollState.Saver) {
+            // The latest version, shown after a conflict, starts at the top.
+            val scroll = rememberSaveable(state.filledFrom, saver = ScrollState.Saver) {
                 ScrollState(0)
             }
             ExpenseFormScreen(

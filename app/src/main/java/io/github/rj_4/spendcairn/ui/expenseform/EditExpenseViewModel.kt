@@ -28,15 +28,13 @@ private const val KEPT_EDIT = "expenseEdit"
  *
  * @property original the expense as it was opened, whose version the edit starts from.
  * @property draft what the form holds.
- * @property sent whether a save was sent, which may have reached the server.
- * @property categorySent whether such a save carried a category.
+ * @property sent the saves that may have reached the server, as in [EditState.Open.sent].
  */
 @Serializable
 private data class KeptEdit(
     val original: Expense,
     val draft: ExpenseDraft,
-    val sent: Boolean,
-    val categorySent: Boolean,
+    val sent: List<NewExpense>,
 )
 
 /** What the screen of a stored expense shows. */
@@ -54,18 +52,21 @@ sealed interface EditState {
     /**
      * The form with the expense.
      *
-     * @property original the expense as it was opened.
+     * @property original the stored expense that the next save starts from: the one that was opened,
+     *   or the user's own earlier save that was found stored.
      * @property form what the form holds and says.
      * @property dialog what is asked or said over the form, or `null`.
-     * @property sent whether a save was sent, which may have reached the server.
-     * @property categorySent whether such a save carried a category.
+     * @property sent what the form held at each save from [original] that may have reached the
+     *   server, the oldest first. Any one of them can be the stored one.
+     * @property filledFrom version of the expense that the form was filled from. It changes only
+     *   when the latest version is shown, which the screen then starts at the top.
      */
     data class Open(
         val original: Expense,
         val form: ExpenseFormState,
         val dialog: EditDialog? = null,
-        val sent: Boolean = false,
-        val categorySent: Boolean = false,
+        val sent: List<NewExpense> = emptyList(),
+        val filledFrom: Int = original.version,
     ) : EditState {
         /** Whether a save or a delete is running, during which nothing else can be done. */
         val busy: Boolean
@@ -182,8 +183,9 @@ class EditExpenseViewModel(
 
     /**
      * Saves the changed fields, for "Save changes" and "Retry" (EXP-6). Invalid values are shown
-     * and nothing is sent (EXP-5). An unchanged expense is not sent, unless a save was sent before:
-     * that one may have been stored, and the server then says that the version has moved on.
+     * and nothing is sent (EXP-5). An unchanged expense is not sent, unless an earlier save may
+     * have been stored: then the user set something back, and the server says that the version has
+     * moved on.
      *
      * Throws no exceptions.
      */
@@ -197,12 +199,11 @@ class EditExpenseViewModel(
         }
         val values = valuesOf(open.original, form.draft, today)
         val edit = open.original.editTo(values)
-        if (!open.sent && edit == ExpenseEdit(open.original.version)) {
+        if (open.sent.isEmpty() && edit == ExpenseEdit(open.original.version)) {
             done()
             return
         }
-        val categorySent = open.categorySent || edit.category != null
-        state = open.copy(form = form, sent = true, categorySent = categorySent)
+        state = open.copy(form = form, sent = open.sent + values)
         keep()
         viewModelScope.launch { send(edit, values) }
     }
@@ -316,28 +317,41 @@ class EditExpenseViewModel(
     }
 
     /**
-     * Reads the newest version after a refused save. If it has every value of the form, nothing
-     * is lost: it is the user's own save, whose answer did not arrive. Otherwise the user is told
-     * that it was changed elsewhere.
+     * Reads the newest version after a refused save, and tells the user's own earlier save, whose
+     * answer did not arrive, from a change elsewhere.
+     *
+     * If the stored expense has every value of the form, nothing is left to save. If the one edit
+     * since [EditState.Open.original] has the values of an earlier save, the form's later changes
+     * are saved on top of it (APP-3). Otherwise the user is told that it was changed elsewhere.
      *
      * A category that the user set back after sending another one is compared too, or the sent
      * one would stay stored without a word.
      *
-     * @param values what the form holds.
+     * @param values what the form holds, as the refused save sent it.
      * @throws kotlin.coroutines.cancellation.CancellationException if the user is no longer in.
      */
     private suspend fun compare(values: NewExpense) {
+        // The version has moved on, so the refused save is not the stored one. An earlier one may be.
+        val refused = state as? EditState.Open ?: return
+        state = refused.copy(sent = refused.sent.dropLast(1))
         when (val answer = expenses.expense(id)) {
             is ApiResult.Success -> {
                 val latest = answer.value
                 val open = state as? EditState.Open ?: return
                 val all =
-                    if (open.categorySent) values.copy(category = open.form.draft.category)
-                    else values
-                if (latest.editTo(all) == ExpenseEdit(latest.version)) {
-                    done()
-                } else {
-                    show(EditDialog.ChangedElsewhere(latest))
+                    if (open.sent.any { it.category != null }) {
+                        values.copy(category = open.form.draft.category)
+                    } else {
+                        values
+                    }
+                // Each edit raises the version by 1, so a higher one holds a change that is not
+                // this form's.
+                val own = latest.version == open.original.version + 1 &&
+                    open.sent.any { latest.has(it) }
+                when {
+                    latest.has(all) -> done()
+                    own -> saveOnTopOf(latest, values)
+                    else -> show(EditDialog.ChangedElsewhere(latest))
                 }
             }
             is ApiResult.Failure ->
@@ -345,6 +359,43 @@ class EditExpenseViewModel(
                 else notSaved(answer.failure)
         }
     }
+
+    /**
+     * Saves what the form holds over the user's own earlier save, which becomes the expense that
+     * the form starts from.
+     *
+     * A category that the user never chose stays as it is stored, because the server may have set
+     * it since (CAT-1).
+     *
+     * @param latest the stored expense, which is that earlier save.
+     * @param values what the form holds.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the user is no longer in.
+     */
+    private suspend fun saveOnTopOf(latest: Expense, values: NewExpense) {
+        val open = state as? EditState.Open ?: return
+        val typed = open.form.draft
+        val chosen =
+            typed.category != open.original.category || open.sent.any { it.category != null }
+        val category = if (chosen) typed.category else latest.category
+        val rest = values.copy(category = category.takeIf { it != latest.category })
+        state = open.copy(
+            original = latest,
+            form = open.form.copy(draft = typed.copy(category = category)),
+            sent = listOf(rest),
+        )
+        keep()
+        send(latest.editTo(rest), rest)
+    }
+
+    /**
+     * Whether the stored expense has every one of these values.
+     *
+     * Throws no exceptions.
+     *
+     * @param values what a form held. A `null` category counts as the same.
+     * @return whether an edit to them would change nothing.
+     */
+    private fun Expense.has(values: NewExpense): Boolean = editTo(values) == ExpenseEdit(version)
 
     /**
      * Puts a dialog over the form, which is then not being sent any more.
@@ -404,7 +455,6 @@ class EditExpenseViewModel(
                 original = it.original,
                 form = ExpenseFormState(it.draft, todayInIndia(clock)),
                 sent = it.sent,
-                categorySent = it.categorySent,
             )
         }
 
@@ -417,12 +467,11 @@ class EditExpenseViewModel(
      */
     private fun keep() {
         val open = state as? EditState.Open ?: return
-        if (!open.sent && open.form.draft == open.original.toDraft()) {
+        if (open.sent.isEmpty() && open.form.draft == open.original.toDraft()) {
             saved.remove<String>(KEPT_EDIT)
         } else {
-            val kept =
-                KeptEdit(open.original, open.form.draft, open.sent, open.categorySent)
-            saved[KEPT_EDIT] = Json.encodeToString(kept)
+            saved[KEPT_EDIT] =
+                Json.encodeToString(KeptEdit(open.original, open.form.draft, open.sent))
         }
     }
 }

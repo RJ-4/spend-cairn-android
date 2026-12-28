@@ -548,6 +548,30 @@ class EditExpenseTest {
     }
 
     /**
+     * What is typed after a save whose answer was lost is saved by "Retry", without a word about
+     * a change elsewhere (APP-3).
+     *
+     * @throws AssertionError if the dialog shows or a value is lost.
+     */
+    @Test
+    fun app3_whatIsTypedAfterALostAnswerIsSavedByRetry() {
+        open()
+        type("Description", "Made-up supper")
+        server.answersToLose = 1
+        press("Save changes")
+        rule.waitForIdle()
+        type("Notes", "A later made-up note")
+
+        press("Retry")
+
+        assertListShows()
+        node(CHANGED).assertDoesNotExist()
+        val stored = server.stored.getValue(DINNER.id)
+        assertEquals("Made-up supper", stored.description)
+        assertEquals("A later made-up note", stored.notes)
+    }
+
+    /**
      * An expense that does not arrive says why, and Retry loads it.
      *
      * @throws AssertionError if it does not.

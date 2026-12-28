@@ -100,6 +100,32 @@ class EditExpenseViewModelTest {
     }
 
     /**
+     * Saves with a request that does not reach the server, so that nothing is stored.
+     *
+     * Throws no exceptions.
+     *
+     * @param viewModel the form.
+     */
+    private fun TestScope.saveThatNeverArrives(viewModel: EditExpenseViewModel) {
+        val store = expenses.onEdit
+        expenses.onEdit = { _, _ -> ApiResult.Failure(ApiFailure.NoConnection) }
+        save(viewModel)
+        expenses.onEdit = store
+    }
+
+    /**
+     * Saves with a request that the server stores, but whose answer is lost.
+     *
+     * Throws no exceptions.
+     *
+     * @param viewModel the form.
+     */
+    private fun TestScope.saveWhoseAnswerIsLost(viewModel: EditExpenseViewModel) {
+        server.answersToLose = 1
+        save(viewModel)
+    }
+
+    /**
      * Confirms the delete and lets the call end.
      *
      * Throws no exceptions.
@@ -369,41 +395,220 @@ class EditExpenseViewModelTest {
     }
 
     /**
-     * After a lost answer the form is not treated as unchanged: the user set the value back, and
-     * is told that the stored one differs.
+     * APP-3: what the user typed after a lost answer is not dropped. The own stored save is no
+     * change elsewhere, so the rest is saved on top of it.
      *
-     * @throws AssertionError if the screen closes without a word.
+     * @throws AssertionError if the user is told that the changes are not saved, or one is lost.
      */
     @Test
-    fun `EXP-7 a value set back after a lost answer is not dropped in silence`() = runTest {
+    fun `APP-3 what is typed after a lost answer is saved with the next try`() = runTest {
         val form = open()
         form.change { it.copy(description = "Made-up supper") }
-        server.answersToLose = 1
+        saveWhoseAnswerIsLost(form)
+        form.change { it.copy(notes = "Made-up note", bill = "3200") }
+
         save(form)
+
+        assertEquals(EditState.Done, form.state)
+        assertEquals(
+            ExpenseEdit(version = 3, notes = "Made-up note", billAmount = BigDecimal("3200")),
+            server.edits.last(),
+        )
+        val stored = server.stored.getValue(ID)
+        assertEquals("Made-up supper", stored.description)
+        assertEquals("Made-up note", stored.notes)
+        assertEquals(BigDecimal("3200.00"), stored.billAmount)
+        assertEquals(BigDecimal("3000.00"), stored.paidAmount)
+    }
+
+    /**
+     * The form is not treated as unchanged after a lost answer: a value that the user set back is
+     * saved over the own earlier save.
+     *
+     * @throws AssertionError if the earlier value stays stored.
+     */
+    @Test
+    fun `EXP-7 a value set back after a lost answer is saved`() = runTest {
+        val form = open()
+        form.change { it.copy(description = "Made-up supper") }
+        saveWhoseAnswerIsLost(form)
 
         form.change { it.copy(description = "Made-up dinner") }
         save(form)
 
-        assertTrue(form.shown().dialog is EditDialog.ChangedElsewhere)
+        assertEquals(EditState.Done, form.state)
+        assertEquals("Made-up dinner", server.stored.getValue(ID).description)
     }
 
     /**
-     * The same for the category, which is otherwise compared only when it was changed.
+     * The same for the category, which is otherwise sent only when it differs.
      *
-     * @throws AssertionError if the screen closes without a word.
+     * @throws AssertionError if the earlier category stays stored.
      */
     @Test
-    fun `EXP-7 a category set back after a lost answer is not dropped in silence`() = runTest {
+    fun `EXP-7 a category set back after a lost answer is saved`() = runTest {
         val form = open()
         form.change { it.copy(category = Category.TRAVEL) }
-        server.answersToLose = 1
-        save(form)
+        saveWhoseAnswerIsLost(form)
 
         form.change { it.copy(category = Category.DINING) }
         save(form)
 
-        assertTrue(form.shown().dialog is EditDialog.ChangedElsewhere)
+        assertEquals(EditState.Done, form.state)
+        assertEquals(Category.DINING, server.edits.last().category)
+        assertEquals(Category.DINING, server.stored.getValue(ID).category)
+    }
+
+    /**
+     * CAT-1: a correction on top of the own save leaves a category that the user never chose as
+     * the server set it.
+     *
+     * @throws AssertionError if the old category is sent back.
+     */
+    @Test
+    fun `CAT-1 a correction after a lost answer keeps the server's category`() = runTest {
+        val form = open()
+        form.change { it.copy(description = "Made-up supper") }
+        saveWhoseAnswerIsLost(form)
+        server.put(server.stored.getValue(ID).copy(category = Category.TRAVEL))
+        form.change { it.copy(notes = "Made-up note") }
+
+        save(form)
+
+        assertEquals(EditState.Done, form.state)
         assertNull(server.edits.last().category)
+        assertEquals(Category.TRAVEL, server.stored.getValue(ID).category)
+        assertEquals("Made-up note", server.stored.getValue(ID).notes)
+    }
+
+    /**
+     * APP-3: any earlier save can be the stored one, not only the last that was sent.
+     *
+     * @throws AssertionError if the own save is taken for a change elsewhere.
+     */
+    @Test
+    fun `APP-3 an own save is found also behind a later try that never arrived`() = runTest {
+        val form = open()
+        form.change { it.copy(description = "Made-up supper") }
+        saveWhoseAnswerIsLost(form)
+        form.change { it.copy(description = "Made-up feast") }
+        saveThatNeverArrives(form)
+        form.change { it.copy(description = "Made-up party") }
+
+        save(form)
+
+        assertEquals(EditState.Done, form.state)
+        assertEquals("Made-up party", server.stored.getValue(ID).description)
+    }
+
+    /**
+     * APP-3: when the answer of the correction is lost too, or it does not arrive, the typed
+     * values stay and the next try saves them. The form stays where the user scrolled to.
+     *
+     * @throws AssertionError if a value is lost or the form starts at the top again.
+     */
+    @Test
+    fun `APP-3 a correction that fails too can be tried again`() = runTest {
+        val form = open()
+        form.change { it.copy(description = "Made-up supper") }
+        saveWhoseAnswerIsLost(form)
+        form.change { it.copy(notes = "Made-up note") }
+
+        saveWhoseAnswerIsLost(form)
+
+        assertEquals(SaveProblem.NO_CONNECTION, form.shown().form.problem)
+        assertEquals("Made-up note", form.shown().form.draft.notes)
+        assertEquals(3, form.shown().original.version)
+        assertEquals(2, form.shown().filledFrom)
+        form.change { it.copy(bill = "3200") }
+        save(form)
+        assertEquals(EditState.Done, form.state)
+        val stored = server.stored.getValue(ID)
+        assertEquals("Made-up supper", stored.description)
+        assertEquals("Made-up note", stored.notes)
+        assertEquals(BigDecimal("3200.00"), stored.billAmount)
+    }
+
+    /**
+     * APP-3: the saves that may be stored are kept over the end of the process.
+     *
+     * @throws AssertionError if the own save is taken for a change elsewhere afterwards.
+     */
+    @Test
+    fun `APP-3 a correction after a lost answer survives the end of the process`() = runTest {
+        val first = open()
+        first.change { it.copy(description = "Made-up supper") }
+        saveWhoseAnswerIsLost(first)
+        first.change { it.copy(notes = "Made-up note") }
+
+        val again = open()
+        save(again)
+
+        assertEquals(EditState.Done, again.state)
+        assertEquals("Made-up supper", server.stored.getValue(ID).description)
+        assertEquals("Made-up note", server.stored.getValue(ID).notes)
+    }
+
+    /**
+     * EXP-7: a lost answer does not hide a real change elsewhere.
+     *
+     * @throws AssertionError if the other change is overwritten.
+     */
+    @Test
+    fun `EXP-7 a change elsewhere after a lost answer is still shown`() = runTest {
+        val form = open()
+        form.change { it.copy(description = "Made-up supper") }
+        saveWhoseAnswerIsLost(form)
+        server.changeElsewhere(ID) { copy(notes = "Changed on another phone") }
+        form.change { it.copy(bill = "3200") }
+
+        save(form)
+
+        val dialog = form.shown().dialog as EditDialog.ChangedElsewhere
+        assertEquals("Changed on another phone", dialog.latest.notes)
+        assertEquals("3200", form.shown().form.draft.bill)
+        assertEquals("Changed on another phone", server.stored.getValue(ID).notes)
+        assertEquals(BigDecimal("3000.00"), server.stored.getValue(ID).billAmount)
+    }
+
+    /**
+     * EXP-7: the same when only the category was changed elsewhere after the own save, so that
+     * the stored expense still has every other value of that save.
+     *
+     * @throws AssertionError if the other category is overwritten.
+     */
+    @Test
+    fun `EXP-7 a category changed elsewhere after the own save is not overwritten`() = runTest {
+        val form = open()
+        form.change { it.copy(description = "Made-up supper") }
+        saveWhoseAnswerIsLost(form)
+        server.changeElsewhere(ID) { copy(category = Category.HEALTH) }
+        form.change { it.copy(category = Category.TRAVEL) }
+
+        save(form)
+
+        assertTrue(form.shown().dialog is EditDialog.ChangedElsewhere)
+        assertEquals(Category.HEALTH, server.stored.getValue(ID).category)
+    }
+
+    /**
+     * EXP-7: the refused save is not taken for an own stored one, also when it sent no category
+     * and another phone changed just that.
+     *
+     * @throws AssertionError if the other category is overwritten.
+     */
+    @Test
+    fun `EXP-7 a refused save does not count as stored`() = runTest {
+        val form = open()
+        form.change { it.copy(category = Category.TRAVEL) }
+        saveThatNeverArrives(form)
+        server.changeElsewhere(ID) { copy(category = Category.HEALTH) }
+        form.change { it.copy(category = Category.DINING) }
+
+        save(form)
+
+        assertTrue(form.shown().dialog is EditDialog.ChangedElsewhere)
+        assertEquals(Category.HEALTH, server.stored.getValue(ID).category)
     }
 
     /**
