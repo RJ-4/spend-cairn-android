@@ -1,10 +1,12 @@
 package io.github.rj_4.spendcairn.ui.session
 
 import android.content.Context
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -25,8 +27,10 @@ import io.github.rj_4.spendcairn.data.HttpAccountRepository
 import io.github.rj_4.spendcairn.data.HttpAuthRepository
 import io.github.rj_4.spendcairn.data.HttpExpenseRepository
 import io.github.rj_4.spendcairn.data.Notice
+import io.github.rj_4.spendcairn.data.PaymentModeStore
 import io.github.rj_4.spendcairn.data.apiClient
 import io.github.rj_4.spendcairn.data.keystoreTokenStore
+import io.github.rj_4.spendcairn.data.paymentModeStore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,12 +45,19 @@ import kotlinx.coroutines.launch
  * @property accounts reads the account and the privacy notice.
  * @property expenses the expenses, for the signed-in screens. Its session failures leave those
  *   screens.
+ * @property drafts saved state of the signed-in screens, such as typed text, which is there again
+ *   if Android ends the process. It is emptied when the session ends, so that another account never
+ *   sees it.
+ * @property paymentModes the last used payment mode that the phone keeps. It is forgotten when
+ *   the session ends, for the same reason.
  * @property credentials what the phone remembers about the Google sign-in.
  */
 class SessionViewModel(
     private val auth: AuthRepository,
     private val accounts: AccountRepository,
     val expenses: ExpenseRepository,
+    val drafts: SavedStateHandle,
+    private val paymentModes: PaymentModeStore,
     private val credentials: CredentialState,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<SessionState>(SessionState.Loading)
@@ -213,6 +224,9 @@ class SessionViewModel(
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      */
     private suspend fun showLogin() {
+        // The session is gone, so nothing that was typed or chosen in it may reach the next one.
+        drafts.keys().toList().forEach { drafts.remove<Any>(it) }
+        paymentModes.forget()
         when (val answer = loadNotice()) {
             is ApiResult.Success -> current = SessionState.LoggedOut(answer.value)
             is ApiResult.Failure -> when (answer.failure) {
@@ -388,6 +402,8 @@ class SessionViewModel(
                         HttpAuthRepository(client.create(AuthApi::class.java), tokens),
                         HttpAccountRepository(client.create(AccountApi::class.java)),
                         HttpExpenseRepository(client.create(ExpenseApi::class.java)),
+                        createSavedStateHandle(),
+                        paymentModeStore(app),
                         CredentialManagerState(app),
                     )
                 }

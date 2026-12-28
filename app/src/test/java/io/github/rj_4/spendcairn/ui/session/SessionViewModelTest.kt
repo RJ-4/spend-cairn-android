@@ -1,5 +1,6 @@
 package io.github.rj_4.spendcairn.ui.session
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -12,9 +13,11 @@ import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.AuthRepository
 import io.github.rj_4.spendcairn.data.CredentialState
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
+import io.github.rj_4.spendcairn.data.FakePaymentModeStore
 import io.github.rj_4.spendcairn.data.GoogleSignIn
 import io.github.rj_4.spendcairn.data.GoogleSignInResult
 import io.github.rj_4.spendcairn.data.Notice
+import io.github.rj_4.spendcairn.data.PaymentMode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -199,6 +202,7 @@ class SessionViewModelTest {
     private val accounts = FakeAccounts()
     private val google = FakeGoogle()
     private val expenses = FakeExpenseRepository()
+    private val modes = FakePaymentModeStore()
     private var cleared = 0
 
     /** Runs the ViewModel's coroutines on test time. Throws no exceptions. */
@@ -217,7 +221,9 @@ class SessionViewModelTest {
      * @return the ViewModel.
      */
     private fun TestScope.open(): SessionViewModel {
-        val viewModel = SessionViewModel(auth, accounts, expenses, CredentialState { cleared++ })
+        val viewModel = SessionViewModel(
+            auth, accounts, expenses, SavedStateHandle(), modes, CredentialState { cleared++ },
+        )
         advanceUntilIdle()
         return viewModel
     }
@@ -243,7 +249,7 @@ class SessionViewModelTest {
      */
     @Test
     fun `AUTH-5 without a token the login screen links to the notice`() = runTest {
-        val viewModel = SessionViewModel(auth, accounts, expenses, CredentialState {})
+        val viewModel = SessionViewModel(auth, accounts, expenses, SavedStateHandle(), modes, CredentialState {})
         assertEquals(SessionState.Loading, viewModel.state.value)
 
         advanceUntilIdle()
@@ -955,7 +961,7 @@ class SessionViewModelTest {
             activity,
             viewModelFactory {
                 initializer {
-                    SessionViewModel(auth, accounts, expenses, CredentialState {})
+                    SessionViewModel(auth, accounts, expenses, SavedStateHandle(), modes, CredentialState {})
                 }
             },
         )[SessionViewModel::class]
@@ -965,5 +971,70 @@ class SessionViewModelTest {
         activity.clear()
 
         assertTrue(held.cleared)
+    }
+
+    /**
+     * What a signed-in screen saved for a recreated process is deleted when the session ends, so
+     * that another account never sees it.
+     *
+     * @throws AssertionError if something is left after a logout or a session that is over.
+     */
+    @Test
+    fun `APP-4 an ended session empties the saved drafts`() = runTest {
+        val ends = listOf<(SessionViewModel) -> Unit>(
+            { it.logOut() },
+            { expenses.sessionFailures.tryEmit(ApiFailure.Unauthenticated) },
+        )
+        ends.forEach { end ->
+            auth.token = true
+            val viewModel = open()
+            viewModel.drafts["made-up"] = "typed text"
+
+            end(viewModel)
+            advanceUntilIdle()
+
+            assertEquals(emptySet<String>(), viewModel.drafts.keys())
+        }
+    }
+
+    /**
+     * The next account on the phone starts with UPI, not with the mode of the one before.
+     *
+     * @throws AssertionError if the mode stays after a logout or a session that is over.
+     */
+    @Test
+    fun `EXP-2 an ended session forgets the last payment mode`() = runTest {
+        val ends = listOf<(SessionViewModel) -> Unit>(
+            { it.logOut() },
+            { expenses.sessionFailures.tryEmit(ApiFailure.Unauthenticated) },
+        )
+        ends.forEach { end ->
+            auth.token = true
+            val viewModel = open()
+            modes.remember(PaymentMode.CREDIT_CARD)
+
+            end(viewModel)
+            advanceUntilIdle()
+
+            assertEquals(PaymentMode.UPI, modes.lastUsed())
+        }
+    }
+
+    /**
+     * Without a connection the session goes on, so what was saved stays for when it is back.
+     *
+     * @throws AssertionError if the saved text is lost.
+     */
+    @Test
+    fun `APP-3 saved drafts stay while there is no connection`() = runTest {
+        auth.token = true
+        accounts.account = ApiResult.Failure(ApiFailure.NoConnection)
+        val saved = SavedStateHandle(mapOf("made-up" to "typed text"))
+
+        val viewModel = SessionViewModel(auth, accounts, expenses, saved, modes, CredentialState {})
+        advanceUntilIdle()
+
+        assertEquals(SessionState.NoConnection, viewModel.state.value)
+        assertEquals("typed text", viewModel.drafts.get<String>("made-up"))
     }
 }

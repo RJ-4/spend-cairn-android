@@ -5,21 +5,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import io.github.rj_4.spendcairn.R
 import io.github.rj_4.spendcairn.data.ExpenseRepository
+import io.github.rj_4.spendcairn.data.paymentModeStore
+import io.github.rj_4.spendcairn.ui.expenseform.AddExpenseRoute
 import io.github.rj_4.spendcairn.ui.session.MessageScreen
 import io.github.rj_4.spendcairn.ui.session.Pile
 
 /**
  * Everything a user who is in sees. The screens of the expenses plug in here: the list and the
- * expense form in [ExpenseScreens]. Until then it shows the name and "Log out".
+ * expense form in [ExpenseScreens]. Until the list is built, it shows the name, "Add expense" and
+ * "Log out".
  *
  * A ViewModel made here or below lives until the user is no longer in.
  *
@@ -27,30 +33,37 @@ import io.github.rj_4.spendcairn.ui.session.Pile
  *
  * @param displayName the user's name.
  * @param expenses the user's expenses, for the screens.
+ * @param drafts saved state that keeps what is typed when Android ends the process.
  * @param onLogOut called when the user taps "Log out".
  * @param modifier changes the size or place of the screen.
  */
-@Suppress("UNUSED_PARAMETER") // The list and the form, the next steps of the plan, use expenses.
 @Composable
 fun SignedInScreen(
     displayName: String,
     expenses: ExpenseRepository,
+    drafts: SavedStateHandle,
     onLogOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val paymentModes = remember(context) { paymentModeStore(context) }
     ExpenseScreens(
-        list = { _, _ ->
+        list = { onAdd, _ ->
             MessageScreen(
                 pile = Pile.LoggedIn,
                 title = stringResource(R.string.logged_in_title, displayName),
                 paragraphs = listOf(stringResource(R.string.logged_in_text)),
                 modifier = modifier,
-                button = stringResource(R.string.log_out),
-                onClick = onLogOut,
+                button = stringResource(R.string.add_expense),
+                onClick = onAdd,
+                second = stringResource(R.string.log_out),
+                onSecond = onLogOut,
             )
         },
-        // The expense form, plan step 3.5. Nothing opens it yet.
-        form = { _, _ -> },
+        // Editing, plan step 3.7, will use the ID. Nothing opens the form with one yet.
+        form = { id, onClose ->
+            if (id == null) AddExpenseRoute(expenses, drafts, paymentModes, onClose, modifier)
+        },
     )
 }
 

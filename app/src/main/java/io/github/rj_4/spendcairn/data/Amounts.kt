@@ -21,6 +21,9 @@ private val TYPED_AMOUNT = Regex("""[0-9][0-9,]*(?:\.([0-9]+))?""")
 /** An amount as the API writes it: digits with at most 2 decimals. */
 private val API_AMOUNT = Regex("""[0-9]+(?:\.[0-9]{1,2})?""")
 
+/** An amount that is being typed without commas: digits, and maybe a point and more. */
+private val UNGROUPED = Regex("""[0-9]+(?:\.[0-9]*)?""")
+
 /** What came of reading the text of an amount field. */
 sealed interface AmountInput {
     /**
@@ -145,6 +148,21 @@ internal object AmountSerializer : KSerializer<BigDecimal> {
      */
     override fun deserialize(decoder: Decoder): BigDecimal =
         amountFromApi(decoder.decodeString()) ?: throw SerializationException("Not an amount")
+}
+
+/**
+ * Puts the commas of Indian grouping into an amount while it is typed (MON-9). A text with commas
+ * of its own, or with anything else than digits and a point, stays as it is.
+ *
+ * Throws no exceptions.
+ *
+ * @param typed the text of the field.
+ * @return the text with commas among the rupees. It only adds commas.
+ */
+fun groupTyped(typed: String): String {
+    if (!UNGROUPED.matches(typed)) return typed
+    val rupees = typed.substringBefore('.')
+    return groupDigits(rupees) + typed.removePrefix(rupees)
 }
 
 /**

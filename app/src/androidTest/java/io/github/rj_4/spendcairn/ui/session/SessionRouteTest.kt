@@ -1,5 +1,6 @@
 package io.github.rj_4.spendcairn.ui.session
 
+import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.runtime.remember
@@ -7,20 +8,44 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.rj_4.spendcairn.data.Account
 import io.github.rj_4.spendcairn.data.AccountRepository
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.AuthRepository
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
+import io.github.rj_4.spendcairn.data.FakePaymentModeStore
 import io.github.rj_4.spendcairn.data.GoogleSignInResult
 import io.github.rj_4.spendcairn.data.Notice
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+
+/**
+ * Finds every text in a saved state, also in the bundles inside it.
+ *
+ * Throws no exceptions.
+ *
+ * @return the texts.
+ */
+@Suppress("DEPRECATION") // Bundle.get is the only way to read a value of an unknown type.
+private fun Bundle.texts(): List<String> = keySet().flatMap { key ->
+    when (val value = get(key)) {
+        is Bundle -> value.texts()
+        is String -> listOf(value)
+        else -> emptyList()
+    }
+}
 
 /** Stands for the ViewModel of a signed-in screen: it keeps what it was first given. */
 private class Held(val forUser: String) : ViewModel()
@@ -132,7 +157,9 @@ class SessionRouteTest {
      * @return the ViewModel.
      */
     private fun session() =
-        SessionViewModel(server, server, expenses) { server.asked += "clearGoogle" }
+        SessionViewModel(server, server, expenses, SavedStateHandle(), FakePaymentModeStore()) {
+            server.asked += "clearGoogle"
+        }
 
     /** Shows the screens with the fakes. Throws no exceptions. */
     private fun open() {
@@ -290,6 +317,40 @@ class SessionRouteTest {
         tap("Continue with Google")
 
         waitFor("Held for Ravi")
+    }
+
+    /**
+     * What is typed in the form is part of what Android keeps when it ends the process, so the
+     * form comes back with it, and a retry has the same ID.
+     *
+     * @throws AssertionError if the typed text is not in the saved state.
+     */
+    @Test
+    fun app3_theTypedExpenseIsPartOfWhatAndroidKeeps() {
+        server.token = true
+        val factory = viewModelFactory {
+            initializer {
+                SessionViewModel(
+                    server, server, expenses, createSavedStateHandle(), FakePaymentModeStore(),
+                ) {}
+            }
+        }
+        rule.setContent {
+            TaxiTheme {
+                SessionRoute(viewModel(factory = factory), { GoogleSignInResult.Cancelled }, "0.1.0")
+            }
+        }
+        tap("Add expense")
+        rule.onNodeWithText("Description").performTextInput("Made-up auto ride")
+        rule.waitForIdle()
+
+        val kept = Bundle()
+        rule.runOnUiThread {
+            InstrumentationRegistry.getInstrumentation()
+                .callActivityOnSaveInstanceState(rule.activity, kept)
+        }
+
+        assertTrue(kept.texts().any { "Made-up auto ride" in it })
     }
 
     /**
