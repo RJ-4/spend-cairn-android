@@ -6,15 +6,15 @@ import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.Category
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
+import io.github.rj_4.spendcairn.data.FakePaymentModeStore
+import io.github.rj_4.spendcairn.data.MovableClock
 import io.github.rj_4.spendcairn.data.PaymentMode
-import io.github.rj_4.spendcairn.data.PaymentModeStore
 import io.github.rj_4.spendcairn.data.RepaymentStatus
 import io.github.rj_4.spendcairn.data.StoredExpenses
 import java.math.BigDecimal
-import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -39,60 +39,6 @@ private val NOW: Instant = Instant.parse("2026-12-27T19:00:00Z")
 /** The date in India at [NOW]. */
 private val TODAY: LocalDate = LocalDate.of(2026, 12, 28)
 
-/** A clock that a test can move forward. */
-private class MovableClock(var now: Instant = NOW) : Clock() {
-    /**
-     * The zone of the clock.
-     *
-     * Throws no exceptions.
-     *
-     * @return UTC.
-     */
-    override fun getZone() = ZoneOffset.UTC
-
-    /**
-     * The same clock, as another zone sees it.
-     *
-     * Throws no exceptions.
-     *
-     * @param zone the zone.
-     * @return a clock that stands at the current moment.
-     */
-    override fun withZone(zone: java.time.ZoneId): Clock = fixed(now, zone)
-
-    /**
-     * The current moment.
-     *
-     * Throws no exceptions.
-     *
-     * @return [now].
-     */
-    override fun instant() = now
-}
-
-/** Remembers the payment mode in memory. */
-private class MemoryModes(var mode: PaymentMode = PaymentMode.UPI) : PaymentModeStore {
-    /**
-     * The remembered mode.
-     *
-     * Throws no exceptions.
-     *
-     * @return [mode].
-     */
-    override fun lastUsed() = mode
-
-    /**
-     * Keeps the mode.
-     *
-     * Throws no exceptions.
-     *
-     * @param mode how it was paid.
-     */
-    override fun remember(mode: PaymentMode) {
-        this.mode = mode
-    }
-}
-
 /**
  * A value that the form refuses.
  *
@@ -112,8 +58,8 @@ class ExpenseFormViewModelTest {
     private val expenses = FakeExpenseRepository()
     private val server = StoredExpenses(expenses)
     private val saved = SavedStateHandle()
-    private val modes = MemoryModes()
-    private val clock = MovableClock()
+    private val modes = FakePaymentModeStore()
+    private val clock = MovableClock(NOW)
 
     /** Runs the ViewModel's coroutines on the test's clock. Throws no exceptions. */
     @Before
@@ -669,5 +615,139 @@ class ExpenseFormViewModelTest {
             assertEquals("500", form.state.draft.bill)
             assertFalse(form.state.saving)
         }
+    }
+
+    /**
+     * Decision 0013: a form cannot be closed while a correction after a lost answer is sent,
+     * which takes an add, a view and an edit. Closing would leave the old values stored.
+     *
+     * @throws AssertionError if the form closes, or the correction is not stored.
+     */
+    @Test
+    fun `EXP-10 closing during a corrected retry does not stop the correction`() = runTest {
+        server.answersToLose = 1
+        val form = form()
+        form.type()
+        save(form)
+        form.change { it.copy(bill = "550") }
+        val answer = CompletableDeferred<Unit>()
+        val view = expenses.onGet
+        expenses.onGet = { id ->
+            answer.await()
+            view(id)
+        }
+        save(form)
+
+        assertFalse(form.discard())
+        answer.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(BigDecimal("550.00"), server.stored.values.single().billAmount)
+        assertTrue(form.state.saved)
+    }
+
+    /**
+     * APP-3: a form cannot be closed while it is sent, so a failed save is seen and the text is
+     * still there. After it, the form closes.
+     *
+     * @throws AssertionError if the draft goes while the expense is sent, or the form stays after.
+     */
+    @Test
+    fun `APP-3 a form closes only when the expense is no longer being sent`() = runTest {
+        val answer = CompletableDeferred<Unit>()
+        expenses.onAdd = {
+            answer.await()
+            ApiResult.Failure(ApiFailure.NoConnection)
+        }
+        val form = form()
+        form.type()
+        save(form)
+
+        assertFalse(form.discard())
+        assertEquals("500", form(saved).state.draft.bill)
+        answer.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(SaveProblem.NO_CONNECTION, form.state.problem)
+        assertTrue(form.discard())
+        assertEquals(emptySet<String>(), saved.keys())
+    }
+
+    /**
+     * EXP-10: a tap that arrives after the expense is stored, before the form is gone, does not
+     * bring the draft with the used ID back.
+     *
+     * @throws AssertionError if something is saved for the next form.
+     */
+    @Test
+    fun `EXP-10 a change after the save leaves nothing behind`() = runTest {
+        val form = form()
+        form.type()
+        save(form)
+
+        form.change { it.copy(mode = PaymentMode.CASH) }
+        form.chooseYesterday()
+
+        assertEquals(emptySet<String>(), saved.keys())
+        assertEquals(PaymentMode.UPI, form.state.draft.mode)
+    }
+
+    /**
+     * EXP-1: "Yesterday" is the day before the day on which it is chosen, also when the form was
+     * opened the day before.
+     *
+     * @throws AssertionError if the day is worked out from when the form was opened.
+     */
+    @Test
+    fun `EXP-1 yesterday is the day before the day it is chosen on`() {
+        val form = form()
+        clock.now += Duration.ofDays(1)
+
+        form.chooseYesterday()
+
+        assertEquals(TODAY, form.state.draft.date)
+        assertEquals(TODAY.plusDays(1), form.state.today)
+    }
+
+    /**
+     * EXP-1: a form that comes back after midnight knows the new day, which the date picker needs.
+     *
+     * @throws AssertionError if the form keeps the old day.
+     */
+    @Test
+    fun `EXP-1 the date is read again after midnight`() {
+        val form = form()
+        clock.now += Duration.ofDays(1)
+
+        form.refreshToday()
+
+        assertEquals(TODAY.plusDays(1), form.state.today)
+        assertNull(form.state.draft.date)
+    }
+
+    /**
+     * EXP-5: every refused "Save" is counted, also with the same messages, so that the screen
+     * scrolls to them again. Typing and a failure without a field are not counted.
+     *
+     * @throws AssertionError if the count is wrong.
+     */
+    @Test
+    fun `EXP-5 each refused save is counted and typing is not`() = runTest {
+        val form = form()
+
+        save(form)
+        save(form)
+        assertEquals(2, form.state.refusals)
+        form.type()
+        assertEquals(2, form.state.refusals)
+
+        expenses.onAdd = {
+            ApiResult.Failure(ApiFailure.InvalidExpense(mapOf("notes" to "Made-up refusal.")))
+        }
+        save(form)
+        assertEquals(3, form.state.refusals)
+        expenses.onAdd = { ApiResult.Failure(ApiFailure.NoConnection) }
+        save(form)
+        assertEquals(3, form.state.refusals)
     }
 }

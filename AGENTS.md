@@ -71,6 +71,10 @@ Section 9 of the design explains these.
 - **Unknown fields** in server responses are ignored, so the server can add new ones.
 - **After a save, edit or delete,** reload the home, list and analysis data: load on each value of `ExpenseRepository.changes`.
 - **A write is not cancelled** with the screen that asked for it, and counts as a change when its outcome is unknown, so that the user does not add an expense twice. A call that only lists never raises `changes`, or the list that loads on it would load for ever.
+- **A chain of calls stops with its screen,** such as add, view and edit after a lost answer: only each write by itself is finished. So a form cannot be closed while it saves.
+- **What the phone keeps about a user,** such as typed text or the last payment mode, is forgotten in `SessionViewModel.showLogin`, so that the next account never gets it.
+- **Days such as "Yesterday"** are worked out from the ViewModel's clock when they are chosen, because a screen can stay open past midnight.
+- **Scroll to a message only after a refused "Save"** (`ExpenseFormState.refusals`), not when a message appears, or typing moves the form.
 - **KDoc:** every class, object, interface, function and composable has it, private and test ones too. Say the purpose and use `@param`, `@property`, `@return` and `@throws`. If nothing is thrown, write "Throws no exceptions."
 
 ## Design
@@ -87,6 +91,7 @@ Section 9 of the design explains these.
 - Unit tests for ViewModels and for converting and showing amounts.
 - Composables do not count towards the 80% coverage, because UI tests check them on an emulator. ViewModels, repositories and amount handling do count.
 - The lambdas inside a composable are not left out by the annotation filter. `*Screen.kt` anywhere under `ui/` is left out already. Another file that only holds a screen or a drawing needs its own line under `kover` in `app/build.gradle.kts`, with the reason.
+- To test what scrolls, show the screen in a short `Box` with `consumeWindowInsets`, so that neither the phone's size nor its keyboard decides what is seen (see `AddExpenseTest`).
 - A UI test that changes a screen's state also changes what the app would, such as the number of paragraphs. A crash showed only then.
 - CI runs the UI tests on the managed device `pipeline` (API 34), so they must pass there as well as on your emulator.
 - UI tests for adding, editing and filtering expenses.

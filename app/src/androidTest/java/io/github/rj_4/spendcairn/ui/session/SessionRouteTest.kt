@@ -22,6 +22,7 @@ import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.AuthRepository
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
+import io.github.rj_4.spendcairn.data.FakePaymentModeStore
 import io.github.rj_4.spendcairn.data.GoogleSignInResult
 import io.github.rj_4.spendcairn.data.Notice
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
@@ -156,7 +157,9 @@ class SessionRouteTest {
      * @return the ViewModel.
      */
     private fun session() =
-        SessionViewModel(server, server, expenses, SavedStateHandle()) { server.asked += "clearGoogle" }
+        SessionViewModel(server, server, expenses, SavedStateHandle(), FakePaymentModeStore()) {
+            server.asked += "clearGoogle"
+        }
 
     /** Shows the screens with the fakes. Throws no exceptions. */
     private fun open() {
@@ -327,7 +330,9 @@ class SessionRouteTest {
         server.token = true
         val factory = viewModelFactory {
             initializer {
-                SessionViewModel(server, server, expenses, createSavedStateHandle()) {}
+                SessionViewModel(
+                    server, server, expenses, createSavedStateHandle(), FakePaymentModeStore(),
+                ) {}
             }
         }
         rule.setContent {

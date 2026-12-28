@@ -3,10 +3,17 @@ package io.github.rj_4.spendcairn.ui.expenseform
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -24,12 +31,16 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.Category
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
+import io.github.rj_4.spendcairn.data.FakePaymentModeStore
+import io.github.rj_4.spendcairn.data.MovableClock
 import io.github.rj_4.spendcairn.data.PaymentMode
 import io.github.rj_4.spendcairn.data.RepaymentStatus
 import io.github.rj_4.spendcairn.data.StoredExpenses
@@ -37,6 +48,9 @@ import io.github.rj_4.spendcairn.data.todayInIndia
 import io.github.rj_4.spendcairn.ui.signedin.SignedInScreen
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 import java.math.BigDecimal
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
@@ -72,6 +86,35 @@ class AddExpenseTest {
         InstrumentationRegistry.getInstrumentation().targetContext
             .getSharedPreferences("expense_form", Context.MODE_PRIVATE)
             .edit().clear().commit()
+    }
+
+    /**
+     * Shows the form on a short screen, so that not all of it is seen at once. The keyboard takes
+     * no room from it, so what is seen does not depend on the phone.
+     *
+     * Throws no exceptions.
+     */
+    private fun openShortForm() {
+        rule.setContent {
+            Box(Modifier.height(480.dp).consumeWindowInsets(WindowInsets.safeDrawing)) { screen() }
+        }
+        tap("Add expense")
+    }
+
+    /**
+     * Shows the form by itself, with a clock that the test moves. It is 28 December in India.
+     *
+     * Throws no exceptions.
+     *
+     * @return the clock.
+     */
+    private fun openFormWithClock(): MovableClock {
+        val clock = MovableClock(Instant.parse("2026-12-28T06:00:00Z"))
+        val modes = FakePaymentModeStore()
+        rule.setContent {
+            TaxiTheme { AddExpenseRoute(expenses, drafts, modes, onClose = {}, clock = clock) }
+        }
+        return clock
     }
 
     /** Shows the signed-in screen and opens the form. Throws no exceptions. */
@@ -492,5 +535,134 @@ class AddExpenseTest {
 
         node("Bill amount").assertTextContains("₹180")
         node("Description").assertTextContains("Made-up auto ride")
+    }
+
+    /**
+     * While the expense is sent, neither the close button nor Back closes the form, so a save
+     * that fails is seen, with the text still there.
+     *
+     * @throws AssertionError if the form closes.
+     */
+    @Test
+    fun app3_theFormCannotBeClosedWhileItSaves() {
+        val answer = CompletableDeferred<Unit>()
+        expenses.onAdd = {
+            answer.await()
+            ApiResult.Failure(ApiFailure.NoConnection)
+        }
+        openForm()
+        typeExpense()
+        tap("Save expense")
+        node("Saving").assertIsDisplayed()
+
+        rule.onNodeWithContentDescription("Close").assertIsNotEnabled().performClick()
+        node("Saving").assertIsDisplayed()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        node("Saving").assertIsDisplayed()
+        answer.complete(Unit)
+
+        node("Not saved. There is no connection.").assertIsDisplayed()
+        node("Description").assertTextContains("Made-up auto ride")
+        rule.onNodeWithContentDescription("Close").performClick()
+        assertFormClosed()
+    }
+
+    /**
+     * The form is left open past midnight: "Yesterday" is the day before the new day.
+     *
+     * @throws AssertionError if the day before the old one is sent.
+     */
+    @Test
+    fun exp1_yesterdayAfterMidnightIsTheDayBeforeTheNewDay() {
+        val clock = openFormWithClock()
+        typeExpense()
+        clock.now += Duration.ofDays(1)
+
+        node("Yesterday").performScrollTo().performClick().assertIsSelected()
+        tap("Save expense")
+
+        rule.waitForIdle()
+        assertEquals(LocalDate.of(2026, 12, 28), server.added.single().date)
+    }
+
+    /**
+     * The app comes back after midnight: a day that was "Yesterday" shows as its date.
+     *
+     * @throws AssertionError if the form still shows the old day.
+     */
+    @Test
+    fun exp1_aFormThatComesBackAfterMidnightShowsTheNewDay() {
+        val clock = openFormWithClock()
+        node("Yesterday").performScrollTo().performClick()
+        clock.now += Duration.ofDays(1)
+
+        rule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+
+        node("27 Dec").performScrollTo().assertIsSelected()
+    }
+
+    /**
+     * The date picker opens on the new day when the form was left open past midnight.
+     *
+     * @throws AssertionError if the new day cannot be chosen.
+     */
+    @Test
+    fun exp1_thePickerOffersTheNewDayAfterMidnight() {
+        val clock = openFormWithClock()
+        typeExpense()
+        clock.now += Duration.ofDays(1)
+
+        node("Other date").performScrollTo().performClick()
+
+        rule.onNodeWithText("December 29, 2026", substring = true).performClick()
+        tap("OK")
+        tap("Save expense")
+        rule.waitForIdle()
+        assertEquals(LocalDate.of(2026, 12, 29), server.added.single().date)
+    }
+
+    /**
+     * A second "Save" with the same mistake scrolls to its message again.
+     *
+     * @throws AssertionError if the message is not seen.
+     */
+    @Test
+    fun exp5_aSecondSaveScrollsToTheMessageAgain() {
+        openShortForm()
+        typeExpense("500")
+        node(MORE).performScrollTo().performClick()
+        type("Amount paid", "600")
+        val message = "Amount paid cannot be more than the bill amount, ₹500."
+        tap("Save expense")
+        node(message).assertIsDisplayed()
+        node("Notes").performScrollTo()
+        node(message).assertIsNotDisplayed()
+
+        tap("Save expense")
+
+        node(message).assertIsDisplayed()
+        assertEquals(0, server.added.size)
+    }
+
+    /**
+     * Correcting the first mistake does not scroll to the next one while the user types.
+     *
+     * @throws AssertionError if the field that is typed in leaves the screen.
+     */
+    @Test
+    fun exp5_correctingAFieldDoesNotScrollAway() {
+        openShortForm()
+        typeExpense("500")
+        node(MORE).performScrollTo().performClick()
+        type("Notes", "x".repeat(1001))
+        type("Amount paid", "600")
+        tap("Save expense")
+        node("Use at most 1,000 characters.").assertExists()
+
+        node("Amount paid").performTextReplacement("400")
+
+        node("Amount paid").assertIsDisplayed()
+        node("Use at most 1,000 characters.").assertIsNotDisplayed()
     }
 }

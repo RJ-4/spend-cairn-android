@@ -26,6 +26,13 @@ interface PaymentModeStore {
      * @param mode how it was paid.
      */
     fun remember(mode: PaymentMode)
+
+    /**
+     * Forgets the mode, for when the session ends: the next account on this phone did not use it.
+     *
+     * Throws no exceptions.
+     */
+    fun forget()
 }
 
 /**
@@ -56,6 +63,14 @@ class PreferencesPaymentModeStore(private val preferences: SharedPreferences) : 
     @SuppressLint("UseKtx") // The KTX library is not one the app declares, for one line.
     override fun remember(mode: PaymentMode) =
         preferences.edit().putString(LAST_MODE, mode.name).apply()
+
+    /**
+     * Removes the stored mode, in the background.
+     *
+     * Throws no exceptions.
+     */
+    @SuppressLint("UseKtx") // As in remember.
+    override fun forget() = preferences.edit().remove(LAST_MODE).apply()
 }
 
 /**

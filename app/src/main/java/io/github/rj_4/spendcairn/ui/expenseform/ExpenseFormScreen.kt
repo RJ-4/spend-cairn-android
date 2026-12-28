@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -24,6 +26,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SelectableDates
@@ -55,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.rj_4.spendcairn.R
 import io.github.rj_4.spendcairn.data.AmountProblem
@@ -68,6 +72,7 @@ import io.github.rj_4.spendcairn.ui.expense.CategoryBadge
 import io.github.rj_4.spendcairn.ui.expense.label
 import io.github.rj_4.spendcairn.ui.session.FootButton
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
+import java.time.Clock
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -77,7 +82,7 @@ private const val DAY_MILLIS = 86_400_000L
 
 /**
  * The form for a new expense, connected to its ViewModel. It takes the back button, so that a
- * closed form leaves nothing behind.
+ * closed form leaves nothing behind. It reads the date again when the app comes back.
  *
  * Throws no exceptions.
  *
@@ -86,6 +91,7 @@ private const val DAY_MILLIS = 86_400_000L
  * @param paymentModes remembers the last used payment mode.
  * @param onClose called when the expense is saved, or the user closes the form.
  * @param modifier changes the size or place of the screen.
+ * @param clock gives the current moment. Tests replace it.
  */
 @Composable
 internal fun AddExpenseRoute(
@@ -94,17 +100,28 @@ internal fun AddExpenseRoute(
     paymentModes: PaymentModeStore,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    clock: Clock = Clock.systemUTC(),
 ) {
-    val form = viewModel { ExpenseFormViewModel(expenses, drafts, paymentModes) }
-    val close = {
-        form.discard()
-        onClose()
-    }
+    val form = viewModel { ExpenseFormViewModel(expenses, drafts, paymentModes, clock) }
+    // Back is taken also while the form cannot close, so that nothing else closes it then.
+    val close = { if (form.discard()) onClose() }
     BackHandler(onBack = close)
+    LifecycleResumeEffect(form) {
+        form.refreshToday()
+        onPauseOrDispose {}
+    }
     if (form.state.saved) {
         LaunchedEffect(Unit) { onClose() }
     }
-    ExpenseFormScreen(form.state, form::change, form::save, close, modifier)
+    ExpenseFormScreen(
+        state = form.state,
+        onChange = form::change,
+        onSave = form::save,
+        onClose = close,
+        onYesterday = form::chooseYesterday,
+        onPickDate = form::refreshToday,
+        modifier = modifier,
+    )
 }
 
 /**
@@ -116,7 +133,9 @@ internal fun AddExpenseRoute(
  * @param state what to show.
  * @param onChange called when the user types or chooses something.
  * @param onSave called when the user taps "Save expense" or "Retry".
- * @param onClose called when the user closes the form.
+ * @param onClose called when the user closes the form. It cannot while the expense is sent.
+ * @param onYesterday called when the user chooses "Yesterday".
+ * @param onPickDate called before the date picker opens, so that [state] has today's date.
  * @param modifier changes the size or place of the screen.
  */
 @Composable
@@ -125,6 +144,8 @@ internal fun ExpenseFormScreen(
     onChange: ((ExpenseDraft) -> ExpenseDraft) -> Unit,
     onSave: () -> Unit,
     onClose: () -> Unit,
+    onYesterday: () -> Unit,
+    onPickDate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = TaxiTheme.colors
@@ -140,7 +161,7 @@ internal fun ExpenseFormScreen(
             .background(colors.bg)
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        FormHeader(onClose)
+        FormHeader(onClose, enabled = !state.saving)
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -148,7 +169,7 @@ internal fun ExpenseFormScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(start = 18.dp, end = 18.dp, bottom = 12.dp),
         ) {
-            FormFields(state, onChange, Modifier.focusRequester(billFocus))
+            FormFields(state, onChange, onYesterday, onPickDate, Modifier.focusRequester(billFocus))
         }
         state.problem?.let { ProblemBanner(it) }
         FootButton(
@@ -175,18 +196,23 @@ internal fun ExpenseFormScreen(
  * Throws no exceptions.
  *
  * @param onClose called when the user closes the form.
+ * @param enabled whether the form can be closed.
  */
 @Composable
-private fun FormHeader(onClose: () -> Unit) {
+private fun FormHeader(onClose: () -> Unit, enabled: Boolean) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp),
     ) {
-        IconButton(onClick = onClose) {
+        // Without a tint of its own, the sign takes the button's colour, faded while it is disabled.
+        IconButton(
+            onClick = onClose,
+            enabled = enabled,
+            colors = IconButtonDefaults.iconButtonColors(contentColor = TaxiTheme.colors.ink),
+        ) {
             Icon(
                 painter = painterResource(R.drawable.ic_close),
                 contentDescription = stringResource(R.string.close),
-                tint = TaxiTheme.colors.ink,
                 modifier = Modifier.size(22.dp),
             )
         }
@@ -201,24 +227,31 @@ private fun FormHeader(onClose: () -> Unit) {
 
 /**
  * The fields, in the order of the design. The amounts, category and notes of the collapsed part
- * show only when the form is expanded (EXP-3).
+ * show only when the form is expanded (EXP-3). A refused "Save" scrolls to the first message, and
+ * typing never scrolls to one.
  *
  * Throws no exceptions.
  *
  * @param state what to show.
  * @param onChange called when the user types or chooses something.
+ * @param onYesterday called when the user chooses "Yesterday".
+ * @param onPickDate called before the date picker opens.
  * @param modifier for the bill amount, so that the screen can put the cursor there.
  */
 @Composable
 private fun FormFields(
     state: ExpenseFormState,
     onChange: ((ExpenseDraft) -> ExpenseDraft) -> Unit,
+    onYesterday: () -> Unit,
+    onPickDate: () -> Unit,
     modifier: Modifier,
 ) {
     val draft = state.draft
     val enabled = !state.saving
     val messages = state.problems.mapValues { (_, problem) -> problem.words() }
     val first = Field.entries.firstOrNull { it in messages }
+    val places = remember { Field.entries.associateWith { BringIntoViewRequester() } }
+    LaunchedEffect(state.refusals) { first?.let { places.getValue(it).bringIntoView() } }
 
     /**
      * Shows the message of a field, if it has one.
@@ -229,7 +262,9 @@ private fun FormFields(
      */
     @Composable
     fun messageOf(field: Field) {
-        messages[field]?.let { FieldMessage(it, bringIntoView = field == first) }
+        messages[field]?.let {
+            FieldMessage(it, Modifier.bringIntoViewRequester(places.getValue(field)))
+        }
     }
 
     BillField(
@@ -266,7 +301,14 @@ private fun FormFields(
     )
     messageOf(Field.DESCRIPTION)
     Label(R.string.date)
-    DateChoice(draft.date, state.today, enabled) { date -> onChange { it.copy(date = date) } }
+    DateChoice(
+        date = draft.date,
+        today = state.today,
+        enabled = enabled,
+        onChoose = { date -> onChange { it.copy(date = date) } },
+        onYesterday = onYesterday,
+        onPick = onPickDate,
+    )
     messageOf(Field.DATE)
     Label(R.string.payment_mode)
     Choices(
@@ -361,6 +403,9 @@ private fun Label(@StringRes text: Int) {
  * @param today the date in India.
  * @param enabled whether another day can be chosen.
  * @param onChoose called with the chosen day, `null` for today.
+ * @param onYesterday called for "Yesterday". The caller works out the day, because [today] may
+ *   be old when the form was open past midnight.
+ * @param onPick called before the date picker opens.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -369,6 +414,8 @@ private fun DateChoice(
     today: LocalDate,
     enabled: Boolean,
     onChoose: (LocalDate?) -> Unit,
+    onYesterday: () -> Unit,
+    onPick: () -> Unit,
 ) {
     var picking by rememberSaveable { mutableStateOf(false) }
     val chosen = date ?: today
@@ -387,8 +434,11 @@ private fun DateChoice(
         onChoose = { index ->
             when (index) {
                 0 -> onChoose(null)
-                1 -> onChoose(today.minusDays(1))
-                else -> picking = true
+                1 -> onYesterday()
+                else -> {
+                    onPick()
+                    picking = true
+                }
             }
         },
         enabled = enabled,

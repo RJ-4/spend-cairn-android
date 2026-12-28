@@ -18,8 +18,8 @@ class PaymentModeStoreTest {
     }
 
     /**
-     * UPI until a mode is remembered, which a new store then reads. A stored name that the app
-     * does not know counts as none.
+     * UPI until a mode is remembered, which a new store then reads, and UPI again once it is
+     * forgotten. A stored name that the app does not know counts as none.
      *
      * @throws AssertionError if another mode comes back.
      */
@@ -31,6 +31,8 @@ class PaymentModeStoreTest {
         PreferencesPaymentModeStore(preferences).remember(PaymentMode.CASH)
 
         assertEquals(PaymentMode.CASH, PreferencesPaymentModeStore(preferences).lastUsed())
+        PreferencesPaymentModeStore(preferences).forget()
+        assertEquals(PaymentMode.UPI, PreferencesPaymentModeStore(preferences).lastUsed())
         preferences.edit().putString("lastPaymentMode", "MADE_UP").commit()
         assertEquals(PaymentMode.UPI, PreferencesPaymentModeStore(preferences).lastUsed())
     }

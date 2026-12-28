@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicTextField
@@ -24,8 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -140,19 +136,14 @@ internal class Rupees(private val sign: SpanStyle, private val empty: String) : 
  * Throws no exceptions.
  *
  * @param message what is wrong.
- * @param bringIntoView whether to scroll to it when it appears, for the first one of the form.
+ * @param modifier lets the form scroll to the message.
  */
 @Composable
-internal fun FieldMessage(message: String, bringIntoView: Boolean) {
-    val requester = remember { BringIntoViewRequester() }
-    if (bringIntoView) {
-        LaunchedEffect(message) { requester.bringIntoView() }
-    }
+internal fun FieldMessage(message: String, modifier: Modifier = Modifier) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(7.dp),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .bringIntoViewRequester(requester)
             .padding(top = 6.dp, bottom = 2.dp)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     ) {

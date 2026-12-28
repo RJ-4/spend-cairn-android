@@ -17,7 +17,6 @@ import io.github.rj_4.spendcairn.data.todayInIndia
 import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
@@ -38,6 +37,8 @@ enum class SaveProblem {
  * @property today the date in India, which says what "Today" and "Yesterday" are.
  * @property tried whether "Save" was tapped, after which the app's own checks are shown.
  * @property refused what the server said about fields that have not changed since.
+ * @property refusals how often "Save" was refused because of a field. The screen scrolls to the
+ *   first message each time it goes up, and only then.
  * @property saving whether the expense is being sent. Nothing can be changed then, so that what is
  *   saved is what is seen.
  * @property problem why the last try did not work, or `null`.
@@ -48,6 +49,7 @@ data class ExpenseFormState(
     val today: LocalDate,
     val tried: Boolean = false,
     val refused: Map<Field, FieldProblem> = emptyMap(),
+    val refusals: Int = 0,
     val saving: Boolean = false,
     val problem: SaveProblem? = null,
     val saved: Boolean = false,
@@ -82,22 +84,21 @@ class ExpenseFormViewModel(
     var state by mutableStateOf(ExpenseFormState(restored() ?: newDraft(), todayInIndia(clock)))
         private set
 
-    private var sending: Job? = null
-
     init {
         keep()
     }
 
     /**
      * Takes over what the user typed or chose. A message of the server about a field goes when the
-     * field changes. Nothing happens while the expense is being sent.
+     * field changes. Nothing happens while the expense is being sent, or once it is stored: a late
+     * tap must not bring back the draft with its used ID.
      *
      * Throws no exceptions.
      *
      * @param edit turns the draft into the new one.
      */
     fun change(edit: (ExpenseDraft) -> ExpenseDraft) {
-        if (state.saving) return
+        if (state.saving || state.saved) return
         val before = state.draft
         val after = edit(before)
         state = state.copy(
@@ -106,6 +107,23 @@ class ExpenseFormViewModel(
             refused = state.refused.filterKeys { it.valueIn(before) == it.valueIn(after) },
         )
         keep()
+    }
+
+    /**
+     * Chooses the day before today in India, as it is at this moment (EXP-1). The form can have
+     * been open past midnight, so the day that the screen last showed is not used.
+     *
+     * Throws no exceptions.
+     */
+    fun chooseYesterday() = change { it.copy(date = todayInIndia(clock).minusDays(1)) }
+
+    /**
+     * Reads the date in India again, for a form that was left open past midnight.
+     *
+     * Throws no exceptions.
+     */
+    fun refreshToday() {
+        state = state.copy(today = todayInIndia(clock))
     }
 
     /**
@@ -119,25 +137,30 @@ class ExpenseFormViewModel(
         val today = todayInIndia(clock)
         val checked = state.copy(today = today, tried = true, refused = emptyMap(), problem = null)
         if (state.draft.problems().isNotEmpty()) {
-            state = checked
+            state = checked.copy(refusals = state.refusals + 1)
             return
         }
         // From now on the day is fixed: a retry after midnight must send the same one.
         val draft = state.draft.copy(date = state.draft.date ?: today)
         state = checked.copy(draft = draft, saving = true)
         keep()
-        sending = viewModelScope.launch { finish(send(draft.toExpense(today))) }
+        viewModelScope.launch { finish(send(draft.toExpense(today))) }
     }
 
     /**
-     * Forgets the draft, for a form that the user closes. A save that has started is still
-     * finished by the repository.
+     * Forgets the draft, for a form that the user closes. While the expense is being sent, the
+     * form stays: a correction after a lost answer takes several calls (decision 0013), and
+     * closing would stop them, so that the old values stay stored without a word. It would also
+     * hide that a save failed (APP-3). The outcome arrives within the time limits of the calls.
      *
      * Throws no exceptions.
+     *
+     * @return whether the form may close.
      */
-    fun discard() {
-        sending?.cancel()
+    fun discard(): Boolean {
+        if (state.saving) return false
         saved.remove<String>(DRAFT)
+        return true
     }
 
     /**
@@ -147,7 +170,7 @@ class ExpenseFormViewModel(
      *
      * @param expense what the form holds.
      * @return the stored expense, or why it is not stored as sent.
-     * @throws kotlin.coroutines.cancellation.CancellationException if the form is closed.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the user is no longer in.
      */
     private suspend fun send(expense: NewExpense): ApiResult<Expense> {
         val added = expenses.add(expense)
@@ -211,6 +234,7 @@ class ExpenseFormViewModel(
         state = state.copy(
             draft = draft.copy(expanded = draft.expanded || refused.keys.any { it.collapsed }),
             refused = refused,
+            refusals = state.refusals + if (refused.isEmpty()) 0 else 1,
             saving = false,
             problem = problem,
         )
