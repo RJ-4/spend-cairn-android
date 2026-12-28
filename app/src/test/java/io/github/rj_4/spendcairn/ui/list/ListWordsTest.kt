@@ -58,19 +58,6 @@ class ListWordsTest {
     }
 
     /**
-     * The date picker's moments and the dates turn into each other, in UTC.
-     *
-     * @throws AssertionError if a date moves.
-     */
-    @Test
-    fun list1_datesGoToThePickerAndBackUnchanged() {
-        assertEquals(0L, LocalDate.of(1970, 1, 1).toPickerMillis())
-        assertEquals(today, dateFromPicker(today.toPickerMillis()))
-        assertEquals(today, dateFromPicker(today.toPickerMillis() + 86_399_999))
-        assertEquals(LocalDate.of(1900, 1, 1), dateFromPicker(LocalDate.of(1900, 1, 1).toPickerMillis()))
-    }
-
-    /**
      * The avatar shows the first character of the name.
      *
      * @throws AssertionError if another letter shows.

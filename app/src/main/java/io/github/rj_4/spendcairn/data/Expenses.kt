@@ -14,8 +14,8 @@ enum class PaymentMode {
     CREDIT_CARD,
     DEBIT_CARD,
     NETBANKING,
-    PREPAID_CARD,
     WALLET_GIFT_CARD,
+    PREPAID_CARD,
 }
 
 /** What an expense was for, in the order of the specification (section 4.5). */

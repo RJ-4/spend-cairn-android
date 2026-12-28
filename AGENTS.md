@@ -6,17 +6,18 @@ Instructions for coding agents working on `spend-cairn-android`, the Android app
 
 ## Status and layout
 
-The theme, login, the data layer for expenses, and the expense list with its filters, which is the first screen after login. The expense form is not built yet.
+The theme, login, the data layer for expenses, the expense list with its filters, which is the first screen after login, and the form for a new expense, which the list's add button opens. Editing and deleting are not built yet, so a tap on a row opens nothing.
 
 All code is in `app/`, package `io.github.rj_4.spendcairn`:
 
 | Path in `app/src/main/` | Contents |
 |---|---|
-| `java/.../data/` | Retrofit interfaces and repositories, the encrypted token store, Google sign-in, the expense models (`Expenses.kt`), amounts (`Amounts.kt`) and the date in India (`Dates.kt`) |
+| `java/.../data/` | Retrofit interfaces and repositories, the encrypted token store, Google sign-in, the expense models (`Expenses.kt`), amounts (`Amounts.kt`), the date in India (`Dates.kt`) and the last used payment mode (`PaymentModeStore.kt`) |
 | `java/.../ui/session/` | `SessionViewModel` and `SessionState` (login, logout, the privacy notice and what blocks the app) and their screens |
 | `java/.../ui/signedin/` | What a user who is in sees. `ExpenseScreens` switches between the list and the expense form. |
 | `java/.../ui/list/` | The expense list, its filter screen and date picker, and `ExpenseListViewModel`. Its texts are in `res/values/strings_list.xml`. |
-| `java/.../ui/expense/` | What the expense screens share: names, icons and stone colours of categories and payment modes, and the category badge |
+| `java/.../ui/expense/` | What the expense screens share: names, icons and stone colours of categories and payment modes, the category badge, the top of a screen (`ScreenHeader`) and the days of the date pickers (`DayWords.kt`) |
+| `java/.../ui/expenseform/` | The form for an expense: what was typed and its rules (`ExpenseDraft`), its ViewModel and its screen |
 | `java/.../ui/theme/` | Taxi colours and fonts |
 | `res/xml/network_security_config.xml` | HTTPS only. `app/src/debug/` replaces it so the test version can reach the PC. |
 
@@ -64,6 +65,7 @@ Section 9 of the design explains these.
 - **The privacy notice** is accepted only by a tap: the button of the notice screen, or "Continue with Google" for a user who never accepted one. A notice without a title or text counts as not loaded.
 - **Session failures** (session over, notice required, app too old) reach `SessionViewModel` through `ExpenseRepository.sessionFailures`, so screens do nothing about them. A new repository for signed-in screens must report them too.
 - **Signed-in ViewModels** live in `SessionViewModel.signedIn`, which is cleared when the user is no longer in. Keep expenses and typed text in a ViewModel, never in `rememberSaveable`, which logout does not clear.
+- **Typed text that must survive the end of the process** goes in `SessionViewModel.drafts`, which logout empties. A `SavedStateHandle` that a signed-in ViewModel creates for itself is never saved.
 - **A Retrofit parameter that is a `List`** needs `@JvmSuppressWildcards` on its type, or the call fails when it is first made.
 - **Category badge:** TalkBack skips it, so write the category's name next to it.
 - **To reset a remembered value,** such as a scroll position, give it to `rememberSaveable` as an input. `key()` around `rememberScrollState()` crashed Compose when a longer text replaced a shorter one.
@@ -71,6 +73,10 @@ Section 9 of the design explains these.
 - **After a save, edit or delete,** reload the home, list and analysis data: load on each value of `ExpenseRepository.changes`.
 - **A new day:** the app can stay in memory for days, so a screen that shows a period or "Today" checks `todayInIndia()` on each resume and loads again when it changed.
 - **A write is not cancelled** with the screen that asked for it, and counts as a change when its outcome is unknown, so that the user does not add an expense twice. A call that only lists never raises `changes`, or the list that loads on it would load for ever.
+- **A chain of calls stops with its screen,** such as add, view and edit after a lost answer: only each write by itself is finished. So a form cannot be closed while it saves.
+- **What the phone keeps about a user,** such as typed text or the last payment mode, is forgotten in `SessionViewModel.showLogin`, so that the next account never gets it.
+- **Days such as "Yesterday"** are worked out from the ViewModel's clock when they are chosen, because a screen can stay open past midnight.
+- **Scroll to a message only after a refused "Save"** (`ExpenseFormState.refusals`), not when a message appears, or typing moves the form.
 - **KDoc:** every class, object, interface, function and composable has it, private and test ones too. Say the purpose and use `@param`, `@property`, `@return` and `@throws`. If nothing is thrown, write "Throws no exceptions."
 
 ## Design
@@ -79,15 +85,16 @@ Section 9 of the design explains these.
 - If a picture and the specification disagree about what the app does, the specification wins.
 - Every screen must work in light and dark mode, with larger text and with TalkBack. Colour is never the only signal (UX-1, UX-2).
 - To compare screenshots with the pictures, give the emulator the design's size of 360 x 800 dp: `adb shell wm size 720x1600` and `adb shell wm density 320`, and `reset` afterwards.
-- From font scale 1.3 (`LARGE_TEXT`), put what stands side by side under each other, or words break in the middle.
+- From font scale 1.3 (`LARGE_TEXT` in `ui/list`), put what stands side by side under each other, or words break in the middle. The form stacks only above 1.5 (`LARGE_TEXT` in `FormParts.kt`): at 2.0, three of its buttons side by side break words.
 - Never give an amount a fixed share of a row, such as `weight`: a number breaks between its digits, also below font scale 1.3 and with crores at 1. Give it a least width with `widthIn`, and test that it has one line.
-- Compose never makes a line lower than its font, whatever `lineHeight` says. Laila is 1.55 em high and the design's headings 1.15 to 1.25, so make the space around a heading smaller.
+- A line of Compose stays as high as its font when only `lineHeight` is made smaller. Laila is 1.55 em high and the design's lines of it 1.15 to 1.25, so make the space around the text smaller, or use `LineHeightStyle.Mode.Tight` with `Trim.Both` (see `BillField`).
 
 ## Testing
 
 - Unit tests for ViewModels and for converting and showing amounts.
 - Composables do not count towards the 80% coverage, because UI tests check them on an emulator. ViewModels, repositories and amount handling do count.
 - The lambdas inside a composable are not left out by the annotation filter. `*Screen.kt` anywhere under `ui/` is left out already. Another file that only holds a screen or a drawing needs its own line under `kover` in `app/build.gradle.kts`, with the reason.
+- To test what scrolls, show the screen in a short `Box` with `consumeWindowInsets`, so that neither the phone's size nor its keyboard decides what is seen (see `AddExpenseTest`).
 - For screenshots of made-up states, use a temporary instrumented test, install both APKs and run it with `adb shell am instrument`. `connectedDebugAndroidTest` uninstalls the app, and the pictures with it.
 - A UI test that changes a screen's state also changes what the app would, such as the number of paragraphs. A crash showed only then.
 - CI runs the UI tests on the managed device `pipeline` (API 34), so they must pass there as well as on your emulator.
@@ -96,6 +103,7 @@ Section 9 of the design explains these.
 - `FakeServerTest` gives a call 500 ms. On a slow or cold machine the first call can take longer and end in `NoConnection`, so give a longer timeout where a test expects an answer.
 - Android's Keystore, Credential Manager and the Google ID library do not run in unit tests. Instrumented tests check them. Google ID tokens in tests are put together at run time, because the library refuses other texts and a written one could look like a leaked secret.
 - In Compose UI tests, delays of the screen run on the test clock. Move it with `rule.mainClock.advanceTimeBy`. `Thread.sleep` does not move it, so a test that sleeps and then expects nothing to happen cannot fail.
+- A UI test reads a text field as it is shown, so an amount field holds "₹3,000". `StoredExpenses` stores as the server does, and can lose answers.
 - To check that something is seen when it appears, such as a problem, use `assertIsDisplayed()` without `performScrollTo()` first. Scrolling to it hid a message that was off the screen.
 - Before a test calls the activity directly, such as for the back button, assert on what the last tap should show. Only the test's own finders wait for the screen to be drawn again.
 

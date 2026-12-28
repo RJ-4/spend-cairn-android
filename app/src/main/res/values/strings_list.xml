@@ -3,7 +3,6 @@
     <!-- Expense list -->
     <string name="list_title">Expenses</string>
     <string name="list_account_menu">Account menu</string>
-    <string name="list_add">Add expense</string>
     <string name="list_open">Open</string>
     <string name="list_change_filters">Change filters</string>
     <string name="list_all_categories">All categories</string>
@@ -31,7 +30,6 @@
 
     <!-- Filter screen -->
     <string name="filter_title">Filter expenses</string>
-    <string name="filter_close">Close</string>
     <string name="filter_clear">Clear</string>
     <string name="filter_period">Period</string>
     <string name="filter_categories">Categories</string>

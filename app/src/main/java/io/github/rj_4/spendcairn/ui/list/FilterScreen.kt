@@ -28,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,6 +50,7 @@ import io.github.rj_4.spendcairn.R
 import io.github.rj_4.spendcairn.data.Category
 import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.ListPeriod
+import io.github.rj_4.spendcairn.ui.expense.ScreenHeader
 import io.github.rj_4.spendcairn.ui.expense.label
 import io.github.rj_4.spendcairn.ui.session.FootButton
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
@@ -133,40 +133,6 @@ internal fun FilterScreen(
             modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 10.dp),
         )
         FootButton(stringResource(R.string.filter_show), onShow)
-    }
-}
-
-/**
- * The top of the filter screen and of the date picker: a cross, a heading and maybe an action.
- *
- * Throws no exceptions.
- *
- * @param title the heading.
- * @param onClose called when the user taps the cross.
- * @param action what stands at the right.
- */
-@Composable
-internal fun ScreenHeader(title: String, onClose: () -> Unit, action: @Composable () -> Unit = {}) {
-    val colors = TaxiTheme.colors
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 6.dp),
-    ) {
-        IconButton(onClick = onClose) {
-            Icon(
-                painter = painterResource(R.drawable.ic_close),
-                contentDescription = stringResource(R.string.filter_close),
-                tint = colors.ink,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, lineHeight = 1.2.em),
-            color = colors.ink,
-            modifier = Modifier.weight(1f).padding(start = 2.dp).semantics { heading() },
-        )
-        action()
     }
 }
 

@@ -48,6 +48,48 @@
     <!-- In the menu of the avatar, until Profile exists -->
     <string name="log_out">Log out</string>
 
+    <!-- The expense form -->
+    <string name="add_expense">Add expense</string>
+    <string name="close">Close</string>
+    <string name="bill_amount">Bill amount</string>
+    <string name="amount_paid">Amount paid</string>
+    <string name="expected_back">Expected back</string>
+    <string name="my_expense">My expense</string>
+    <string name="repayment_question">Has it come back?</string>
+    <string name="repayment_pending">Pending</string>
+    <string name="repayment_received">Received</string>
+    <string name="repayment_not_coming_back">Not coming back</string>
+    <string name="description">Description</string>
+    <string name="date">Date</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="other_date">Other date</string>
+    <string name="dialog_ok">OK</string>
+    <string name="dialog_cancel">Cancel</string>
+    <string name="payment_mode">Payment mode</string>
+    <string name="category">Category</string>
+    <string name="category_none">Not chosen</string>
+    <string name="notes">Notes</string>
+    <string name="notes_hint">Add a note</string>
+    <string name="form_more">Paid less, shared it, category or notes</string>
+    <string name="save_expense">Save expense</string>
+    <string name="saving">Saving</string>
+    <string name="not_saved_offline">Not saved. There is no connection.</string>
+    <string name="not_saved_too_many">Not saved. Too many tries.</string>
+    <string name="not_saved_other">Not saved. Something went wrong.</string>
+    <string name="typed_stays">What you typed stays here while the app is open.</string>
+    <string name="bill_missing">Enter the bill amount.</string>
+    <string name="bill_zero">The bill amount must be more than ₹0.</string>
+    <string name="paid_missing">Enter the amount you paid. It can be 0.</string>
+    <string name="amount_not_one">Enter an amount, such as 500 or 500.50.</string>
+    <string name="amount_decimals">Use at most 2 decimals.</string>
+    <string name="amount_too_large">The largest amount is ₹10,00,00,000.</string>
+    <string name="paid_above_bill">Amount paid cannot be more than the bill amount, %1$s.</string>
+    <string name="expected_above_paid">Expected back cannot be more than the amount paid, %1$s.</string>
+    <string name="description_missing">Enter a description.</string>
+    <string name="description_too_long">Use at most 200 characters.</string>
+    <string name="notes_too_long">Use at most 1,000 characters.</string>
+
     <!-- Categories and payment modes of an expense -->
     <string name="category_groceries">Groceries</string>
     <string name="category_dining">Dining</string>

@@ -3,6 +3,8 @@ package io.github.rj_4.spendcairn.ui.list
 import androidx.annotation.StringRes
 import io.github.rj_4.spendcairn.R
 import io.github.rj_4.spendcairn.data.ListPeriod
+import io.github.rj_4.spendcairn.ui.expense.DAY_AND_MONTH
+import io.github.rj_4.spendcairn.ui.expense.WHOLE_DATE
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -12,11 +14,6 @@ import java.util.Locale
 private val MONTH = DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH)
 private val MONTH_AND_YEAR = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)
 private val WEEKDAY = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
-private val DAY_AND_MONTH = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
-private val WHOLE_DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
-
-/** The date picker counts in milliseconds from the start of 1970 in UTC. */
-private const val MILLIS_PER_DAY = 86_400_000L
 
 /** The name of a period, as the app shows it. Throws no exceptions. */
 @get:StringRes
@@ -83,21 +80,3 @@ internal fun initialOf(name: String): String {
     // A whole code point, so that a character made of two UTF-16 units is not cut in half.
     return String(Character.toChars(trimmed.codePointAt(0))).uppercase(Locale.ENGLISH)
 }
-
-/**
- * A date as the date picker takes it.
- *
- * @return the start of that date in UTC, in milliseconds.
- * @throws ArithmeticException for a date hundreds of millions of years away.
- */
-internal fun LocalDate.toPickerMillis(): Long = Math.multiplyExact(toEpochDay(), MILLIS_PER_DAY)
-
-/**
- * A date as the date picker gives it.
- *
- * @param millis a moment of that date in UTC, in milliseconds.
- * @return the date.
- * @throws java.time.DateTimeException for a moment hundreds of millions of years away.
- */
-internal fun dateFromPicker(millis: Long): LocalDate =
-    LocalDate.ofEpochDay(Math.floorDiv(millis, MILLIS_PER_DAY))

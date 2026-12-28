@@ -38,6 +38,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
@@ -81,6 +82,7 @@ class SessionScreenTest {
     private var state by mutableStateOf<SessionState>(SessionState.Loading)
     private val tapped = mutableListOf<String>()
     private val expenses = FakeExpenseRepository()
+    private val drafts = SavedStateHandle()
 
     /**
      * Shows the screen of a state in the theme, on a small phone.
@@ -113,7 +115,7 @@ class SessionScreenTest {
                             onLogOut = { tapped += "logOut" },
                             onUseAnotherAccount = { tapped += "anotherAccount" },
                             signedIn = { name, modifier ->
-                                SignedInScreen(name, expenses, { tapped += "logOut" }, modifier)
+                                SignedInScreen(name, expenses, drafts, { tapped += "logOut" }, modifier)
                             },
                         )
                     }

@@ -699,7 +699,7 @@ private fun Message(title: String, text: String, button: String?, onClick: () ->
 @Composable
 private fun AddBar(onAdd: () -> Unit) {
     val colors = TaxiTheme.colors
-    val add = stringResource(R.string.list_add)
+    val add = stringResource(R.string.add_expense)
     Column(Modifier.fillMaxWidth().background(colors.sf)) {
         HorizontalDivider(color = colors.line)
         Box(
@@ -716,7 +716,7 @@ private fun AddBar(onAdd: () -> Unit) {
                     .semantics { contentDescription = add },
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_add),
+                    painter = painterResource(R.drawable.ic_plus),
                     contentDescription = null,
                     tint = colors.onacc,
                     modifier = Modifier.size(28.dp),

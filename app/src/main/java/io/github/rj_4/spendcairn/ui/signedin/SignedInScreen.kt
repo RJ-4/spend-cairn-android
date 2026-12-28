@@ -5,18 +5,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import io.github.rj_4.spendcairn.data.ExpenseRepository
+import io.github.rj_4.spendcairn.data.paymentModeStore
+import io.github.rj_4.spendcairn.ui.expenseform.AddExpenseRoute
 import io.github.rj_4.spendcairn.ui.list.ExpenseListRoute
 
 /**
  * Everything a user who is in sees. The screens of the expenses plug in here: the list and the
- * expense form in [ExpenseScreens].
+ * expense form in [ExpenseScreens]. The list is the first screen, and its add button opens the
+ * form for a new expense.
  *
  * A ViewModel made here or below lives until the user is no longer in.
  *
@@ -24,6 +30,7 @@ import io.github.rj_4.spendcairn.ui.list.ExpenseListRoute
  *
  * @param displayName the user's name.
  * @param expenses the user's expenses, for the screens.
+ * @param drafts saved state that keeps what is typed when Android ends the process.
  * @param onLogOut called when the user chooses "Log out".
  * @param modifier changes the size or place of the screen.
  */
@@ -31,15 +38,20 @@ import io.github.rj_4.spendcairn.ui.list.ExpenseListRoute
 fun SignedInScreen(
     displayName: String,
     expenses: ExpenseRepository,
+    drafts: SavedStateHandle,
     onLogOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val paymentModes = remember(context) { paymentModeStore(context) }
     ExpenseScreens(
-        list = { onAdd, onOpen ->
-            ExpenseListRoute(displayName, expenses, onAdd, onOpen, onLogOut, modifier)
+        list = { onAdd, _ ->
+            // A row opens nothing yet: editing is plan step 3.7, which gets the ID from here.
+            ExpenseListRoute(displayName, expenses, onAdd, onOpen = {}, onLogOut, modifier)
         },
-        // The expense form, plan step 3.5. Until then this is empty, and back returns to the list.
-        form = { _, _ -> },
+        form = { _, onClose ->
+            AddExpenseRoute(expenses, drafts, paymentModes, onClose, modifier)
+        },
     )
 }
 
