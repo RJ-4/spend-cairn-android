@@ -1,21 +1,65 @@
 package io.github.rj_4.spendcairn.ui.session
 
+import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.rj_4.spendcairn.data.Account
 import io.github.rj_4.spendcairn.data.AccountRepository
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.AuthRepository
+import io.github.rj_4.spendcairn.data.FakeExpenseRepository
+import io.github.rj_4.spendcairn.data.FakePaymentModeStore
 import io.github.rj_4.spendcairn.data.GoogleSignInResult
+import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.data.Notice
+import io.github.rj_4.spendcairn.data.StoredExpenses
+import io.github.rj_4.spendcairn.data.madeUpExpense
+import io.github.rj_4.spendcairn.data.madeUpPage
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+
+/**
+ * Finds every text in a saved state, also in the bundles inside it.
+ *
+ * Throws no exceptions.
+ *
+ * @return the texts.
+ */
+@Suppress("DEPRECATION") // Bundle.get is the only way to read a value of an unknown type.
+private fun Bundle.texts(): List<String> = keySet().flatMap { key ->
+    when (val value = get(key)) {
+        is Bundle -> value.texts()
+        is String -> listOf(value)
+        else -> emptyList()
+    }
+}
+
+/** Stands for the ViewModel of a signed-in screen: it keeps what it was first given. */
+private class Held(val forUser: String) : ViewModel()
 
 /** A server and a phone that answer what the test says, and record what was asked of them. */
 private class FakeSession : AuthRepository, AccountRepository {
@@ -114,10 +158,23 @@ class SessionRouteTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val server = FakeSession()
+    private val expenses = FakeExpenseRepository()
+
+    /**
+     * Makes the ViewModel of the session with the fakes.
+     *
+     * Throws no exceptions.
+     *
+     * @return the ViewModel.
+     */
+    private fun session() =
+        SessionViewModel(server, server, expenses, SavedStateHandle(), FakePaymentModeStore()) {
+            server.asked += "clearGoogle"
+        }
 
     /** Shows the screens with the fakes. Throws no exceptions. */
     private fun open() {
-        val viewModel = SessionViewModel(server, server) { server.asked += "clearGoogle" }
+        val viewModel = session()
         rule.setContent {
             TaxiTheme {
                 SessionRoute(viewModel, { GoogleSignInResult.IdToken("made-up") }, "0.1.0")
@@ -158,7 +215,8 @@ class SessionRouteTest {
         open()
 
         tap("Continue with Google")
-        waitFor("Hello, Asha")
+        waitFor("Expenses")
+        rule.onNodeWithContentDescription("Account menu").performClick()
         tap("Log out")
 
         waitFor("Continue with Google")
@@ -199,7 +257,7 @@ class SessionRouteTest {
         assertEquals(emptyList<String>(), server.asked)
         tap("I am 18 or older, and I accept")
 
-        waitFor("Hello, Asha")
+        waitFor("Expenses")
         assertEquals(listOf("accept 1"), server.asked)
     }
 
@@ -235,5 +293,205 @@ class SessionRouteTest {
         tap("Retry")
 
         waitFor("Continue with Google")
+    }
+
+    /**
+     * A ViewModel of a signed-in screen does not survive the logout, so the next account gets a
+     * new one and never sees what the earlier one held.
+     *
+     * @throws AssertionError if the next account sees the earlier user's ViewModel.
+     */
+    @Test
+    fun app4_theNextAccountNeverGetsTheEarlierUsersViewModel() {
+        server.token = true
+        val session = session()
+        rule.setContent {
+            TaxiTheme {
+                SessionRoute(
+                    session,
+                    { GoogleSignInResult.IdToken("made-up") },
+                    "0.1.0",
+                    signedIn = { name, _ ->
+                        val held = viewModel { Held(name) }
+                        // A new screen of the same user would still show the same ViewModel.
+                        val shown = remember { "Held for ${held.forUser}" }
+                        Text(shown)
+                    },
+                )
+            }
+        }
+        waitFor("Held for Asha")
+
+        session.logOut()
+        waitFor("Continue with Google")
+        server.account =
+            ApiResult.Success(Account("Ravi", noticeVersion = 1, acceptedNoticeVersion = 1))
+        tap("Continue with Google")
+
+        waitFor("Held for Ravi")
+    }
+
+    /**
+     * What is typed in the form is part of what Android keeps when it ends the process, so the
+     * form comes back with it, and a retry has the same ID.
+     *
+     * @throws AssertionError if the typed text is not in the saved state.
+     */
+    @Test
+    fun app3_theTypedExpenseIsPartOfWhatAndroidKeeps() {
+        server.token = true
+        val factory = viewModelFactory {
+            initializer {
+                SessionViewModel(
+                    server, server, expenses, createSavedStateHandle(), FakePaymentModeStore(),
+                ) {}
+            }
+        }
+        rule.setContent {
+            TaxiTheme {
+                SessionRoute(viewModel(factory = factory), { GoogleSignInResult.Cancelled }, "0.1.0")
+            }
+        }
+        waitFor("Expenses")
+        rule.onNodeWithContentDescription("Add expense").performClick()
+        rule.onNodeWithText("Description").performTextInput("Made-up auto ride")
+        rule.waitForIdle()
+
+        val kept = Bundle()
+        rule.runOnUiThread {
+            InstrumentationRegistry.getInstrumentation()
+                .callActivityOnSaveInstanceState(rule.activity, kept)
+        }
+
+        assertTrue(kept.texts().any { "Made-up auto ride" in it })
+    }
+
+    /**
+     * Opens the form with the add button of the list.
+     *
+     * @throws androidx.compose.ui.test.ComposeTimeoutException if the list does not appear in time.
+     * @throws AssertionError if it has no add button.
+     */
+    private fun openForm() {
+        waitFor("Expenses")
+        rule.onNodeWithContentDescription("Add expense").performClick()
+        waitFor("Save expense")
+    }
+
+    /**
+     * From the list an expense is added with the form. The list then shows it, with the totals
+     * that the server sends after the change (EXP-9). A tap on its row opens it (EXP-6).
+     *
+     * @throws AssertionError if the expense or the new total is missing, or the row does not open
+     *   the expense.
+     */
+    @Test
+    fun exp9_anAddedExpenseIsInTheListWithTheServersNewTotals() {
+        server.token = true
+        val storage = StoredExpenses(expenses)
+        // The totals are not what the listed expenses add up to, so the app cannot have made them.
+        expenses.onList = { _, _ ->
+            val listed = storage.stored.values.toTypedArray()
+            val mine = if (listed.isEmpty()) "52423.50" else "52999.00"
+            ApiResult.Success(madeUpPage(*listed, mine = mine))
+        }
+        open()
+        waitFor("\u20B952,423.50")
+
+        openForm()
+        rule.onNodeWithText("Bill amount").performTextInput("180")
+        rule.onNodeWithText("Description").performTextInput("Made-up auto ride")
+        tap("Save expense")
+
+        waitFor("\u20B952,999")
+        rule.onNodeWithText("Save expense").assertDoesNotExist()
+        rule.onNodeWithText("Made-up auto ride").assertIsDisplayed().performClick()
+        waitFor("Save changes")
+        rule.onNodeWithText("Made-up auto ride").assertIsDisplayed()
+    }
+
+    /**
+     * Turning the phone keeps the open form with what was typed, and the filter of the list behind
+     * it. Back then returns to that list, and not out of the app.
+     *
+     * @throws AssertionError if text or the filter is lost, or the list is asked for once more.
+     */
+    @Test
+    fun app3_turningThePhoneKeepsTheFormAndBackReturnsToTheFilteredList() {
+        server.token = true
+        val asked = mutableListOf<ListPeriod>()
+        expenses.onList = { filter, _ ->
+            asked += filter.period
+            ApiResult.Success(madeUpPage(madeUpExpense()))
+        }
+        val viewModel = session()
+        val screens: @Composable () -> Unit = {
+            TaxiTheme { SessionRoute(viewModel, { GoogleSignInResult.Cancelled }, "0.1.0") }
+        }
+        rule.setContent(screens)
+        tap("Current month")
+        waitFor("Show expenses")
+        rule.onNodeWithText("Current year").performScrollTo().performClick()
+        tap("Show expenses")
+        openForm()
+        rule.onNodeWithText("Description").performTextInput("Made-up auto ride")
+        rule.waitForIdle()
+
+        rule.activityRule.scenario.recreate()
+        rule.activityRule.scenario.onActivity { it.setContent(content = screens) }
+
+        rule.onNodeWithText("Description").assertTextContains("Made-up auto ride")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+
+        rule.onNodeWithText("Current year").assertIsDisplayed()
+        rule.onNodeWithText("Made-up lunch").assertIsDisplayed()
+        rule.onNodeWithText("Save expense").assertDoesNotExist()
+        assertEquals(listOf(ListPeriod.CURRENT_MONTH, ListPeriod.CURRENT_YEAR), asked)
+    }
+
+    /**
+     * A session that ends while the form is open leaves nothing of it for the next login: that one
+     * starts on the list, which is asked for again, and its form is empty (APP-4).
+     *
+     * @throws AssertionError if the form or its text comes back.
+     */
+    @Test
+    fun app4_aSessionThatEndsInTheFormLeavesTheNextLoginAnEmptyOne() {
+        server.token = true
+        var lists = 0
+        expenses.onList = { _, _ ->
+            lists++
+            ApiResult.Success(madeUpPage())
+        }
+        open()
+        openForm()
+        rule.onNodeWithText("Description").performTextInput("Made-up auto ride")
+        rule.waitForIdle()
+
+        expenses.sessionFailures.tryEmit(ApiFailure.Unauthenticated)
+        tap("Continue with Google")
+
+        waitFor("Expenses")
+        rule.onNodeWithText("Save expense").assertDoesNotExist()
+        openForm()
+        rule.onAllNodesWithText("Made-up auto ride").assertCountEquals(0)
+        assertEquals(2, lists)
+    }
+
+    /**
+     * A session that ends while a signed-in screen is used leads to the login screen.
+     *
+     * @throws AssertionError if the user stays in.
+     */
+    @Test
+    fun auth6_aSessionThatEndsOnASignedInScreenShowsTheLoginScreen() {
+        server.token = true
+        open()
+        waitFor("Expenses")
+
+        expenses.sessionFailures.tryEmit(ApiFailure.Unauthenticated)
+
+        waitFor("Continue with Google")
+        assertEquals(listOf("forgetSession"), server.asked)
     }
 }

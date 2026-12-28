@@ -25,4 +25,15 @@ class TaxiTypographyTest {
 
         assertEquals(List(styles.size) { 0.sp }, styles.map { it.letterSpacing })
     }
+
+    /**
+     * Checks that the two styles of a Material text field's label have line heights in the same
+     * unit. Compose moves between them, and crashes on a mix of sp and em.
+     *
+     * @throws AssertionError if the units differ.
+     */
+    @Test
+    fun `the label of a text field can move between its two sizes`() {
+        assertEquals(TaxiTypography.bodyLarge.lineHeight.type, TaxiTypography.bodySmall.lineHeight.type)
+    }
 }

@@ -1,8 +1,12 @@
 package io.github.rj_4.spendcairn.ui.session
 
 import android.content.Context
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -15,13 +19,18 @@ import io.github.rj_4.spendcairn.data.AuthApi
 import io.github.rj_4.spendcairn.data.AuthRepository
 import io.github.rj_4.spendcairn.data.CredentialManagerState
 import io.github.rj_4.spendcairn.data.CredentialState
+import io.github.rj_4.spendcairn.data.ExpenseApi
+import io.github.rj_4.spendcairn.data.ExpenseRepository
 import io.github.rj_4.spendcairn.data.GoogleSignIn
 import io.github.rj_4.spendcairn.data.GoogleSignInResult
 import io.github.rj_4.spendcairn.data.HttpAccountRepository
 import io.github.rj_4.spendcairn.data.HttpAuthRepository
+import io.github.rj_4.spendcairn.data.HttpExpenseRepository
 import io.github.rj_4.spendcairn.data.Notice
+import io.github.rj_4.spendcairn.data.PaymentModeStore
 import io.github.rj_4.spendcairn.data.apiClient
 import io.github.rj_4.spendcairn.data.keystoreTokenStore
+import io.github.rj_4.spendcairn.data.paymentModeStore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,11 +43,21 @@ import kotlinx.coroutines.launch
  *
  * @property auth logs in and out.
  * @property accounts reads the account and the privacy notice.
+ * @property expenses the expenses, for the signed-in screens. Its session failures leave those
+ *   screens.
+ * @property drafts saved state of the signed-in screens, such as typed text, which is there again
+ *   if Android ends the process. It is emptied when the session ends, so that another account never
+ *   sees it.
+ * @property paymentModes the last used payment mode that the phone keeps. It is forgotten when
+ *   the session ends, for the same reason.
  * @property credentials what the phone remembers about the Google sign-in.
  */
 class SessionViewModel(
     private val auth: AuthRepository,
     private val accounts: AccountRepository,
+    val expenses: ExpenseRepository,
+    val drafts: SavedStateHandle,
+    private val paymentModes: PaymentModeStore,
     private val credentials: CredentialState,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<SessionState>(SessionState.Loading)
@@ -46,11 +65,31 @@ class SessionViewModel(
     /** Where the user is now. */
     val state: StateFlow<SessionState> = mutableState.asStateFlow()
 
+    /**
+     * Holds the ViewModels of the signed-in screens. They are cleared as soon as the user is no
+     * longer in, so that another account on the same phone never sees what they held.
+     */
+    val signedIn: ViewModelStoreOwner = object : ViewModelStoreOwner {
+        override val viewModelStore = ViewModelStore()
+    }
+
+    /** Where the user is now, for changes. Every change of [state] goes through it. */
+    private var current: SessionState
+        get() = mutableState.value
+        set(next) {
+            mutableState.value = next
+            if (next !is SessionState.LoggedIn) signedIn.viewModelStore.clear()
+        }
+
     private var action: Job? = null
 
     init {
+        viewModelScope.launch { expenses.sessionFailures.collect { sessionFailed(it) } }
         retry()
     }
+
+    /** Clears the signed-in ViewModels with this one. Throws no exceptions. */
+    override fun onCleared() = signedIn.viewModelStore.clear()
 
     /**
      * Starts again from the stored token, for the Retry button.
@@ -58,7 +97,7 @@ class SessionViewModel(
      * Throws no exceptions.
      */
     fun retry() = act {
-        mutableState.value = SessionState.Loading
+        current = SessionState.Loading
         start()
     }
 
@@ -87,7 +126,7 @@ class SessionViewModel(
      * Throws no exceptions.
      */
     fun logOut() = act {
-        mutableState.value = SessionState.Loading
+        current = SessionState.Loading
         auth.logOut()
         credentials.clear()
         showLogin()
@@ -99,10 +138,27 @@ class SessionViewModel(
      * Throws no exceptions.
      */
     fun useAnotherAccount() = act {
-        mutableState.value = SessionState.Loading
+        current = SessionState.Loading
         auth.forgetSession()
         credentials.clear()
         showLogin()
+    }
+
+    /**
+     * Leaves the signed-in screens for a failure that they got and that concerns the session: it
+     * is over, the privacy notice has to be accepted, or the app is too old. It does nothing when
+     * the user is not in, such as for a late answer after a logout.
+     *
+     * Throws no exceptions.
+     *
+     * @param failure why the call did not succeed.
+     */
+    private fun sessionFailed(failure: ApiFailure) {
+        if (current !is SessionState.LoggedIn) return
+        act {
+            current = SessionState.Loading
+            show(failure)
+        }
     }
 
     /**
@@ -141,7 +197,7 @@ class SessionViewModel(
      */
     private suspend fun enter(account: Account) {
         if (account.noticeVersion == null || account.acceptedNoticeVersion == account.noticeVersion) {
-            mutableState.value = SessionState.LoggedIn(account.displayName)
+            current = SessionState.LoggedIn(account.displayName)
         } else {
             showNotice()
         }
@@ -168,11 +224,14 @@ class SessionViewModel(
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      */
     private suspend fun showLogin() {
+        // The session is gone, so nothing that was typed or chosen in it may reach the next one.
+        drafts.keys().toList().forEach { drafts.remove<Any>(it) }
+        paymentModes.forget()
         when (val answer = loadNotice()) {
-            is ApiResult.Success -> mutableState.value = SessionState.LoggedOut(answer.value)
+            is ApiResult.Success -> current = SessionState.LoggedOut(answer.value)
             is ApiResult.Failure -> when (answer.failure) {
                 ApiFailure.NoConnection, is ApiFailure.UpdateRequired -> show(answer.failure)
-                else -> mutableState.value = SessionState.LoggedOut(notice = null)
+                else -> current = SessionState.LoggedOut(notice = null)
             }
         }
     }
@@ -186,11 +245,11 @@ class SessionViewModel(
     private suspend fun showNotice(problem: ApiFailure? = null) {
         when (val answer = loadNotice()) {
             is ApiResult.Success ->
-                mutableState.value = SessionState.NoticeRequired(answer.value, problem = problem)
+                current = SessionState.NoticeRequired(answer.value, problem = problem)
             is ApiResult.Failure -> when (answer.failure) {
                 // Asking for the notice again would go round in circles.
                 ApiFailure.NoticeRequired, ApiFailure.NoticeOutdated ->
-                    mutableState.value = SessionState.Unavailable(answer.failure)
+                    current = SessionState.Unavailable(answer.failure)
                 else -> show(answer.failure)
             }
         }
@@ -211,12 +270,14 @@ class SessionViewModel(
             ApiFailure.NoticeRequired -> showNotice()
             // The new text is loaded first, and the screen says that it changed.
             ApiFailure.NoticeOutdated -> showNotice(failure)
-            ApiFailure.NotOpen -> mutableState.value = SessionState.NotOpen
-            ApiFailure.NoConnection -> mutableState.value = SessionState.NoConnection
+            ApiFailure.NotOpen -> current = SessionState.NotOpen
+            ApiFailure.NoConnection -> current = SessionState.NoConnection
             is ApiFailure.UpdateRequired ->
-                mutableState.value = SessionState.UpdateRequired(failure.minimumVersion)
-            is ApiFailure.RateLimited, is ApiFailure.Other ->
-                mutableState.value = SessionState.Unavailable(failure)
+                current = SessionState.UpdateRequired(failure.minimumVersion)
+            // The expense failures are for the screen of the expense, not for the session.
+            is ApiFailure.RateLimited, is ApiFailure.Other, is ApiFailure.InvalidExpense,
+            ApiFailure.ExpenseChanged, ApiFailure.ExpenseIdConflict, ApiFailure.NotFound,
+            -> current = SessionState.Unavailable(failure)
         }
     }
 
@@ -227,17 +288,17 @@ class SessionViewModel(
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      */
     private suspend fun logIn(google: GoogleSignIn) {
-        val screen = mutableState.value as? SessionState.LoggedOut ?: return
-        mutableState.value = screen.copy(signingIn = true, problem = null)
+        val screen = current as? SessionState.LoggedOut ?: return
+        current = screen.copy(signingIn = true, problem = null)
         val nonce = when (val answer = auth.newNonce()) {
             is ApiResult.Success -> answer.value
             is ApiResult.Failure -> return loginFailed(screen, answer.failure)
         }
         when (val chosen = google.idToken(nonce)) {
             GoogleSignInResult.Cancelled ->
-                mutableState.value = screen.copy(signingIn = false, problem = null)
+                current = screen.copy(signingIn = false, problem = null)
             GoogleSignInResult.Failed ->
-                mutableState.value = screen.copy(signingIn = false, problem = LoginProblem.Google)
+                current = screen.copy(signingIn = false, problem = LoginProblem.Google)
             is GoogleSignInResult.IdToken -> when (val answer = auth.logIn(chosen.idToken)) {
                 is ApiResult.Success -> enterAfterLogin(screen.notice)
                 is ApiResult.Failure -> loginFailed(screen, answer.failure)
@@ -255,7 +316,7 @@ class SessionViewModel(
     private suspend fun loginFailed(screen: SessionState.LoggedOut, failure: ApiFailure) {
         when (failure) {
             ApiFailure.NoConnection, ApiFailure.NotOpen, is ApiFailure.UpdateRequired -> show(failure)
-            else -> mutableState.value =
+            else -> current =
                 screen.copy(signingIn = false, problem = LoginProblem.Server(failure))
         }
     }
@@ -278,7 +339,7 @@ class SessionViewModel(
             return
         }
         when (val answer = accounts.acceptNotice(notice.version)) {
-            is ApiResult.Success -> mutableState.value = SessionState.LoggedIn(account.displayName)
+            is ApiResult.Success -> current = SessionState.LoggedIn(account.displayName)
             is ApiResult.Failure ->
                 acceptanceFailed(SessionState.NoticeRequired(notice), answer.failure)
         }
@@ -290,8 +351,8 @@ class SessionViewModel(
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      */
     private suspend fun accept() {
-        val screen = mutableState.value as? SessionState.NoticeRequired ?: return
-        mutableState.value = screen.copy(accepting = true, problem = null)
+        val screen = current as? SessionState.NoticeRequired ?: return
+        current = screen.copy(accepting = true, problem = null)
         when (val answer = accounts.acceptNotice(screen.notice.version)) {
             is ApiResult.Success -> start()
             is ApiResult.Failure -> acceptanceFailed(screen, answer.failure)
@@ -309,7 +370,7 @@ class SessionViewModel(
     private suspend fun acceptanceFailed(screen: SessionState.NoticeRequired, failure: ApiFailure) {
         when (failure) {
             is ApiFailure.RateLimited, is ApiFailure.Other ->
-                mutableState.value = screen.copy(accepting = false, problem = failure)
+                current = screen.copy(accepting = false, problem = failure)
             else -> show(failure)
         }
     }
@@ -340,6 +401,9 @@ class SessionViewModel(
                     SessionViewModel(
                         HttpAuthRepository(client.create(AuthApi::class.java), tokens),
                         HttpAccountRepository(client.create(AccountApi::class.java)),
+                        HttpExpenseRepository(client.create(ExpenseApi::class.java)),
+                        createSavedStateHandle(),
+                        paymentModeStore(app),
                         CredentialManagerState(app),
                     )
                 }

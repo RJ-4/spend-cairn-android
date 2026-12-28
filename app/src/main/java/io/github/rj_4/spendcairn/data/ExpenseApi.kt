@@ -1,0 +1,86 @@
+package io.github.rj_4.spendcairn.data
+
+import java.time.LocalDate
+import retrofit2.Response
+import retrofit2.http.Body
+import retrofit2.http.DELETE
+import retrofit2.http.GET
+import retrofit2.http.PATCH
+import retrofit2.http.POST
+import retrofit2.http.Path
+import retrofit2.http.Query
+
+/**
+ * The server's endpoints for expenses (design section 4). All need a session and the accepted
+ * privacy notice.
+ */
+interface ExpenseApi {
+    /**
+     * Adds an expense.
+     *
+     * @param expense the new expense.
+     * @return the whole response, so that errors can be read. 201 and 200 both carry the expense.
+     * @throws java.io.IOException if the server cannot be reached or does not answer in time.
+     * @throws kotlinx.serialization.SerializationException if a successful answer is not the
+     *   expected JSON.
+     */
+    @POST("api/v1/expenses")
+    suspend fun add(@Body expense: NewExpense): Response<Expense>
+
+    /**
+     * Gets one expense.
+     *
+     * @param id ID of the expense.
+     * @return the whole response, so that errors can be read.
+     * @throws java.io.IOException if the server cannot be reached or does not answer in time.
+     * @throws kotlinx.serialization.SerializationException if a successful answer is not the
+     *   expected JSON.
+     */
+    @GET("api/v1/expenses/{id}")
+    suspend fun get(@Path("id") id: String): Response<Expense>
+
+    /**
+     * Edits an expense.
+     *
+     * @param id ID of the expense.
+     * @param edit the version and the changed fields.
+     * @return the whole response, so that errors can be read.
+     * @throws java.io.IOException if the server cannot be reached or does not answer in time.
+     * @throws kotlinx.serialization.SerializationException if a successful answer is not the
+     *   expected JSON.
+     */
+    @PATCH("api/v1/expenses/{id}")
+    suspend fun edit(@Path("id") id: String, @Body edit: ExpenseEdit): Response<Expense>
+
+    /**
+     * Deletes an expense for good.
+     *
+     * @param id ID of the expense.
+     * @return the whole response, so that errors can be read.
+     * @throws java.io.IOException if the server cannot be reached or does not answer in time.
+     */
+    @DELETE("api/v1/expenses/{id}")
+    suspend fun delete(@Path("id") id: String): Response<Unit>
+
+    /**
+     * Lists expenses with their totals. A parameter that is `null` or empty is not sent.
+     *
+     * @param period the period.
+     * @param from first day of a custom period.
+     * @param to last day of a custom period.
+     * @param categories any of these matches.
+     * @param cursor where a further page starts.
+     * @return the whole response, so that errors can be read.
+     * @throws java.io.IOException if the server cannot be reached or does not answer in time.
+     * @throws kotlinx.serialization.SerializationException if a successful answer is not the
+     *   expected JSON.
+     */
+    @GET("api/v1/expenses")
+    suspend fun list(
+        @Query("period") period: ListPeriod,
+        @Query("from") from: LocalDate?,
+        @Query("to") to: LocalDate?,
+        @Query("category") categories: @JvmSuppressWildcards List<Category>,
+        @Query("cursor") cursor: String?,
+    ): Response<ExpensePage>
+}

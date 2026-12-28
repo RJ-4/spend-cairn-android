@@ -60,6 +60,23 @@ sealed interface ApiFailure {
     data class RateLimited(val retryAfterSeconds: Int?) : ApiFailure
 
     /**
+     * The server refused an expense.
+     *
+     * @property errors one short message for each refused field, under the field's name in the
+     *   request, such as `billAmount`. They can be shown to the user.
+     */
+    data class InvalidExpense(val errors: Map<String, String>) : ApiFailure
+
+    /** The expense was changed elsewhere since the version that the edit started from (EXP-7). */
+    data object ExpenseChanged : ApiFailure
+
+    /** The new expense's ID is already used by an expense with other values. */
+    data object ExpenseIdConflict : ApiFailure
+
+    /** There is no such expense, or no longer. */
+    data object NotFound : ApiFailure
+
+    /**
      * Anything else.
      *
      * @property code the server's error code, or `null` if it gave none.
@@ -75,9 +92,14 @@ internal val apiJson = Json { ignoreUnknownKeys = true }
  *
  * @property code stable name of the error.
  * @property minimumVersion oldest accepted app version, only with `UPDATE_REQUIRED`.
+ * @property errors message for each refused field, only with `INVALID_EXPENSE`.
  */
 @Serializable
-private data class Problem(val code: String? = null, val minimumVersion: String? = null)
+private data class Problem(
+    val code: String? = null,
+    val minimumVersion: String? = null,
+    val errors: Map<String, String> = emptyMap(),
+)
 
 /**
  * Makes a call that answers with a body.
@@ -150,6 +172,10 @@ private fun failureOf(response: Response<*>): ApiFailure {
         problem.code == "NOT_OPEN" -> ApiFailure.NotOpen
         problem.code == "NOTICE_REQUIRED" -> ApiFailure.NoticeRequired
         problem.code == "NOTICE_OUTDATED" -> ApiFailure.NoticeOutdated
+        problem.code == "INVALID_EXPENSE" -> ApiFailure.InvalidExpense(problem.errors)
+        problem.code == "EXPENSE_CHANGED" -> ApiFailure.ExpenseChanged
+        problem.code == "EXPENSE_ID_CONFLICT" -> ApiFailure.ExpenseIdConflict
+        problem.code == "NOT_FOUND" -> ApiFailure.NotFound
         else -> ApiFailure.Other(problem.code)
     }
 }

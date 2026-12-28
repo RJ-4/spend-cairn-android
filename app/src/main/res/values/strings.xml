@@ -45,8 +45,91 @@
         <item quantity="other">Wait %d seconds, then try again.</item>
     </plurals>
 
-    <!-- The temporary screen after login, until Home replaces it -->
-    <string name="logged_in_title">Hello, %1$s</string>
-    <string name="logged_in_text">You are logged in. Your expenses will be here in a later version.</string>
+    <!-- In the menu of the avatar, until Profile exists -->
     <string name="log_out">Log out</string>
+
+    <!-- The expense form -->
+    <string name="add_expense">Add expense</string>
+    <string name="close">Close</string>
+    <string name="bill_amount">Bill amount</string>
+    <string name="amount_paid">Amount paid</string>
+    <string name="expected_back">Expected back</string>
+    <string name="my_expense">My expense</string>
+    <string name="repayment_question">Has it come back?</string>
+    <string name="repayment_pending">Pending</string>
+    <string name="repayment_received">Received</string>
+    <string name="repayment_not_coming_back">Not coming back</string>
+    <string name="description">Description</string>
+    <string name="date">Date</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="other_date">Other date</string>
+    <string name="dialog_ok">OK</string>
+    <string name="dialog_cancel">Cancel</string>
+    <string name="payment_mode">Payment mode</string>
+    <string name="category">Category</string>
+    <string name="category_none">Not chosen</string>
+    <string name="notes">Notes</string>
+    <string name="notes_hint">Add a note</string>
+    <string name="form_more">Paid less, shared it, category or notes</string>
+    <string name="save_expense">Save expense</string>
+    <string name="saving">Saving</string>
+    <!-- A stored expense -->
+    <string name="edit_expense">Edit expense</string>
+    <string name="back">Back</string>
+    <string name="delete_expense">Delete expense</string>
+    <string name="form_more_stored">Paid less, shared it or notes</string>
+    <string name="save_changes">Save changes</string>
+    <string name="delete_title">Delete this expense?</string>
+    <!-- %1$s is the description, %2$s the bill amount and %3$s the date. -->
+    <string name="delete_text">%1$s, %2$s, %3$s. This is permanent.</string>
+    <string name="delete_confirm">Delete</string>
+    <string name="delete_keep">Keep it</string>
+    <string name="deleting">Deleting</string>
+    <string name="not_deleted_offline">Not deleted. There is no connection.</string>
+    <string name="not_deleted_too_many">Not deleted. Too many tries.</string>
+    <string name="not_deleted_other">Not deleted. Something went wrong.</string>
+    <string name="changed_title">This expense was changed elsewhere</string>
+    <string name="changed_text">Your changes were not saved. Load the latest version, then edit it again.</string>
+    <string name="changed_show">Show latest version</string>
+    <string name="gone_title">This expense was deleted</string>
+    <string name="gone_text">It was deleted elsewhere, so your changes were not saved.</string>
+    <string name="gone_close">Back to the list</string>
+
+    <string name="not_saved_offline">Not saved. There is no connection.</string>
+    <string name="not_saved_too_many">Not saved. Too many tries.</string>
+    <string name="not_saved_other">Not saved. Something went wrong.</string>
+    <string name="typed_stays">What you typed stays here while the app is open.</string>
+    <string name="bill_missing">Enter the bill amount.</string>
+    <string name="bill_zero">The bill amount must be more than ₹0.</string>
+    <string name="paid_missing">Enter the amount you paid. It can be 0.</string>
+    <string name="amount_not_one">Enter an amount, such as 500 or 500.50.</string>
+    <string name="amount_decimals">Use at most 2 decimals.</string>
+    <string name="amount_too_large">The largest amount is ₹10,00,00,000.</string>
+    <string name="paid_above_bill">Amount paid cannot be more than the bill amount, %1$s.</string>
+    <string name="expected_above_paid">Expected back cannot be more than the amount paid, %1$s.</string>
+    <string name="description_missing">Enter a description.</string>
+    <string name="description_too_long">Use at most 200 characters.</string>
+    <string name="notes_too_long">Use at most 1,000 characters.</string>
+
+    <!-- Categories and payment modes of an expense -->
+    <string name="category_groceries">Groceries</string>
+    <string name="category_dining">Dining</string>
+    <string name="category_bills_recharges">Bills &amp; recharges</string>
+    <string name="category_fuel_transport">Fuel &amp; transport</string>
+    <string name="category_shopping">Shopping</string>
+    <string name="category_entertainment">Entertainment</string>
+    <string name="category_health">Health</string>
+    <string name="category_insurance">Insurance</string>
+    <string name="category_travel">Travel</string>
+    <string name="category_rent_home">Rent &amp; home</string>
+    <string name="category_tax_payments">Tax payments</string>
+    <string name="category_other">Other</string>
+    <string name="mode_upi">UPI</string>
+    <string name="mode_cash">Cash</string>
+    <string name="mode_credit_card">Credit card</string>
+    <string name="mode_debit_card">Debit card</string>
+    <string name="mode_netbanking">Bank transfer</string>
+    <string name="mode_prepaid_card">Prepaid card</string>
+    <string name="mode_wallet_gift_card">Wallet/gift card</string>
 </resources>

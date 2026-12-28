@@ -92,6 +92,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // Fakes that the unit tests and the UI tests share.
+    sourceSets {
+        listOf("test", "androidTest").forEach {
+            getByName(it).kotlin.directories.add("src/sharedTest/java")
+        }
+    }
+
     testOptions {
         managedDevices {
             localDevices {
@@ -257,9 +264,12 @@ kover {
                 // Screens and a drawing. What these files hold outside the composables only
                 // serves them, such as the choice of words, and the UI tests and screenshots check
                 // it.
-                classes("io.github.rj_4.spendcairn.ui.session.*ScreenKt*")
+                classes("io.github.rj_4.spendcairn.ui.*ScreenKt*")
                 classes("io.github.rj_4.spendcairn.ui.session.PartsKt*")
                 classes("io.github.rj_4.spendcairn.ui.session.StonePileKt*")
+                classes("io.github.rj_4.spendcairn.ui.expenseform.FormPartsKt*")
+                // The outline of a category badge, a drawing that no unit test can run.
+                classes("io.github.rj_4.spendcairn.ui.expense.Pebble")
                 // The sizes of the drawn piles of stones, with no logic.
                 classes("io.github.rj_4.spendcairn.ui.session.Pile")
                 // A table of colours, with no logic.
