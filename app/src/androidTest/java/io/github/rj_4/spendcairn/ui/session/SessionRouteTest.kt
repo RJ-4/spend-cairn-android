@@ -380,18 +380,15 @@ class SessionRouteTest {
 
     /**
      * From the list an expense is added with the form. The list then shows it, with the totals
-     * that the server sends after the change (EXP-9). A tap on its row opens nothing yet.
+     * that the server sends after the change (EXP-9). A tap on its row opens it (EXP-6).
      *
-     * @throws AssertionError if the expense or the new total is missing, or the row leaves the
-     *   list.
+     * @throws AssertionError if the expense or the new total is missing, or the row does not open
+     *   the expense.
      */
     @Test
     fun exp9_anAddedExpenseIsInTheListWithTheServersNewTotals() {
         server.token = true
         val storage = StoredExpenses(expenses)
-        // As the real repository, the fake says after an add that the expenses changed.
-        val add = expenses.onAdd
-        expenses.onAdd = { new -> add(new).also { expenses.changes.value++ } }
         // The totals are not what the listed expenses add up to, so the app cannot have made them.
         expenses.onList = { _, _ ->
             val listed = storage.stored.values.toTypedArray()
@@ -409,7 +406,8 @@ class SessionRouteTest {
         waitFor("\u20B952,999")
         rule.onNodeWithText("Save expense").assertDoesNotExist()
         rule.onNodeWithText("Made-up auto ride").assertIsDisplayed().performClick()
-        rule.onNodeWithContentDescription("Add expense").assertIsDisplayed()
+        waitFor("Save changes")
+        rule.onNodeWithText("Made-up auto ride").assertIsDisplayed()
     }
 
     /**

@@ -25,13 +25,14 @@ import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 
 /**
  * The top of the expense form, the filter screen and the date picker, `.top` in the design: a
- * cross, a heading and maybe an action.
+ * cross or a back arrow, a heading and maybe an action.
  *
  * Throws no exceptions.
  *
  * @param title the heading.
- * @param onClose called when the user taps the cross.
+ * @param onClose called when the user taps the cross or the arrow.
  * @param enabled whether the screen can be closed.
+ * @param back whether it shows the arrow back in place of the cross.
  * @param action what stands at the right.
  */
 @Composable
@@ -39,6 +40,7 @@ internal fun ScreenHeader(
     title: String,
     onClose: () -> Unit,
     enabled: Boolean = true,
+    back: Boolean = false,
     action: @Composable () -> Unit = {},
 ) {
     val colors = TaxiTheme.colors
@@ -53,8 +55,8 @@ internal fun ScreenHeader(
             colors = IconButtonDefaults.iconButtonColors(contentColor = colors.ink),
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_close),
-                contentDescription = stringResource(R.string.close),
+                painter = painterResource(if (back) R.drawable.ic_back else R.drawable.ic_close),
+                contentDescription = stringResource(if (back) R.string.back else R.string.close),
                 modifier = Modifier.size(22.dp),
             )
         }

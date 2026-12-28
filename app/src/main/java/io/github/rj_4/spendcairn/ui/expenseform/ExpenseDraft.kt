@@ -4,9 +4,11 @@ import io.github.rj_4.spendcairn.data.AmountInput
 import io.github.rj_4.spendcairn.data.AmountProblem
 import io.github.rj_4.spendcairn.data.Category
 import io.github.rj_4.spendcairn.data.DateSerializer
+import io.github.rj_4.spendcairn.data.Expense
 import io.github.rj_4.spendcairn.data.NewExpense
 import io.github.rj_4.spendcairn.data.PaymentMode
 import io.github.rj_4.spendcairn.data.RepaymentStatus
+import io.github.rj_4.spendcairn.data.amountToApi
 import io.github.rj_4.spendcairn.data.readAmount
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -61,6 +63,23 @@ data class ExpenseDraft(
      */
     val shared: Boolean
         get() = (expected() as? AmountInput.Valid)?.amount?.signum() == 1
+
+    /**
+     * Whether the amounts say more than the bill: another amount was paid, or something is
+     * expected back. The form of a stored expense shows its amounts then. An amount that cannot
+     * be read counts as another one.
+     *
+     * Throws no exceptions.
+     */
+    val amountsDiffer: Boolean
+        get() {
+            val billAmount = (readAmount(bill) as? AmountInput.Valid)?.amount
+            val paidAmount = (readAmount(paidText) as? AmountInput.Valid)?.amount
+            val samePaid = paid == null ||
+                (billAmount != null && paidAmount != null && billAmount.compareTo(paidAmount) == 0)
+            val back = (expected() as? AmountInput.Valid)?.amount
+            return !samePaid || back == null || back.signum() != 0
+        }
 
     /**
      * What the user really spends if this is saved (MON-5). It is only a preview in the form: the
@@ -129,10 +148,11 @@ data class ExpenseDraft(
     }
 
     /**
-     * The request that adds this expense. Only call it when [problems] is empty.
+     * The request that adds this expense. An edit of a stored expense takes its new values from
+     * it too. Only call it when [problems] is empty.
      *
      * @param today the date in India, for a day that was not chosen.
-     * @return the request. It has no category unless the user chose one (CAT-1).
+     * @return the request. It has no category unless the draft has one (CAT-1).
      * @throws ClassCastException if an amount is not valid.
      */
     fun toExpense(today: LocalDate): NewExpense {
@@ -161,6 +181,39 @@ data class ExpenseDraft(
     private fun expected(): AmountInput =
         if (expectedBack.isBlank()) AmountInput.Valid(BigDecimal.ZERO) else readAmount(expectedBack)
 }
+
+/**
+ * The form of a stored expense. Its amount paid is the stored one, so it does not follow the bill
+ * as on a new expense (EXP-4). The parts that hold something are open (EXP-3, EXP-6).
+ *
+ * @return what the form shows at first.
+ * @throws IllegalArgumentException if an amount is below 0.
+ * @throws ArithmeticException if an amount has a part smaller than a paisa.
+ */
+fun Expense.toDraft(): ExpenseDraft {
+    val draft = ExpenseDraft(
+        id = id,
+        mode = paymentMode,
+        bill = billAmount.typed(),
+        paid = paidAmount.typed(),
+        expectedBack = if (expectedBackAmount.signum() == 0) "" else expectedBackAmount.typed(),
+        status = repaymentStatus ?: RepaymentStatus.PENDING,
+        description = description,
+        date = date,
+        category = category,
+        notes = notes.orEmpty(),
+    )
+    return draft.copy(expanded = draft.amountsDiffer || draft.notes.isNotBlank())
+}
+
+/**
+ * A stored amount as a person would have typed it, without paise when they are zero (MON-9).
+ *
+ * @return the text of an amount field.
+ * @throws IllegalArgumentException if the amount is below 0.
+ * @throws ArithmeticException if the amount has a part smaller than a paisa.
+ */
+private fun BigDecimal.typed(): String = amountToApi(this).removeSuffix(".00")
 
 /**
  * Whether a day can be chosen: from 1900 to today in India, never a future one.

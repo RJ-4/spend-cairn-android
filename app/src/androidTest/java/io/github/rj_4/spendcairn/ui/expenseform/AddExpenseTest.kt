@@ -8,8 +8,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -19,6 +23,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -28,9 +33,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
@@ -56,6 +64,7 @@ import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -673,5 +682,165 @@ class AddExpenseTest {
 
         node("Amount paid").assertIsDisplayed()
         node("Use at most 1,000 characters.").assertIsNotDisplayed()
+    }
+
+    /**
+     * Opens the form 360 dp wide, as in the design.
+     *
+     * Throws no exceptions.
+     *
+     * @param fontScale text size setting of the phone.
+     */
+    private fun openNarrow(fontScale: Float) {
+        rule.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
+                Box(Modifier.width(360.dp)) { screen() }
+            }
+        }
+        tapAdd()
+    }
+
+    /**
+     * Opens the narrow form with a shared expense of the given amounts.
+     *
+     * Throws no exceptions.
+     *
+     * @param fontScale text size setting of the phone.
+     * @param bill the bill amount, all of which was paid.
+     * @param back what is expected back.
+     */
+    private fun showAmounts(fontScale: Float, bill: String, back: String) {
+        openNarrow(fontScale)
+        node("Bill amount").performTextInput(bill)
+        node(MORE).performScrollTo().performClick()
+        type("Expected back", back)
+    }
+
+    /**
+     * Checks that an amount of the strip is on one line, and that its cell shows all of it.
+     *
+     * @param node the field or the text with the amount.
+     * @throws AssertionError if it breaks or is cut off.
+     */
+    private fun assertWhole(node: SemanticsNodeInteraction) {
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.performScrollTo()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        assertEquals(1, layout.lineCount)
+        val needed = layout.multiParagraph.maxIntrinsicWidth
+        val room = node.fetchSemanticsNode().size.width
+        assertTrue("$needed pixels of text in $room", needed <= room)
+    }
+
+    /**
+     * Checks the three amounts of the strip.
+     *
+     * @param mine the text of "My expense".
+     * @throws AssertionError if one breaks or is cut off.
+     */
+    private fun assertAmountsWhole(mine: String) {
+        assertWhole(node("Amount paid"))
+        assertWhole(node("Expected back"))
+        // The bill and the amount paid can hold the same text, so only a text that is not typed.
+        assertWhole(rule.onNode(hasText(mine) and !hasSetTextAction(), useUnmergedTree = true))
+    }
+
+    /**
+     * Says whether the amount paid and the own expense stand side by side.
+     *
+     * Throws no exceptions.
+     *
+     * @return whether their cells have the same top.
+     */
+    private fun sideBySide(): Boolean =
+        node("Amount paid").fetchSemanticsNode().positionInRoot.y ==
+            node("My expense").fetchSemanticsNode().positionInRoot.y
+
+    /**
+     * Usual amounts stand side by side, as in the design.
+     *
+     * @throws AssertionError if they are stacked or break.
+     */
+    @Test
+    fun mon9_usualAmountsStandSideBySide() {
+        showAmounts(1f, "3000", "2000")
+
+        assertAmountsWhole("₹1,000")
+        assertTrue(sideBySide())
+    }
+
+    /**
+     * The largest amount never breaks inside its number, at the normal text size.
+     *
+     * @throws AssertionError if it breaks or is cut off.
+     */
+    @Test
+    fun mon9_theLargestAmountStaysWholeAtTheNormalSize() {
+        showAmounts(1f, "100000000", "0")
+
+        assertAmountsWhole("₹10,00,00,000")
+    }
+
+    /**
+     * The same with all three amounts in crores, and larger text.
+     *
+     * @throws AssertionError if one breaks or is cut off.
+     */
+    @Test
+    fun mon9_ux2_amountsInCroresStayWholeWithLargerText() {
+        showAmounts(1.3f, "100000000", "12345678.50")
+
+        assertAmountsWhole("₹8,76,54,321.50")
+    }
+
+    /**
+     * The same with the largest text.
+     *
+     * @throws AssertionError if one breaks or is cut off.
+     */
+    @Test
+    fun mon9_ux2_theLargestAmountStaysWholeWithTheLargestText() {
+        showAmounts(2f, "100000000", "0")
+
+        assertAmountsWhole("₹10,00,00,000")
+    }
+
+    /**
+     * With the largest text a long category name goes below its label, which stays one word.
+     *
+     * @throws AssertionError if the label breaks.
+     */
+    @Test
+    fun ux2_aLongCategoryNameDoesNotBreakItsLabel() {
+        openNarrow(2f)
+        node(MORE).performScrollTo().performClick()
+        node("Not chosen").performScrollTo().performClick()
+
+        node("Bills & recharges").performScrollTo().performClick()
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithText("Category", useUnmergedTree = true)
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(1, layouts.single().lineCount)
+    }
+
+    /**
+     * A field keeps the cursor when its growing amount moves the cells below each other.
+     *
+     * @throws AssertionError if the cursor is lost.
+     */
+    @Test
+    fun mon9_aFieldKeepsTheCursorWhileTheCellsMove() {
+        showAmounts(1f, "100000000", "0")
+        type("Amount paid", "5")
+        type("Expected back", "0")
+        node("Amount paid").performScrollTo().performClick().assertIsFocused()
+
+        node("Amount paid").performTextReplacement("100000000")
+
+        node("Amount paid").assertIsFocused().assertTextContains("₹10,00,00,000")
     }
 }

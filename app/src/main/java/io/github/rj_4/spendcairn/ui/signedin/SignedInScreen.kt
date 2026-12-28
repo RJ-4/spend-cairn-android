@@ -17,12 +17,13 @@ import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import io.github.rj_4.spendcairn.data.ExpenseRepository
 import io.github.rj_4.spendcairn.data.paymentModeStore
 import io.github.rj_4.spendcairn.ui.expenseform.AddExpenseRoute
+import io.github.rj_4.spendcairn.ui.expenseform.EditExpenseRoute
 import io.github.rj_4.spendcairn.ui.list.ExpenseListRoute
 
 /**
  * Everything a user who is in sees. The screens of the expenses plug in here: the list and the
- * expense form in [ExpenseScreens]. The list is the first screen, and its add button opens the
- * form for a new expense.
+ * expense form in [ExpenseScreens]. The list is the first screen. Its add button opens the form
+ * for a new expense, and a tap on a row the form of that expense.
  *
  * A ViewModel made here or below lives until the user is no longer in.
  *
@@ -45,12 +46,15 @@ fun SignedInScreen(
     val context = LocalContext.current
     val paymentModes = remember(context) { paymentModeStore(context) }
     ExpenseScreens(
-        list = { onAdd, _ ->
-            // A row opens nothing yet: editing is plan step 3.7, which gets the ID from here.
-            ExpenseListRoute(displayName, expenses, onAdd, onOpen = {}, onLogOut, modifier)
+        list = { onAdd, onOpen ->
+            ExpenseListRoute(displayName, expenses, onAdd, onOpen, onLogOut, modifier)
         },
-        form = { _, onClose ->
-            AddExpenseRoute(expenses, drafts, paymentModes, onClose, modifier)
+        form = { id, onClose ->
+            if (id == null) {
+                AddExpenseRoute(expenses, drafts, paymentModes, onClose, modifier)
+            } else {
+                EditExpenseRoute(id, expenses, drafts, onClose, modifier)
+            }
         },
     )
 }
