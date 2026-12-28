@@ -7,6 +7,7 @@ import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.ExpensePage
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.ListPeriod
+import io.github.rj_4.spendcairn.data.madeUpDayTotal
 import io.github.rj_4.spendcairn.data.madeUpExpense
 import io.github.rj_4.spendcairn.data.madeUpPage
 import java.math.BigDecimal
@@ -121,6 +122,101 @@ class ExpenseListViewModelTest {
         val viewModel = open()
 
         assertEquals(BigDecimal("52423.50"), viewModel.loaded().latest.totals.myExpenseAmount)
+    }
+
+    /**
+     * The day totals are the server's, also when the loaded expenses add up to something else. An
+     * answer without them, as of an older server, leaves none.
+     *
+     * @throws AssertionError if a day total was calculated or lost.
+     */
+    @Test
+    fun list5_theDayTotalsAreTheServers() = runTest {
+        answer = { _, _ ->
+            ApiResult.Success(madeUpPage(LUNCH, days = listOf(madeUpDayTotal(21, "4321.50"))))
+        }
+        val viewModel = open()
+        assertEquals(mapOf(LUNCH.date to BigDecimal("4321.50")), viewModel.loaded().dayTotals)
+
+        answer = { _, _ -> ApiResult.Success(madeUpPage(LUNCH)) }
+        viewModel.retry()
+        advanceUntilIdle()
+
+        assertEquals(emptyMap<LocalDate, BigDecimal>(), viewModel.loaded().dayTotals)
+    }
+
+    /**
+     * The figures of all loaded pages are kept, and a later page's figure for a day replaces the
+     * earlier one. A next page that fails changes none.
+     *
+     * @throws AssertionError if a figure is lost, added to another or not replaced.
+     */
+    @Test
+    fun list5_aLaterPagesFigureReplacesTheEarlierOne() = runTest {
+        val first = madeUpPage(
+            madeUpExpense("new"),
+            LUNCH,
+            nextCursor = "made-up-cursor",
+            days = listOf(madeUpDayTotal(23, "10.00"), madeUpDayTotal(21, "700.00")),
+        )
+        val second = madeUpPage(
+            madeUpExpense("late"),
+            RENT,
+            days = listOf(madeUpDayTotal(21, "750.00"), madeUpDayTotal(1, "18000.00")),
+        )
+        var online = false
+        answer = { _, after ->
+            when {
+                after == null -> ApiResult.Success(first)
+                online -> ApiResult.Success(second)
+                else -> ApiResult.Failure(ApiFailure.NoConnection)
+            }
+        }
+        val viewModel = open()
+        val shown = viewModel.loaded().dayTotals
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertEquals(shown, viewModel.loaded().dayTotals)
+        online = true
+        viewModel.retryMore()
+        advanceUntilIdle()
+
+        assertEquals(
+            mapOf(
+                LocalDate.of(2026, 12, 23) to BigDecimal("10.00"),
+                LocalDate.of(2026, 12, 21) to BigDecimal("750.00"),
+                LocalDate.of(2026, 12, 1) to BigDecimal("18000.00"),
+            ),
+            viewModel.loaded().dayTotals,
+        )
+    }
+
+    /**
+     * After a change the list starts again, and no day total of before stays.
+     *
+     * @throws AssertionError if an old figure is still there.
+     */
+    @Test
+    fun list5_exp9_aChangeDropsTheOldDayTotals() = runTest {
+        answer = { _, _ ->
+            ApiResult.Success(
+                madeUpPage(
+                    LUNCH,
+                    RENT,
+                    days = listOf(madeUpDayTotal(21, "500.00"), madeUpDayTotal(1, "500.00")),
+                ),
+            )
+        }
+        val viewModel = open()
+        answer = { _, _ ->
+            ApiResult.Success(madeUpPage(LUNCH, days = listOf(madeUpDayTotal(21, "900.00"))))
+        }
+
+        expenses.changes.value++
+        advanceUntilIdle()
+
+        assertEquals(mapOf(LUNCH.date to BigDecimal("900.00")), viewModel.loaded().dayTotals)
     }
 
     /**

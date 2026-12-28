@@ -188,6 +188,19 @@ data class ExpenseTotals(
 )
 
 /**
+ * The total of one day of the list (LIST-5). It counts all expenses of the date that match the
+ * filter, also those on other pages.
+ *
+ * @property date the expense date.
+ * @property myExpenseAmount what the user really spent on that date.
+ */
+@Serializable
+data class DayTotal(
+    val date: LocalDate,
+    val myExpenseAmount: BigDecimal,
+)
+
+/**
  * One page of the expense list, newest first.
  *
  * @property from first day of the period.
@@ -195,6 +208,8 @@ data class ExpenseTotals(
  * @property totals totals of all matching expenses.
  * @property expenses the expenses of this page.
  * @property nextCursor where the next page starts, or `null` if this is the last one.
+ * @property days the total of each date that has expenses on this page. A server that does not
+ *   send it leaves it empty.
  */
 @Serializable
 data class ExpensePage(
@@ -203,6 +218,7 @@ data class ExpensePage(
     val totals: ExpenseTotals,
     val expenses: List<Expense>,
     val nextCursor: String? = null,
+    val days: List<DayTotal> = emptyList(),
 )
 
 /**

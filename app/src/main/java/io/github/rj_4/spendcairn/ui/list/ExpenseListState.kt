@@ -4,6 +4,7 @@ import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.Expense
 import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.ExpensePage
+import java.math.BigDecimal
 import java.time.LocalDate
 
 /**
@@ -43,12 +44,15 @@ sealed interface ListContent {
      * @property expenses their expenses, newest first, each one once.
      * @property latest the newest answer of the server. Its totals are the ones to show, and it
      *   says whether there is a further page.
+     * @property dayTotals the server's total of each date (LIST-5), from all pages that have
+     *   arrived. A date that no page gave a total for is not in it.
      * @property loadingMore whether a further page is being asked for.
      * @property moreFailure why the last further page did not arrive, or `null`.
      */
     data class Loaded(
         val expenses: List<Expense>,
         val latest: ExpensePage,
+        val dayTotals: Map<LocalDate, BigDecimal>,
         val loadingMore: Boolean = false,
         val moreFailure: ApiFailure? = null,
     ) : ListContent
