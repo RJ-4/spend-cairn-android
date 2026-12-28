@@ -4,13 +4,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasText
@@ -19,7 +20,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
 import io.github.rj_4.spendcairn.data.ApiFailure
@@ -33,6 +33,7 @@ import io.github.rj_4.spendcairn.data.RepaymentStatus
 import io.github.rj_4.spendcairn.data.StoredExpenses
 import io.github.rj_4.spendcairn.data.madeUpExpense
 import io.github.rj_4.spendcairn.data.todayInIndia
+import io.github.rj_4.spendcairn.ui.WithoutKeyboard
 import io.github.rj_4.spendcairn.ui.signedin.SignedInScreen
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 import java.math.BigDecimal
@@ -72,7 +73,8 @@ private val LUNCH: Expense = madeUpExpense().copy(date = DAY)
 
 /**
  * Tests editing and deleting: from a row of the list, through the form, to what reaches the
- * repository and back to the list. The repository is a fake that stores as the server does.
+ * repository and back to the list. The repository is a fake that stores as the server does. No
+ * keyboard opens (see [WithoutKeyboard]).
  */
 class EditExpenseTest {
     /** Draws composables in an empty activity. */
@@ -84,7 +86,7 @@ class EditExpenseTest {
     private val drafts = SavedStateHandle()
 
     private val screen: @Composable () -> Unit = {
-        TaxiTheme { SignedInScreen("Asha", expenses, drafts, {}) }
+        WithoutKeyboard { TaxiTheme { SignedInScreen("Asha", expenses, drafts, {}) } }
     }
 
     /** Stores the two expenses. Throws no exceptions. */
@@ -135,17 +137,6 @@ class EditExpenseTest {
      */
     private fun tap(text: String) {
         node(text).performClick()
-    }
-
-    /**
-     * Presses the button at the foot of the form. The keyboard that typing opened may still be
-     * moving it, and a tap at its old place is lost, so this clicks it as TalkBack does.
-     *
-     * @param button the text of the button.
-     * @throws AssertionError if the form has no such button.
-     */
-    private fun press(button: String) {
-        node(button).performSemanticsAction(SemanticsActions.OnClick)
     }
 
     /**
@@ -241,7 +232,7 @@ class EditExpenseTest {
         choose("Dining")
         choose("Travel")
         type("Notes", "Another made-up note")
-        press("Save changes")
+        tap("Save changes")
 
         assertListShows()
         assertEquals(
@@ -271,7 +262,7 @@ class EditExpenseTest {
         open()
 
         type("Description", "Made-up supper")
-        press("Save changes")
+        tap("Save changes")
 
         assertListShows()
         assertEquals(ExpenseEdit(version = 2, description = "Made-up supper"), server.edits.single())
@@ -292,7 +283,7 @@ class EditExpenseTest {
         type("Bill amount", "700")
 
         node("Amount paid").assertTextContains("₹500")
-        press("Save changes")
+        tap("Save changes")
         assertListShows()
         assertEquals(ExpenseEdit(version = 0, billAmount = BigDecimal("700")), server.edits.single())
     }
@@ -307,7 +298,7 @@ class EditExpenseTest {
         open("Made-up lunch")
         type("Bill amount", "50")
 
-        press("Save changes")
+        tap("Save changes")
 
         node("Amount paid cannot be more than the bill amount, ₹50.").assertIsDisplayed()
         assertEquals(0, server.edits.size)
@@ -344,7 +335,7 @@ class EditExpenseTest {
         open()
         type("Expected back", "")
 
-        press("Save changes")
+        tap("Save changes")
 
         assertListShows()
         assertEquals(null, server.stored.getValue(DINNER.id).repaymentStatus)
@@ -367,7 +358,7 @@ class EditExpenseTest {
         choose("Received")
         type("Bill amount", "4000")
         type("Amount paid", "4000")
-        press("Save changes")
+        tap("Save changes")
 
         assertListShows()
         node("Made-up supper").assertIsDisplayed()
@@ -389,7 +380,7 @@ class EditExpenseTest {
         server.changeElsewhere(DINNER.id) { copy(description = "Changed on another phone") }
         type("Description", "Made-up supper")
 
-        press("Save changes")
+        tap("Save changes")
 
         node(CHANGED).assertIsDisplayed()
         node("Your changes were not saved. Load the latest version, then edit it again.")
@@ -401,7 +392,7 @@ class EditExpenseTest {
         assertEquals("Changed on another phone", server.stored.getValue(DINNER.id).description)
 
         type("Description", "Made-up supper")
-        press("Save changes")
+        tap("Save changes")
         assertListShows()
         assertEquals("Made-up supper", server.stored.getValue(DINNER.id).description)
     }
@@ -417,7 +408,7 @@ class EditExpenseTest {
         server.stored.remove(DINNER.id)
         type("Description", "Made-up supper")
 
-        press("Save changes")
+        tap("Save changes")
 
         node("This expense was deleted").assertIsDisplayed()
         node("It was deleted elsewhere, so your changes were not saved.").assertIsDisplayed()
@@ -446,6 +437,24 @@ class EditExpenseTest {
         node("Delete this expense?").assertDoesNotExist()
         node("Edit expense").assertIsDisplayed()
         assertEquals(0, server.deletes.size)
+    }
+
+    /**
+     * The bin takes the cursor out of its field, so that "Keep it" does not bring the keyboard
+     * back over the form.
+     *
+     * @throws AssertionError if the field keeps the cursor.
+     */
+    @Test
+    fun exp8_theQuestionBeforeDeletingLeavesNoFieldWithTheCursor() {
+        open()
+        type("Description", "Made-up supper")
+        node("Description").assertIsFocused()
+
+        sign("Delete expense").performClick()
+        tap("Keep it")
+
+        node("Description").assertIsNotFocused()
     }
 
     /**
@@ -518,13 +527,13 @@ class EditExpenseTest {
         open()
         type("Description", "Made-up supper")
 
-        press("Save changes")
+        tap("Save changes")
 
         node("Not saved. There is no connection.").assertIsDisplayed()
         node("Description").assertTextContains("Made-up supper")
         node("Save changes").assertDoesNotExist()
         expenses.onEdit = edit
-        press("Retry")
+        tap("Retry")
         assertListShows()
         assertEquals("Made-up supper", server.stored.getValue(DINNER.id).description)
     }
@@ -539,9 +548,9 @@ class EditExpenseTest {
         open()
         type("Description", "Made-up supper")
         server.answersToLose = 1
-        press("Save changes")
+        tap("Save changes")
 
-        press("Retry")
+        tap("Retry")
 
         assertListShows()
         node("Made-up supper").assertIsDisplayed()
@@ -558,11 +567,11 @@ class EditExpenseTest {
         open()
         type("Description", "Made-up supper")
         server.answersToLose = 1
-        press("Save changes")
+        tap("Save changes")
         rule.waitForIdle()
         type("Notes", "A later made-up note")
 
-        press("Retry")
+        tap("Retry")
 
         assertListShows()
         node(CHANGED).assertDoesNotExist()
@@ -622,7 +631,7 @@ class EditExpenseTest {
         }
         open()
         type("Description", "Made-up supper")
-        press("Save changes")
+        tap("Save changes")
         node("Saving").assertIsNotEnabled()
 
         sign("Back").assertIsNotEnabled()

@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
@@ -53,6 +54,7 @@ import io.github.rj_4.spendcairn.data.PaymentMode
 import io.github.rj_4.spendcairn.data.RepaymentStatus
 import io.github.rj_4.spendcairn.data.StoredExpenses
 import io.github.rj_4.spendcairn.data.todayInIndia
+import io.github.rj_4.spendcairn.ui.WithoutKeyboard
 import io.github.rj_4.spendcairn.ui.signedin.SignedInScreen
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 import java.math.BigDecimal
@@ -74,7 +76,8 @@ private const val MORE = "Paid less, shared it, category or notes"
 
 /**
  * Tests adding an expense: from the add button of the list, through the form, to what
- * reaches the repository. The repository is a fake that stores as the server does.
+ * reaches the repository. The repository is a fake that stores as the server does. No keyboard
+ * opens (see [WithoutKeyboard]).
  */
 class AddExpenseTest {
     /** Draws composables in an empty activity. */
@@ -86,7 +89,7 @@ class AddExpenseTest {
     private val drafts = SavedStateHandle()
 
     private val screen: @Composable () -> Unit = {
-        TaxiTheme { SignedInScreen("Asha", expenses, drafts, {}) }
+        WithoutKeyboard { TaxiTheme { SignedInScreen("Asha", expenses, drafts, {}) } }
     }
 
     /** Forgets the payment mode that an earlier test saved. Throws no exceptions. */
@@ -98,8 +101,8 @@ class AddExpenseTest {
     }
 
     /**
-     * Shows the form on a short screen, so that not all of it is seen at once. The keyboard takes
-     * no room from it, so what is seen does not depend on the phone.
+     * Shows the form on a short screen, so that not all of it is seen at once. The system's bars
+     * take no room from it, so what is seen does not depend on the phone.
      *
      * Throws no exceptions.
      */
@@ -121,7 +124,9 @@ class AddExpenseTest {
         val clock = MovableClock(Instant.parse("2026-12-28T06:00:00Z"))
         val modes = FakePaymentModeStore()
         rule.setContent {
-            TaxiTheme { AddExpenseRoute(expenses, drafts, modes, onClose = {}, clock = clock) }
+            WithoutKeyboard {
+                TaxiTheme { AddExpenseRoute(expenses, drafts, modes, onClose = {}, clock = clock) }
+            }
         }
         return clock
     }
@@ -442,6 +447,43 @@ class AddExpenseTest {
      * @return the matcher.
      */
     private fun isSelectableWithText(text: String) = isSelectable() and hasText(text)
+
+    /**
+     * Choosing a category takes the cursor out of its field, so that the keyboard does not come
+     * back by itself and move "Save".
+     *
+     * @throws AssertionError if the field keeps the cursor.
+     */
+    @Test
+    fun exp11_choosingACategoryLeavesNoFieldWithTheCursor() {
+        openForm()
+        typeExpense()
+        node(MORE).performScrollTo().performClick()
+        node("Description").assertIsFocused()
+
+        node("Not chosen").performScrollTo().performClick()
+        node("Dining").performScrollTo().performClick()
+
+        node("Description").assertIsNotFocused()
+    }
+
+    /**
+     * Opening the date picker takes the cursor out of its field, so that the keyboard does not
+     * come back when the picker closes.
+     *
+     * @throws AssertionError if the field keeps the cursor.
+     */
+    @Test
+    fun exp11_openingTheDatePickerLeavesNoFieldWithTheCursor() {
+        openForm()
+        typeExpense()
+        node("Description").assertIsFocused()
+
+        node("Other date").performScrollTo().performClick()
+        tap("Cancel")
+
+        node("Description").assertIsNotFocused()
+    }
 
     /**
      * "Yesterday" is the day before today in India.

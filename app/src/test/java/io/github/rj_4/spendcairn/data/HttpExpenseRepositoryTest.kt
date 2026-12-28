@@ -447,12 +447,15 @@ class HttpExpenseRepositoryTest : FakeServerTest() {
      */
     @Test
     fun `EXP-9 a write without an answer is counted`() = runBlocking {
-        assertEquals(ApiResult.Failure(ApiFailure.NoConnection), expenses.add(SMALLEST))
-        assertEquals(1, expenses.changes.value)
-        expenses.edit(ID, ExpenseEdit(2))
-        assertEquals(2, expenses.changes.value)
-        expenses.delete(ID)
-        assertEquals(3, expenses.changes.value)
+        val impatient =
+            HttpExpenseRepository(client(Duration.ofMillis(500)).create(ExpenseApi::class.java))
+
+        assertEquals(ApiResult.Failure(ApiFailure.NoConnection), impatient.add(SMALLEST))
+        assertEquals(1, impatient.changes.value)
+        impatient.edit(ID, ExpenseEdit(2))
+        assertEquals(2, impatient.changes.value)
+        impatient.delete(ID)
+        assertEquals(3, impatient.changes.value)
     }
 
     /**
@@ -463,12 +466,10 @@ class HttpExpenseRepositoryTest : FakeServerTest() {
      */
     @Test
     fun `EXP-9 a write is finished and counted when its caller is cancelled`() = runBlocking {
-        val patient =
-            HttpExpenseRepository(client(Duration.ofSeconds(10)).create(ExpenseApi::class.java))
         val writes = listOf<Triple<Int, String, suspend () -> Any>>(
-            Triple(201, DINNER) { patient.add(SMALLEST) },
-            Triple(200, DINNER) { patient.edit(ID, ExpenseEdit(2)) },
-            Triple(204, "") { patient.delete(ID) },
+            Triple(201, DINNER) { expenses.add(SMALLEST) },
+            Triple(200, DINNER) { expenses.edit(ID, ExpenseEdit(2)) },
+            Triple(204, "") { expenses.delete(ID) },
         )
 
         writes.forEachIndexed { before, (status, body, write) ->
@@ -479,12 +480,12 @@ class HttpExpenseRepositoryTest : FakeServerTest() {
             }
             server.takeRequest()
             caller.cancel()
-            assertEquals(before, patient.changes.value)
+            assertEquals(before, expenses.changes.value)
 
             answer(status, body)
             caller.join()
 
-            assertEquals(before + 1, patient.changes.value)
+            assertEquals(before + 1, expenses.changes.value)
             assertFalse(wentOn)
         }
     }

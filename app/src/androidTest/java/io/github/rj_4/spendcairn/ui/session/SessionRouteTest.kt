@@ -36,6 +36,7 @@ import io.github.rj_4.spendcairn.data.Notice
 import io.github.rj_4.spendcairn.data.StoredExpenses
 import io.github.rj_4.spendcairn.data.madeUpExpense
 import io.github.rj_4.spendcairn.data.madeUpPage
+import io.github.rj_4.spendcairn.ui.WithoutKeyboard
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -172,12 +173,18 @@ class SessionRouteTest {
             server.asked += "clearGoogle"
         }
 
-    /** Shows the screens with the fakes. Throws no exceptions. */
+    /**
+     * Shows the screens with the fakes. No keyboard opens (see [WithoutKeyboard]).
+     *
+     * Throws no exceptions.
+     */
     private fun open() {
         val viewModel = session()
         rule.setContent {
-            TaxiTheme {
-                SessionRoute(viewModel, { GoogleSignInResult.IdToken("made-up") }, "0.1.0")
+            WithoutKeyboard {
+                TaxiTheme {
+                    SessionRoute(viewModel, { GoogleSignInResult.IdToken("made-up") }, "0.1.0")
+                }
             }
         }
     }
@@ -426,7 +433,9 @@ class SessionRouteTest {
         }
         val viewModel = session()
         val screens: @Composable () -> Unit = {
-            TaxiTheme { SessionRoute(viewModel, { GoogleSignInResult.Cancelled }, "0.1.0") }
+            WithoutKeyboard {
+                TaxiTheme { SessionRoute(viewModel, { GoogleSignInResult.Cancelled }, "0.1.0") }
+            }
         }
         rule.setContent(screens)
         tap("Current month")

@@ -61,12 +61,17 @@ abstract class FakeServerTest {
     /**
      * Builds the API client for the fake server.
      *
+     * The limit is only there so that a broken test ends. The first call of a test run loads much
+     * of OkHttp and Retrofit: its test took 0.6 to 0.8 s on an idle PC and 2.9 s with a slowed
+     * JVM, so a short limit fails on a busy PC. Give a short one only in a test whose call gets no
+     * answer.
+     *
      * Throws no exceptions.
      *
      * @param timeout longest time one call may take.
      * @return the client.
      */
-    protected fun client(timeout: Duration = Duration.ofMillis(500)) = apiClient(
+    protected fun client(timeout: Duration = Duration.ofSeconds(30)) = apiClient(
         server.url("/").toString(),
         "0.1.0-debug",
         tokens,
