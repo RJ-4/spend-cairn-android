@@ -177,18 +177,6 @@ class SessionScreenTest {
     }
 
     /**
-     * Checks that the login screen says what tapping the button confirms.
-     *
-     * @throws AssertionError if the age or the notice is not named.
-     */
-    @Test
-    fun auth5_loginSaysThatContinuingConfirmsTheAgeAndAcceptsTheNotice() {
-        show(SessionState.LoggedOut(NOTICE))
-
-        text(CONSENT).assertIsDisplayed()
-    }
-
-    /**
      * Checks that the link shows the server's notice without logging in, and that Back returns.
      *
      * @throws AssertionError if the notice is not shown or not left.

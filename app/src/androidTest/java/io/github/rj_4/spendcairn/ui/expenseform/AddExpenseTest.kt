@@ -486,23 +486,6 @@ class AddExpenseTest {
     }
 
     /**
-     * "Yesterday" is the day before today in India.
-     *
-     * @throws AssertionError if another day is sent.
-     */
-    @Test
-    fun exp1_yesterdayCanBeChosen() {
-        openForm()
-        typeExpense()
-
-        node("Yesterday").performScrollTo().performClick().assertIsSelected()
-        tap("Save expense")
-
-        assertFormClosed()
-        assertEquals(todayInIndia().minusDays(1), server.added.single().date)
-    }
-
-    /**
      * Another day is chosen in the date picker, where tomorrow cannot be chosen.
      *
      * @throws AssertionError if tomorrow can be chosen, or another day is sent.

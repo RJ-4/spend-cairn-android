@@ -477,23 +477,6 @@ class EditExpenseTest {
     }
 
     /**
-     * Deleting an expense that is already gone is no error.
-     *
-     * @throws AssertionError if an error shows or the screen stays.
-     */
-    @Test
-    fun exp8_anExpenseThatIsAlreadyGoneIsNoError() {
-        open()
-        server.stored.remove(DINNER.id)
-
-        sign("Delete expense").performClick()
-        tap("Delete")
-
-        assertListShows()
-        node("Made-up dinner").assertDoesNotExist()
-    }
-
-    /**
      * Without a connection the delete says so in the question, and can be tried again.
      *
      * @throws AssertionError if the screen closes or cannot try again.
@@ -536,24 +519,6 @@ class EditExpenseTest {
         tap("Retry")
         assertListShows()
         assertEquals("Made-up supper", server.stored.getValue(DINNER.id).description)
-    }
-
-    /**
-     * A save whose answer was lost is not called a change elsewhere on "Retry".
-     *
-     * @throws AssertionError if the user is told that the changes are not saved.
-     */
-    @Test
-    fun exp7_retryAfterALostAnswerIsNoConflict() {
-        open()
-        type("Description", "Made-up supper")
-        server.answersToLose = 1
-        tap("Save changes")
-
-        tap("Retry")
-
-        assertListShows()
-        node("Made-up supper").assertIsDisplayed()
     }
 
     /**

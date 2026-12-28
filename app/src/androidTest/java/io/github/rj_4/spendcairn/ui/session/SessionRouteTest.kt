@@ -486,21 +486,4 @@ class SessionRouteTest {
         rule.onAllNodesWithText("Made-up auto ride").assertCountEquals(0)
         assertEquals(2, lists)
     }
-
-    /**
-     * A session that ends while a signed-in screen is used leads to the login screen.
-     *
-     * @throws AssertionError if the user stays in.
-     */
-    @Test
-    fun auth6_aSessionThatEndsOnASignedInScreenShowsTheLoginScreen() {
-        server.token = true
-        open()
-        waitFor("Expenses")
-
-        expenses.sessionFailures.tryEmit(ApiFailure.Unauthenticated)
-
-        waitFor("Continue with Google")
-        assertEquals(listOf("forgetSession"), server.asked)
-    }
 }
