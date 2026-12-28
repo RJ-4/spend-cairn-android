@@ -1,5 +1,8 @@
 package io.github.rj_4.spendcairn.data
 
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -7,17 +10,23 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 
 /**
  * The user's expenses. They are read from the server every time and never stored on the phone
  * (APP-4).
+ *
+ * A write ([add], [edit] or [delete]) that has started is finished even if its caller is
+ * cancelled, such as when the user leaves the form, so that [changes] learns its outcome.
  */
 interface ExpenseRepository {
     /**
-     * A number that goes up whenever the app learns that the stored expenses differ from what it
-     * may show: after an add, edit or delete, and when the server says that an expense was changed
-     * or deleted elsewhere. A screen that shows expenses or totals loads them when it collects the
-     * first number and again after each new one (EXP-9).
+     * A number that goes up whenever the stored expenses may differ from what the app shows:
+     * after an add, edit or delete, also one whose outcome is unknown, such as after a lost
+     * connection, and when the server says that an expense was changed or deleted elsewhere. A
+     * refused write does not raise it, and neither does [list], so a screen that lists expenses
+     * or shows totals can load them when it collects the first number and again after each new
+     * one (EXP-9).
      */
     val changes: StateFlow<Int>
 
@@ -106,7 +115,7 @@ class HttpExpenseRepository(private val api: ExpenseApi) : ExpenseRepository {
      * @throws ArithmeticException if an amount has a part smaller than a paisa.
      */
     override suspend fun add(expense: NewExpense): ApiResult<Expense> =
-        noted(apiCall { api.add(expense) }, writes = true)
+        written { apiCall { api.add(expense) } }
 
     /**
      * Gets one expense from the server.
@@ -115,8 +124,12 @@ class HttpExpenseRepository(private val api: ExpenseApi) : ExpenseRepository {
      * @return the expense, or why there is none.
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      */
-    override suspend fun expense(id: String): ApiResult<Expense> =
-        noted(apiCall { api.get(id) })
+    override suspend fun expense(id: String): ApiResult<Expense> {
+        val result = reported(apiCall { api.get(id) })
+        // It was deleted elsewhere, so a list that the app shows is out of date.
+        if ((result as? ApiResult.Failure)?.failure == ApiFailure.NotFound) countChange()
+        return result
+    }
 
     /**
      * Sends the edit to the server.
@@ -129,7 +142,7 @@ class HttpExpenseRepository(private val api: ExpenseApi) : ExpenseRepository {
      * @throws ArithmeticException if an amount has a part smaller than a paisa.
      */
     override suspend fun edit(id: String, edit: ExpenseEdit): ApiResult<Expense> =
-        noted(apiCall { api.edit(id, edit) }, writes = true)
+        written { apiCall { api.edit(id, edit) } }
 
     /**
      * Asks the server to delete the expense.
@@ -139,7 +152,7 @@ class HttpExpenseRepository(private val api: ExpenseApi) : ExpenseRepository {
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      */
     override suspend fun delete(id: String): ApiResult<Unit> =
-        noted(apiCommand { api.delete(id) }, writes = true)
+        written { apiCommand { api.delete(id) } }
 
     /**
      * Gets a page of the list from the server.
@@ -155,29 +168,61 @@ class HttpExpenseRepository(private val api: ExpenseApi) : ExpenseRepository {
         val period = if (after == null) filter.period else ListPeriod.CUSTOM
         val from = if (after == null) filter.from else after.from
         val to = if (after == null) filter.to else after.to
-        return noted(apiCall { api.list(period, from, to, filter.categories.toList(), cursor) })
+        return reported(apiCall { api.list(period, from, to, filter.categories.toList(), cursor) })
     }
 
     /**
-     * Passes on what a result says beyond the call that got it: that the expenses changed, or that
-     * something concerns the whole session.
+     * Makes a call that changes the stored expenses, and counts the change. The call is not
+     * cancelled with its caller: the server may already be doing it, so the count waits for the
+     * answer, or for the time limit of the call.
+     *
+     * @param T what the call gives.
+     * @param call the call.
+     * @return what came of the call.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller was cancelled,
+     *   once the call has ended.
+     * @throws IllegalArgumentException if an amount is below 0.
+     * @throws ArithmeticException if an amount has a part smaller than a paisa.
+     */
+    private suspend fun <T> written(call: suspend () -> ApiResult<T>): ApiResult<T> {
+        val result = withContext(NonCancellable) {
+            reported(call()).also { if (mayHaveChanged(it)) countChange() }
+        }
+        currentCoroutineContext().ensureActive()
+        return result
+    }
+
+    /**
+     * Says whether the stored expenses may differ after a write. Only a definite refusal means
+     * that they do not. After a lost connection or an answer that could not be read, such as a
+     * server error, the server may have done it.
+     *
+     * Throws no exceptions.
+     *
+     * @param result what came of the write.
+     * @return `false` only for a definite refusal that says nothing new about the expenses.
+     */
+    private fun mayHaveChanged(result: ApiResult<*>): Boolean =
+        when ((result as? ApiResult.Failure)?.failure) {
+            null, ApiFailure.NoConnection, is ApiFailure.Other -> true
+            ApiFailure.ExpenseChanged, ApiFailure.ExpenseIdConflict, ApiFailure.NotFound -> true
+            else -> false
+        }
+
+    /** Raises [changes] by one. Throws no exceptions. */
+    private fun countChange() = changeCount.update { it + 1 }
+
+    /**
+     * Passes on a failure that concerns the whole session, not only the call that got it.
      *
      * Throws no exceptions.
      *
      * @param T what the call gives.
      * @param result what came of the call.
-     * @param writes whether a success of the call changes the stored expenses.
      * @return [result].
      */
-    private fun <T> noted(result: ApiResult<T>, writes: Boolean = false): ApiResult<T> {
-        val failure = (result as? ApiResult.Failure)?.failure
-        val changed = when (failure) {
-            null -> writes
-            ApiFailure.ExpenseChanged, ApiFailure.ExpenseIdConflict, ApiFailure.NotFound -> true
-            else -> false
-        }
-        if (changed) changeCount.update { it + 1 }
-        when (failure) {
+    private fun <T> reported(result: ApiResult<T>): ApiResult<T> {
+        when (val failure = (result as? ApiResult.Failure)?.failure) {
             ApiFailure.Unauthenticated, ApiFailure.NoticeRequired, is ApiFailure.UpdateRequired ->
                 failures.tryEmit(failure)
             else -> Unit

@@ -1,6 +1,7 @@
 package io.github.rj_4.spendcairn.data
 
 import java.math.BigDecimal
+import java.time.Duration
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -8,6 +9,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.RecordedRequest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -353,8 +355,10 @@ class HttpExpenseRepositoryTest : FakeServerTest() {
     }
 
     /**
-     * The count of changes rises after each add, edit and delete, and when the server says that
-     * the expenses are not what the app showed. Reading and failing otherwise do not raise it.
+     * The count of changes rises after each add, edit and delete, also when the answer does not
+     * say what happened, and when the server says that the expenses are not what the app showed.
+     * A refused write does not raise it, and neither does the list, whatever it is answered, so
+     * that loading the list on each count cannot repeat for ever.
      *
      * @throws AssertionError if the count is wrong.
      */
@@ -389,8 +393,62 @@ class HttpExpenseRepositoryTest : FakeServerTest() {
         assertEquals(1, counted(404, """{"code":"NOT_FOUND"}""") { expenses.expense(ID) })
         assertEquals(0, counted(200, DINNER) { expenses.expense(ID) })
         assertEquals(0, counted(200, page("null")) { expenses.list(ExpenseFilter()) })
+        assertEquals(1, counted(500, "") { expenses.delete(ID) })
+        assertEquals(1, counted(201, "not JSON") { expenses.add(SMALLEST) })
         assertEquals(0, counted(400, """{"code":"INVALID_EXPENSE"}""") { expenses.add(SMALLEST) })
-        assertEquals(0, counted(500, "") { expenses.delete(ID) })
+        assertEquals(0, counted(403, """{"code":"NOTICE_REQUIRED"}""") { expenses.delete(ID) })
+        assertEquals(0, counted(429, "") { expenses.edit(ID, ExpenseEdit(2)) })
+        assertEquals(0, counted(404, """{"code":"NOT_FOUND"}""") { expenses.list(ExpenseFilter()) })
+        assertEquals(0, counted(500, "") { expenses.list(ExpenseFilter()) })
+    }
+
+    /**
+     * A write that gets no answer in time may have reached the server, so it is counted.
+     *
+     * @throws AssertionError if one is not counted.
+     */
+    @Test
+    fun `EXP-9 a write without an answer is counted`() = runBlocking {
+        assertEquals(ApiResult.Failure(ApiFailure.NoConnection), expenses.add(SMALLEST))
+        assertEquals(1, expenses.changes.value)
+        expenses.edit(ID, ExpenseEdit(2))
+        assertEquals(2, expenses.changes.value)
+        expenses.delete(ID)
+        assertEquals(3, expenses.changes.value)
+    }
+
+    /**
+     * Leaving the screen that writes does not stop the write. It is counted once the server has
+     * answered, so that a list that loads then sees it, and the caller does not go on.
+     *
+     * @throws AssertionError if the write is dropped, counted too early or not at all.
+     */
+    @Test
+    fun `EXP-9 a write is finished and counted when its caller is cancelled`() = runBlocking {
+        val patient =
+            HttpExpenseRepository(client(Duration.ofSeconds(10)).create(ExpenseApi::class.java))
+        val writes = listOf<Triple<Int, String, suspend () -> Any>>(
+            Triple(201, DINNER) { patient.add(SMALLEST) },
+            Triple(200, DINNER) { patient.edit(ID, ExpenseEdit(2)) },
+            Triple(204, "") { patient.delete(ID) },
+        )
+
+        writes.forEachIndexed { before, (status, body, write) ->
+            var wentOn = false
+            val caller = launch(Dispatchers.IO) {
+                write()
+                wentOn = true
+            }
+            server.takeRequest()
+            caller.cancel()
+            assertEquals(before, patient.changes.value)
+
+            answer(status, body)
+            caller.join()
+
+            assertEquals(before + 1, patient.changes.value)
+            assertFalse(wentOn)
+        }
     }
 
     /**
