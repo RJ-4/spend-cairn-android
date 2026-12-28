@@ -6,7 +6,7 @@ Instructions for coding agents working on `spend-cairn-android`, the Android app
 
 ## Status and layout
 
-The theme, login, the data layer for expenses, the expense list with its filters, which is the first screen after login, and the expense form. The list's add button opens it for a new expense, and a tap on a row for that expense, which can be edited and deleted there.
+The theme, login, the data layer for expenses, Home, which is the first screen after login, the expense list with its filters, and the expense form. A bottom bar switches between Home and the list. Its add button opens the form for a new expense, and a tap on a row of the list the form of that expense, which can be edited and deleted there.
 
 All code is in `app/`, package `io.github.rj_4.spendcairn`:
 
@@ -14,9 +14,10 @@ All code is in `app/`, package `io.github.rj_4.spendcairn`:
 |---|---|
 | `java/.../data/` | Retrofit interfaces and repositories, the encrypted token store, Google sign-in, the expense models (`Expenses.kt`), amounts (`Amounts.kt`), the date in India (`Dates.kt`) and the last used payment mode (`PaymentModeStore.kt`) |
 | `java/.../ui/session/` | `SessionViewModel` and `SessionState` (login, logout, the privacy notice and what blocks the app) and their screens |
-| `java/.../ui/signedin/` | What a user who is in sees. `ExpenseScreens` switches between the list and the expense form. |
+| `java/.../ui/signedin/` | What a user who is in sees. `MainTabs` switches between Home and the list, with the `BottomBar`, and `ExpenseScreens` between them and the expense form. |
+| `java/.../ui/home/` | Home: its stones (`CategoryPile`), the panel of periods (`PeriodSheet`) and `HomeViewModel`. It reuses the list's date picker. Its texts are in `res/values/strings_home.xml`. |
 | `java/.../ui/list/` | The expense list, its filter screen and date picker, and `ExpenseListViewModel`. Its texts are in `res/values/strings_list.xml`. |
-| `java/.../ui/expense/` | What the expense screens share: names, icons and stone colours of categories and payment modes, the category badge, the top of a screen (`ScreenHeader`), what is shown while expenses are not there (`LoadingScreen.kt`) and the days of the date pickers (`DayWords.kt`) |
+| `java/.../ui/expense/` | What the expense screens share: names, icons and stone colours of categories and payment modes, the category badge, the top of a screen (`ScreenHeader`), the avatar with its menu (`AccountMenu`), what is shown while expenses are not there (`LoadingScreen.kt`) and the days of the date pickers (`DayWords.kt`) |
 | `java/.../ui/expenseform/` | The form for an expense: what was typed and its rules (`ExpenseDraft`), what it shows (`ExpenseFormState`), and for a new and for a stored expense a ViewModel. `EditExpenseScreen` puts the delete and "changed elsewhere" dialogs over the shared `ExpenseFormScreen`. |
 | `java/.../ui/theme/` | Taxi colours and fonts |
 | `res/xml/network_security_config.xml` | HTTPS only. `app/src/debug/` replaces it so the test version can reach the PC. |
@@ -58,7 +59,7 @@ Section 9 of the design explains these.
 - **Colours** come from `TaxiTheme.colors`, which has the names in `theme.css`. Never write a colour in a screen.
 - **Local network:** Android 17 blocks the PC's address until the user allows "nearby devices". The permission belongs to the test version only, so keep it in `app/src/debug/`.
 - **No expenses on the phone:** no local database or cache of them (APP-4).
-- **Totals come from the server.** The app may repeat the server's checks for quick feedback, but it does not calculate totals.
+- **Totals come from the server.** The app may repeat the server's checks for quick feedback, but it does not calculate totals. On Home it also does not sort or filter categories, or work out the days of a period.
 - **Amounts:** show, read and send them with the functions in `data/Amounts.kt`, never through floating-point numbers or a locale's formatter, and compare with `compareTo`. In its patterns write `[0-9]`: on Android `\d` also matches digits of other scripts, which the unit tests on the PC do not show.
 - **No secrets in the APK.** Anyone can open it and read it. The session token is stored encrypted and left out of phone backups.
 - **API calls** go through `apiClient`, which adds the app version and the token, and `apiCall` or `apiCommand`, which turn errors into `ApiFailure`.
@@ -70,7 +71,7 @@ Section 9 of the design explains these.
 - **Typed text that must survive the end of the process** goes in `SessionViewModel.drafts`, which logout empties. A `SavedStateHandle` that a signed-in ViewModel creates for itself is never saved.
 - **A Retrofit parameter that is a `List`** needs `@JvmSuppressWildcards` on its type, or the call fails when it is first made.
 - **Category badge:** TalkBack skips it, so write the category's name next to it.
-- **To reset a remembered value,** such as a scroll position, give it to `rememberSaveable` as an input. `key()` around `rememberScrollState()` crashed Compose when a longer text replaced a shorter one.
+- **To reset a remembered value,** such as a scroll position, give it to `rememberSaveable` as an input. `key()` around `rememberScrollState()` crashed Compose when a longer text replaced a shorter one. An input does not reset what a `SaveableStateHolder` restores, so remove that screen's state there (see `MainTabs`).
 - **Unknown fields** in server responses are ignored, so the server can add new ones.
 - **After a save, edit or delete,** reload the home, list and analysis data: load on each value of `ExpenseRepository.changes`.
 - **A new day:** the app can stay in memory for days, so a screen that shows a period or "Today" checks `todayInIndia()` on each resume and loads again when it changed.
@@ -103,7 +104,9 @@ Section 9 of the design explains these.
 - For screenshots of made-up states, use a temporary instrumented test, install both APKs and run it with `adb shell am instrument`. `connectedDebugAndroidTest` uninstalls the app, and the pictures with it.
 - A UI test that changes a screen's state also changes what the app would, such as the number of paragraphs. A crash showed only then.
 - CI runs the UI tests on the managed device `pipeline` (API 34), so they must pass there as well as on your emulator.
-- UI tests for adding, editing and filtering expenses.
+- Right after the emulator had started, the first 57 Compose tests failed with "No compose hierarchies found", and all passed in a second run. Run them again before you look for a fault in the code.
+- UI tests for adding, editing and filtering expenses, and for Home.
+- The app opens on Home. A UI test of the list in the signed-in screens goes there with `openExpenses()`, and finds its title with `listTitle`, because the bar says "Expenses" too (`androidTest/.../ui/Tabs.kt`).
 - UI tests run with animations off (`animationsDisabled` in `app/build.gradle.kts`). With them on, most changes of screen cost a test about 7 s on the API 34 emulator. When you run tests with `adb shell am instrument`, pass `--no-window-animation`.
 - ViewModel tests use a fake repository (`FakeExpenseRepository` for expenses) and `runTest`, so delays take no real time. A ViewModel that uses `viewModelScope` also needs `Dispatchers.setMain`. Repository tests use `mockwebserver3`, and API tests extend `FakeServerTest`. Its server holds a request until an answer is queued, so a test can check what has happened while the app still waits.
 - `FakeServerTest` gives a call 30 s, because the first call of a run can take seconds on a busy machine. Give a shorter limit only in a test whose call gets no answer.

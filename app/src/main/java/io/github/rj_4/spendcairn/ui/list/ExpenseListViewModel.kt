@@ -25,13 +25,16 @@ import kotlinx.coroutines.launch
  * for an old filter never replaces the answer for the new one.
  *
  * @property expenses the user's expenses.
+ * @param initial which expenses it first shows. The home screen gives the one it opens the list
+ *   with (HOME-5).
  * @property today gives the current date in India. Tests replace it.
  */
 class ExpenseListViewModel(
     private val expenses: ExpenseRepository,
+    initial: ExpenseFilter = ExpenseFilter(),
     private val today: () -> LocalDate = { todayInIndia() },
 ) : ViewModel() {
-    private val mutableState = MutableStateFlow(ExpenseListState(today()))
+    private val mutableState = MutableStateFlow(ExpenseListState(today(), initial))
 
     /** What the screens show. */
     val state: StateFlow<ExpenseListState> = mutableState.asStateFlow()
@@ -138,13 +141,14 @@ class ExpenseListViewModel(
     fun clearFilters() = show(ExpenseFilter())
 
     /**
-     * Closes the filter screen and shows the expenses of a filter.
+     * Closes the filter screen and asks for the expenses of a filter. The home screen calls it for a
+     * list that is already there (HOME-5).
      *
      * Throws no exceptions.
      *
      * @param filter which expenses.
      */
-    private fun show(filter: ExpenseFilter) {
+    fun show(filter: ExpenseFilter) {
         mutableState.value = ExpenseListState(state.value.today, filter)
         load()
     }

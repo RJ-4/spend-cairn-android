@@ -34,6 +34,8 @@ import io.github.rj_4.spendcairn.data.StoredExpenses
 import io.github.rj_4.spendcairn.data.madeUpExpense
 import io.github.rj_4.spendcairn.data.todayInIndia
 import io.github.rj_4.spendcairn.ui.WithoutKeyboard
+import io.github.rj_4.spendcairn.ui.listTitle
+import io.github.rj_4.spendcairn.ui.openExpenses
 import io.github.rj_4.spendcairn.ui.signedin.SignedInScreen
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 import java.math.BigDecimal
@@ -97,14 +99,24 @@ class EditExpenseTest {
     }
 
     /**
-     * Shows the list, taps a row and waits for the expense, so that what a test changes on the
+     * Shows the signed-in screen and goes from Home to the list.
+     *
+     * @throws AssertionError if there is no bottom bar.
+     */
+    private fun showList() {
+        rule.setContent(screen)
+        rule.openExpenses()
+    }
+
+    /**
+     * Goes to the list, taps a row and waits for the expense, so that what a test changes on the
      * server afterwards is changed behind the form's back.
      *
      * @param description the description of the row.
      * @throws AssertionError if there is no such row.
      */
     private fun open(description: String = "Made-up dinner") {
-        rule.setContent(screen)
+        showList()
         tap(description)
         rule.waitForIdle()
     }
@@ -167,7 +179,7 @@ class EditExpenseTest {
      */
     private fun assertListShows() {
         rule.waitForIdle()
-        node("Expenses").assertIsDisplayed()
+        rule.onNode(listTitle).assertIsDisplayed()
         node("Edit expense").assertDoesNotExist()
     }
 
@@ -349,7 +361,7 @@ class EditExpenseTest {
      */
     @Test
     fun exp9_theListAndItsTotalsChangeRightAfterSaving() {
-        rule.setContent(screen)
+        showList()
         assertTotal("My expenses", "₹1,500")
         assertTotal("Pending back", "₹2,000")
 

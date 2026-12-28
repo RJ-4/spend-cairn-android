@@ -55,6 +55,8 @@ import io.github.rj_4.spendcairn.data.RepaymentStatus
 import io.github.rj_4.spendcairn.data.StoredExpenses
 import io.github.rj_4.spendcairn.data.todayInIndia
 import io.github.rj_4.spendcairn.ui.WithoutKeyboard
+import io.github.rj_4.spendcairn.ui.listTitle
+import io.github.rj_4.spendcairn.ui.openExpenses
 import io.github.rj_4.spendcairn.ui.signedin.SignedInScreen
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 import java.math.BigDecimal
@@ -110,6 +112,7 @@ class AddExpenseTest {
         rule.setContent {
             Box(Modifier.height(480.dp).consumeWindowInsets(WindowInsets.safeDrawing)) { screen() }
         }
+        rule.openExpenses()
         tapAdd()
     }
 
@@ -131,9 +134,10 @@ class AddExpenseTest {
         return clock
     }
 
-    /** Shows the signed-in screen and opens the form. Throws no exceptions. */
+    /** Shows the signed-in screen, goes to the list and opens the form. Throws no exceptions. */
     private fun openForm() {
         rule.setContent(screen)
+        rule.openExpenses()
         tapAdd()
     }
 
@@ -195,7 +199,7 @@ class AddExpenseTest {
      */
     private fun assertFormClosed() {
         rule.waitForIdle()
-        node("Expenses").assertIsDisplayed()
+        rule.onNode(listTitle).assertIsDisplayed()
     }
 
     /**
