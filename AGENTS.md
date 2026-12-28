@@ -6,16 +6,20 @@ Instructions for coding agents working on `spend-cairn-android`, the Android app
 
 ## Status and layout
 
-The theme and login: the logic, and the screens for it. After login a temporary screen shows the name and "Log out", until Home replaces it. Amounts can be shown and read, but no screen does so yet, and there are no expenses yet.
+The theme, login, and the data layer for expenses. After login a temporary screen shows the name and "Log out". The expense list and form are not built yet.
 
 All code is in `app/`, package `io.github.rj_4.spendcairn`:
 
 | Path in `app/src/main/` | Contents |
 |---|---|
-| `java/.../data/` | Retrofit interfaces and repositories, the encrypted token store, Google sign-in and amounts (`Amounts.kt`) |
+| `java/.../data/` | Retrofit interfaces and repositories, the encrypted token store, Google sign-in, the expense models (`Expenses.kt`), amounts (`Amounts.kt`) and the date in India (`Dates.kt`) |
 | `java/.../ui/session/` | `SessionViewModel` and `SessionState` (login, logout, the privacy notice and what blocks the app) and their screens |
+| `java/.../ui/signedin/` | What a user who is in sees. `ExpenseScreens` switches between the list and the expense form. |
+| `java/.../ui/expense/` | What the expense screens share: names, icons and stone colours of categories and payment modes, and the category badge |
 | `java/.../ui/theme/` | Taxi colours and fonts |
 | `res/xml/network_security_config.xml` | HTTPS only. `app/src/debug/` replaces it so the test version can reach the PC. |
+
+`app/src/sharedTest/` holds the fakes that the unit tests and the UI tests share.
 
 `app/gradle.lockfile` lists every library the app and its tests run with. Gradle writes it, not you. When it writes locks, Gradle also writes `settings-gradle.lockfile`, which is committed too.
 
@@ -56,10 +60,15 @@ Section 9 of the design explains these.
 - **API calls** go through `apiClient`, which adds the app version and the token, and `apiCall` or `apiCommand`, which turn errors into `ApiFailure`.
 - **The Google Web client ID** is the Gradle property `spendcairn.googleClientId`, kept with the server's address. It ends up in the APK, but never in Git.
 - **The server's address** is in `gradle.properties` in the owner's user folder (see `README.md`). Never open or print that file. A build of the real version holds the address, so never print or search its built files. When you build it, also with `check`, pass `"-Pspendcairn.serverUrl=https://server.invalid/"`, which overrides the file.
-- **The privacy notice** is accepted only by a tap: the button of the notice screen, or "Continue with Google" for a user who never accepted one. A notice without a title or text counts as not loaded. No screen calls an endpoint that can answer `NOTICE_REQUIRED` yet. The first one that does must pass it to `SessionViewModel`, which shows the notice.
+- **The privacy notice** is accepted only by a tap: the button of the notice screen, or "Continue with Google" for a user who never accepted one. A notice without a title or text counts as not loaded.
+- **Session failures** (session over, notice required, app too old) reach `SessionViewModel` through `ExpenseRepository.sessionFailures`, so screens do nothing about them. A new repository for signed-in screens must report them too.
+- **Signed-in ViewModels** live in `SessionViewModel.signedIn`, which is cleared when the user is no longer in. Keep expenses and typed text in a ViewModel, never in `rememberSaveable`, which logout does not clear.
+- **A Retrofit parameter that is a `List`** needs `@JvmSuppressWildcards` on its type, or the call fails when it is first made.
+- **Category badge:** TalkBack skips it, so write the category's name next to it.
 - **To reset a remembered value,** such as a scroll position, give it to `rememberSaveable` as an input. `key()` around `rememberScrollState()` crashed Compose when a longer text replaced a shorter one.
 - **Unknown fields** in server responses are ignored, so the server can add new ones.
-- **After a save, edit or delete,** reload the home, list and analysis data.
+- **After a save, edit or delete,** reload the home, list and analysis data: load on each value of `ExpenseRepository.changes`.
+- **A write is not cancelled** with the screen that asked for it, and counts as a change when its outcome is unknown, so that the user does not add an expense twice. A call that only lists never raises `changes`, or the list that loads on it would load for ever.
 - **KDoc:** every class, object, interface, function and composable has it, private and test ones too. Say the purpose and use `@param`, `@property`, `@return` and `@throws`. If nothing is thrown, write "Throws no exceptions."
 
 ## Design
@@ -74,11 +83,11 @@ Section 9 of the design explains these.
 
 - Unit tests for ViewModels and for converting and showing amounts.
 - Composables do not count towards the 80% coverage, because UI tests check them on an emulator. ViewModels, repositories and amount handling do count.
-- The lambdas inside a composable are not left out by the annotation filter. `*Screen.kt` in `ui/session/` is left out already. Another file that only holds a screen or a drawing needs its own line under `kover` in `app/build.gradle.kts`, with the reason.
+- The lambdas inside a composable are not left out by the annotation filter. `*Screen.kt` anywhere under `ui/` is left out already. Another file that only holds a screen or a drawing needs its own line under `kover` in `app/build.gradle.kts`, with the reason.
 - A UI test that changes a screen's state also changes what the app would, such as the number of paragraphs. A crash showed only then.
 - CI runs the UI tests on the managed device `pipeline` (API 34), so they must pass there as well as on your emulator.
 - UI tests for adding, editing and filtering expenses.
-- ViewModel tests use a fake repository and `runTest`, so delays take no real time. A ViewModel that uses `viewModelScope` also needs `Dispatchers.setMain`. Repository tests use `mockwebserver3`, and API tests extend `FakeServerTest`. Its server holds a request until an answer is queued, so a test can check what has happened while the app still waits.
+- ViewModel tests use a fake repository (`FakeExpenseRepository` for expenses) and `runTest`, so delays take no real time. A ViewModel that uses `viewModelScope` also needs `Dispatchers.setMain`. Repository tests use `mockwebserver3`, and API tests extend `FakeServerTest`. Its server holds a request until an answer is queued, so a test can check what has happened while the app still waits.
 - Android's Keystore, Credential Manager and the Google ID library do not run in unit tests. Instrumented tests check them. Google ID tokens in tests are put together at run time, because the library refuses other texts and a written one could look like a leaked secret.
 - In Compose UI tests, delays of the screen run on the test clock. Move it with `rule.mainClock.advanceTimeBy`. `Thread.sleep` does not move it, so a test that sleeps and then expects nothing to happen cannot fail.
 - To check that something is seen when it appears, such as a problem, use `assertIsDisplayed()` without `performScrollTo()` first. Scrolling to it hid a message that was off the screen.

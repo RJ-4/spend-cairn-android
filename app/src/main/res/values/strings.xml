@@ -49,4 +49,25 @@
     <string name="logged_in_title">Hello, %1$s</string>
     <string name="logged_in_text">You are logged in. Your expenses will be here in a later version.</string>
     <string name="log_out">Log out</string>
+
+    <!-- Categories and payment modes of an expense -->
+    <string name="category_groceries">Groceries</string>
+    <string name="category_dining">Dining</string>
+    <string name="category_bills_recharges">Bills &amp; recharges</string>
+    <string name="category_fuel_transport">Fuel &amp; transport</string>
+    <string name="category_shopping">Shopping</string>
+    <string name="category_entertainment">Entertainment</string>
+    <string name="category_health">Health</string>
+    <string name="category_insurance">Insurance</string>
+    <string name="category_travel">Travel</string>
+    <string name="category_rent_home">Rent &amp; home</string>
+    <string name="category_tax_payments">Tax payments</string>
+    <string name="category_other">Other</string>
+    <string name="mode_upi">UPI</string>
+    <string name="mode_cash">Cash</string>
+    <string name="mode_credit_card">Credit card</string>
+    <string name="mode_debit_card">Debit card</string>
+    <string name="mode_netbanking">Bank transfer</string>
+    <string name="mode_prepaid_card">Prepaid card</string>
+    <string name="mode_wallet_gift_card">Wallet/gift card</string>
 </resources>

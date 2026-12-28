@@ -1,6 +1,13 @@
 package io.github.rj_4.spendcairn.data
 
 import java.math.BigDecimal
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 
 /** The largest amount of one expense (MON-8). A total can be higher. */
 private val LARGEST_EXPENSE = BigDecimal("100000000")
@@ -112,6 +119,33 @@ fun amountToApi(amount: BigDecimal): String {
  */
 fun amountFromApi(text: String): BigDecimal? =
     if (API_AMOUNT.matches(text)) BigDecimal(text) else null
+
+/** Reads and writes an amount of the API, which is text and never a JSON number. */
+internal object AmountSerializer : KSerializer<BigDecimal> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("Amount", PrimitiveKind.STRING)
+
+    /**
+     * Writes an amount with [amountToApi].
+     *
+     * @param encoder where the text goes.
+     * @param value the amount in rupees, 0 or more.
+     * @throws IllegalArgumentException if the amount is below 0.
+     * @throws ArithmeticException if the amount has a part smaller than a paisa.
+     */
+    override fun serialize(encoder: Encoder, value: BigDecimal) =
+        encoder.encodeString(amountToApi(value))
+
+    /**
+     * Reads an amount with [amountFromApi].
+     *
+     * @param decoder where the text comes from.
+     * @return the amount in rupees.
+     * @throws SerializationException if the value is not an amount as text.
+     */
+    override fun deserialize(decoder: Decoder): BigDecimal =
+        amountFromApi(decoder.decodeString()) ?: throw SerializationException("Not an amount")
+}
 
 /**
  * Puts the commas of Indian grouping into the rupees: one before the last three digits, and one
