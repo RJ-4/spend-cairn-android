@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import androidx.lifecycle.viewmodel.initializer
@@ -27,6 +28,9 @@ import io.github.rj_4.spendcairn.ui.home.HomeRoute
 import io.github.rj_4.spendcairn.ui.list.ExpenseListRoute
 import io.github.rj_4.spendcairn.ui.list.ExpenseListViewModel
 
+/** Key of the shown screen, Home or the list, in the saved state. */
+private const val TAB_KEY = "tab"
+
 /**
  * Everything a user who is in sees. The screens of the expenses plug in here: Home and the list in
  * [MainTabs], and the expense form over them in [ExpenseScreens]. Home is the first screen. The add
@@ -39,7 +43,8 @@ import io.github.rj_4.spendcairn.ui.list.ExpenseListViewModel
  *
  * @param displayName the user's name.
  * @param expenses the user's expenses, for the screens.
- * @param drafts saved state that keeps what is typed when Android ends the process.
+ * @param drafts saved state that keeps what is typed, and whether Home or the list is shown, when
+ *   Android ends the process. Logout empties it.
  * @param onLogOut called when the user chooses "Log out".
  * @param modifier changes the size or place of the screen.
  */
@@ -58,6 +63,7 @@ fun SignedInScreen(
     ExpenseScreens(
         main = { onAdd, onOpen ->
             MainTabs(
+                saved = drafts,
                 onAdd = onAdd,
                 home = { bottomBar, showExpenses ->
                     HomeRoute(
@@ -105,7 +111,11 @@ fun SignedInScreen(
  * @param expenses the user's expenses.
  * @param filter which expenses.
  */
-private fun filterList(owner: ViewModelStoreOwner, expenses: ExpenseRepository, filter: ExpenseFilter) {
+private fun filterList(
+    owner: ViewModelStoreOwner,
+    expenses: ExpenseRepository,
+    filter: ExpenseFilter,
+) {
     var opened = false
     // A new one starts with the filter, so that nothing else is asked for first.
     val factory = viewModelFactory {
@@ -125,8 +135,12 @@ private fun filterList(owner: ViewModelStoreOwner, expenses: ExpenseRepository, 
  *
  * Each keeps its saved state, such as the scroll position, while the other is shown.
  *
+ * Which of them is shown is kept in [saved] and not with `rememberSaveable`: after Android ended
+ * the process, that would also come back for another account that logs in.
+ *
  * Throws no exceptions.
  *
+ * @param saved saved state that logout empties.
  * @param onAdd called when the user taps the add button of the bar.
  * @param home the first screen. It shows `bottomBar` and calls `showExpenses` to go to the list
  *   with a new filter.
@@ -134,22 +148,25 @@ private fun filterList(owner: ViewModelStoreOwner, expenses: ExpenseRepository, 
  */
 @Composable
 fun MainTabs(
+    saved: SavedStateHandle,
     onAdd: () -> Unit,
     home: @Composable (bottomBar: @Composable () -> Unit, showExpenses: () -> Unit) -> Unit,
     list: @Composable (bottomBar: @Composable () -> Unit) -> Unit,
 ) {
-    // Survives a turned phone and the form, and starts at Home after a logout.
-    var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    // Survives a turned phone, the form and the end of the process, and starts at Home after a
+    // logout.
+    val tabs = remember(saved) { saved.getStateFlow(TAB_KEY, Tab.HOME) }
+    val tab by tabs.collectAsStateWithLifecycle()
     val kept = rememberSaveableStateHolder()
-    val bottomBar: @Composable () -> Unit = { BottomBar(tab, { tab = it }, onAdd) }
+    val bottomBar: @Composable () -> Unit = { BottomBar(tab, { saved[TAB_KEY] = it }, onAdd) }
     // Before the screens, so that theirs, such as closing the filter screen, come first.
-    BackHandler(enabled = tab == Tab.EXPENSES) { tab = Tab.HOME }
+    BackHandler(enabled = tab == Tab.EXPENSES) { saved[TAB_KEY] = Tab.HOME }
     kept.SaveableStateProvider(tab) {
         when (tab) {
             Tab.HOME -> home(bottomBar) {
                 // A new filter starts at the top of the list.
                 kept.removeState(Tab.EXPENSES)
-                tab = Tab.EXPENSES
+                saved[TAB_KEY] = Tab.EXPENSES
             }
             Tab.EXPENSES -> list(bottomBar)
         }
@@ -161,8 +178,8 @@ fun MainTabs(
  * navigation library is needed.
  *
  * The main screens keep their ViewModels and their saved state, such as the scroll position, while
- * the form is open. Each opening of the form gets new ViewModels, which are gone when it closes. The back
- * button closes the form, unless the form handles it itself.
+ * the form is open. Each opening of the form gets new ViewModels, which are gone when it closes.
+ * The back button closes the form, unless the form handles it itself.
  *
  * Throws no exceptions.
  *

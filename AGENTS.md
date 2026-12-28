@@ -68,9 +68,10 @@ Section 9 of the design explains these.
 - **The privacy notice** is accepted only by a tap: the button of the notice screen, or "Continue with Google" for a user who never accepted one. A notice without a title or text counts as not loaded.
 - **Session failures** (session over, notice required, app too old) reach `SessionViewModel` through `ExpenseRepository.sessionFailures`, so screens do nothing about them. A new repository for signed-in screens must report them too.
 - **Signed-in ViewModels** live in `SessionViewModel.signedIn`, which is cleared when the user is no longer in. Keep expenses and typed text in a ViewModel, never in `rememberSaveable`, which logout does not clear.
-- **Typed text that must survive the end of the process** goes in `SessionViewModel.drafts`, which logout empties. A `SavedStateHandle` that a signed-in ViewModel creates for itself is never saved.
+- **What must survive the end of the process,** such as typed text or the chosen tab, goes in `SessionViewModel.drafts`, which logout empties. A signed-in screen's `rememberSaveable` comes back after the process ended, also when another account logs in then. A `SavedStateHandle` that a signed-in ViewModel creates for itself is never saved.
 - **A Retrofit parameter that is a `List`** needs `@JvmSuppressWildcards` on its type, or the call fails when it is first made.
 - **Category badge:** TalkBack skips it, so write the category's name next to it.
+- **A live region** goes on the text that changes, not on the button around it: Android reports the text's own node as changed.
 - **To reset a remembered value,** such as a scroll position, give it to `rememberSaveable` as an input. `key()` around `rememberScrollState()` crashed Compose when a longer text replaced a shorter one. An input does not reset what a `SaveableStateHolder` restores, so remove that screen's state there (see `MainTabs`).
 - **Unknown fields** in server responses are ignored, so the server can add new ones.
 - **After a save, edit or delete,** reload the home, list and analysis data: load on each value of `ExpenseRepository.changes`.
@@ -108,6 +109,7 @@ Section 9 of the design explains these.
 - UI tests for adding, editing and filtering expenses, and for Home.
 - The app opens on Home. A UI test of the list in the signed-in screens goes there with `openExpenses()`, and finds its title with `listTitle`, because the bar says "Expenses" too (`androidTest/.../ui/Tabs.kt`).
 - UI tests run with animations off (`animationsDisabled` in `app/build.gradle.kts`). With them on, most changes of screen cost a test about 7 s on the API 34 emulator. When you run tests with `adb shell am instrument`, pass `--no-window-animation`.
+- To test what comes back after Android ended the process, give a new ViewModel a copy of the `SavedStateHandle` and recreate the activity (see `SessionRouteTest`).
 - ViewModel tests use a fake repository (`FakeExpenseRepository` for expenses) and `runTest`, so delays take no real time. A ViewModel that uses `viewModelScope` also needs `Dispatchers.setMain`. Repository tests use `mockwebserver3`, and API tests extend `FakeServerTest`. Its server holds a request until an answer is queued, so a test can check what has happened while the app still waits.
 - `FakeServerTest` gives a call 30 s, because the first call of a run can take seconds on a busy machine. Give a shorter limit only in a test whose call gets no answer.
 - A UI test that types into a field shows its screen in `WithoutKeyboard`. The keyboard moves "Save" in its own time, which the tests do not wait for, so a tap missed the button now and then.

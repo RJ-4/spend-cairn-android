@@ -45,9 +45,9 @@ import kotlinx.coroutines.launch
  * @property accounts reads the account and the privacy notice.
  * @property expenses the expenses, for the signed-in screens. Its session failures leave those
  *   screens.
- * @property drafts saved state of the signed-in screens, such as typed text, which is there again
- *   if Android ends the process. It is emptied when the session ends, so that another account never
- *   sees it.
+ * @property drafts saved state of the signed-in screens, such as typed text and the chosen tab,
+ *   which is there again if Android ends the process. It is emptied when the session ends, so that
+ *   another account never sees it.
  * @property paymentModes the last used payment mode that the phone keeps. It is forgotten when
  *   the session ends, for the same reason.
  * @property credentials what the phone remembers about the Google sign-in.

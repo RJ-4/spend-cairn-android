@@ -11,9 +11,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -256,6 +258,54 @@ class HomeTest {
         }
 
         assertEquals(tops.sortedBy { it.value }, tops)
+    }
+
+    /**
+     * TalkBack reads the categories as the server sends them, largest first, although the largest
+     * stone is drawn at the bottom (HOME-4, UX-2).
+     *
+     * @throws AssertionError if they are read in another order.
+     */
+    @Test
+    fun home4_ux2_talkBackReadsTheCategoriesLargestFirst() {
+        show()
+
+        val rows = listOf("Rent & home", "Tax payments", "Groceries", "Insurance", "Other")
+            .map { stone(it).fetchSemanticsNode() }
+        val order = rows.map { it.config.getOrNull(SemanticsProperties.TraversalIndex) }
+
+        assertEquals(listOf(0f, 1f, 2f, 3f, 4f), order)
+        // The indices order only what is inside the same group.
+        rows.forEach {
+            assertEquals(true, it.parent?.config?.getOrNull(SemanticsProperties.IsTraversalGroup))
+        }
+    }
+
+    /**
+     * The title of the period is the screen's heading, and TalkBack reads it when an arrow has
+     * opened another period (UX-2).
+     *
+     * @throws AssertionError if it is not a heading or not announced.
+     */
+    @Test
+    fun home1_ux2_thePeriodTitleIsAHeadingThatIsAnnounced() {
+        show { filter ->
+            ApiResult.Success(
+                if (filter.back == 0) ANSWER
+                else ANSWER.copy(from = LocalDate.of(2026, 11, 1), to = LocalDate.of(2026, 11, 30)),
+            )
+        }
+        val heading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        // The text itself must be the live region, not only the button around it.
+        val announced =
+            SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+        rule.onNodeWithText("December 2026").assert(heading)
+        rule.onNodeWithText("December 2026", useUnmergedTree = true).assert(announced)
+
+        rule.onNodeWithContentDescription("Previous period").performClick()
+
+        rule.onNodeWithText("November 2026").assert(heading)
+        rule.onNodeWithText("November 2026", useUnmergedTree = true).assert(announced)
     }
 
     /**

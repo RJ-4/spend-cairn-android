@@ -173,10 +173,11 @@ class SessionRouteTest {
      *
      * Throws no exceptions.
      *
+     * @param drafts saved state of the signed-in screens, as Android gives it back.
      * @return the ViewModel.
      */
-    private fun session() =
-        SessionViewModel(server, server, expenses, SavedStateHandle(), FakePaymentModeStore()) {
+    private fun session(drafts: SavedStateHandle = SavedStateHandle()) =
+        SessionViewModel(server, server, expenses, drafts, FakePaymentModeStore()) {
             server.asked += "clearGoogle"
         }
 
@@ -507,6 +508,49 @@ class SessionRouteTest {
         openForm()
         rule.onAllNodesWithText("Made-up auto ride").assertCountEquals(0)
         assertEquals(2, lists)
+    }
+
+    /**
+     * The chosen screen is there again after Android ended the process, for the user who is still
+     * in. When the session is gone by then, the next login starts on Home, because it may be
+     * another account (APP-4).
+     *
+     * @throws AssertionError if the screen is lost too early or kept too long.
+     */
+    @Test
+    fun app3_app4_theChosenScreenIsKeptForTheSameUserOnly() {
+        server.token = true
+        var drafts = SavedStateHandle()
+        var viewModel = session(drafts)
+        val screens: @Composable () -> Unit = {
+            WithoutKeyboard {
+                TaxiTheme {
+                    SessionRoute(viewModel, { GoogleSignInResult.IdToken("made-up") }, "0.1.0")
+                }
+            }
+        }
+        // What is left when Android ends the process: a new ViewModel with a copy of the saved
+        // state, and the activity's own saved state.
+        fun restartProcess() {
+            rule.waitForIdle()
+            drafts = SavedStateHandle(drafts.keys().associateWith { drafts.get<Any>(it) })
+            viewModel = session(drafts)
+            rule.activityRule.scenario.recreate()
+            rule.activityRule.scenario.onActivity { it.setContent(content = screens) }
+        }
+        rule.setContent(screens)
+        openList()
+
+        restartProcess()
+        waitFor("Expenses")
+        rule.onNode(tab("Expenses")).assertIsSelected()
+
+        server.token = false
+        restartProcess()
+        tap("Continue with Google")
+
+        waitFor("Expenses")
+        rule.onNode(tab("Home")).assertIsSelected()
     }
 
     /**

@@ -43,7 +43,6 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -591,7 +590,8 @@ class EditExpenseTest {
         assertListShows()
         node("Made-up dinner").assertIsDisplayed()
         assertEquals(0, server.edits.size)
-        assertTrue(drafts.keys().isEmpty())
+        // Nothing that was typed is left, only which screen is shown.
+        assertEquals(setOf("tab"), drafts.keys())
     }
 
     /**

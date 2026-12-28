@@ -579,7 +579,8 @@ class AddExpenseTest {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         assertFormClosed()
 
-        assertEquals(emptySet<String>(), drafts.keys())
+        // Nothing that was typed is left, only which screen is shown.
+        assertEquals(setOf("tab"), drafts.keys())
         assertEquals(0, server.added.size)
     }
 

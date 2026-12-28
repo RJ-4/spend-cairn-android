@@ -139,6 +139,39 @@ class HomeViewModelTest {
     }
 
     /**
+     * The date changed while Home was open, so "one back" would be counted from another day than
+     * the title says. A tap on an arrow then only loads the shown choice again, and the next tap
+     * steps.
+     *
+     * @throws AssertionError if the first tap steps, or the second one does not.
+     */
+    @Test
+    fun home1_anArrowAfterMidnightOnlyLoadsAgain() = runTest {
+        val viewModel = open()
+        viewModel.choose(SummaryFilter(back = 1))
+        advanceUntilIdle()
+        asked.clear()
+
+        today = LocalDate.of(2027, 1, 1)
+        viewModel.earlier()
+        advanceUntilIdle()
+
+        assertEquals(listOf(SummaryFilter(back = 1)), asked)
+        assertEquals(today, viewModel.state.value.today)
+
+        today = today.plusDays(1)
+        viewModel.later()
+        advanceUntilIdle()
+
+        assertEquals(List(2) { SummaryFilter(back = 1) }, asked)
+
+        viewModel.later()
+        advanceUntilIdle()
+
+        assertEquals(SummaryFilter(), asked.last())
+    }
+
+    /**
      * A custom period has no period before or after.
      *
      * @throws AssertionError if an arrow asks for something.

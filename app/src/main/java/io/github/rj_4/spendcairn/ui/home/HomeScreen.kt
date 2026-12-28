@@ -243,7 +243,8 @@ private fun Arrow(icon: Int, name: Int, enabled: Boolean, onClick: () -> Unit) {
 }
 
 /**
- * The name of the period with a chevron, which opens the panel of periods (HOME-1).
+ * The name of the period with a chevron, which opens the panel of periods (HOME-1). It is a
+ * heading, and TalkBack reads it again when it changes, such as after an arrow (UX-2).
  *
  * Throws no exceptions.
  *
@@ -263,14 +264,18 @@ private fun PeriodTitle(text: String, onClick: () -> Unit, modifier: Modifier) {
                 role = Role.Button,
                 onClick = onClick,
             )
-            .heightIn(min = 48.dp),
+            .heightIn(min = 48.dp)
+            .semantics { heading() },
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.titleLarge.copy(fontSize = 17.sp, lineHeight = 1.2.em),
             color = colors.ink,
             textAlign = TextAlign.Center,
-            modifier = Modifier.weight(1f, fill = false),
+            // On the text itself, which is what Android reports as changed.
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .semantics { liveRegion = LiveRegionMode.Polite },
         )
         Icon(
             painter = painterResource(R.drawable.ic_down),

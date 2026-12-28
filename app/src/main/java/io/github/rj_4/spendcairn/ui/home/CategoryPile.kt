@@ -26,6 +26,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -59,7 +62,7 @@ private val END = 12.dp
  * One stone for each category, largest at the bottom, on a strip of ground, with its name and
  * amount beside it (HOME-4). A tap anywhere on the row of a stone chooses its category (HOME-5).
  * TalkBack reads the name and the amount, and the stone's colour says nothing that the words do
- * not.
+ * not. It reads the rows in the server's order, largest first, so from the bottom up.
  *
  * Throws no exceptions.
  *
@@ -93,7 +96,8 @@ internal fun CategoryPile(categories: List<CategoryAmount>, onCategory: (Categor
         }
         val pileWidth = (maxWidth - START - GAP - END - widest).coerceIn(NARROWEST_PILE, PILE_WIDTH)
         val largest = categories.first().amount
-        Column(Modifier.padding(top = 14.dp)) {
+        // A group of its own, so that the rows' order for TalkBack is only among themselves.
+        Column(Modifier.padding(top = 14.dp).semantics { isTraversalGroup = true }) {
             // The server sends the largest first, and it lies at the bottom.
             val last = categories.lastIndex
             for (row in 0..last) {
@@ -109,6 +113,7 @@ internal fun CategoryPile(categories: List<CategoryAmount>, onCategory: (Categor
                     part = stonePart(categories[index].amount, largest),
                     rowHeight = if (row >= last - 1) BOTTOM_ROW else ROW,
                     place = row,
+                    order = index,
                     onClick = { onCategory(category) },
                 )
             }
@@ -131,6 +136,7 @@ internal fun CategoryPile(categories: List<CategoryAmount>, onCategory: (Categor
  * @param part width of the stone as a part of [pileWidth].
  * @param rowHeight least height of the row.
  * @param place how many rows are above this one, which picks the shape and the shift to a side.
+ * @param order when TalkBack reads the row: 0 first.
  * @param onClick called when the user taps the row.
  */
 @Composable
@@ -144,6 +150,7 @@ private fun Stone(
     part: Float,
     rowHeight: Dp,
     place: Int,
+    order: Int,
     onClick: () -> Unit,
 ) {
     val colors = TaxiTheme.colors
@@ -159,6 +166,7 @@ private fun Stone(
                 role = Role.Button,
                 onClick = onClick,
             )
+            .semantics { traversalIndex = order.toFloat() }
             .drawBehind {
                 val full = pileWidth.toPx()
                 val width = maxOf(NARROWEST_STONE.toPx(), part * full)

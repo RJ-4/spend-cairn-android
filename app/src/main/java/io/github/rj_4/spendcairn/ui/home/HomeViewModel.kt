@@ -117,24 +117,39 @@ class HomeViewModel(
 
     /**
      * Shows the week, month or year before the one shown, for the arrow back. A custom period has
-     * none.
+     * none. On another day than the one that was asked on, it only loads again (see [step]).
      *
      * Throws no exceptions.
      */
     fun earlier() {
         val filter = state.value.filter
-        if (filter.period != SummaryPeriod.CUSTOM) choose(filter.copy(back = filter.back + 1))
+        if (filter.period != SummaryPeriod.CUSTOM) step(filter.copy(back = filter.back + 1))
     }
 
     /**
      * Shows the week, month or year after the one shown, for the arrow forward. There is none
-     * after the current one.
+     * after the current one. On another day than the one that was asked on, it only loads again
+     * (see [step]).
      *
      * Throws no exceptions.
      */
     fun later() {
         val filter = state.value.filter
-        if (filter.back > 0) choose(filter.copy(back = filter.back - 1))
+        if (filter.back > 0) step(filter.copy(back = filter.back - 1))
+    }
+
+    /**
+     * Shows the period that an arrow leads to. The server counts `back` from today, so after
+     * midnight at the end of a week, month or year, one step from the shown period could show the
+     * same days again, or skip some. So on a new day the tap only loads the shown choice again,
+     * and the user steps from what then shows.
+     *
+     * Throws no exceptions.
+     *
+     * @param next the period one step away from the shown one.
+     */
+    private fun step(next: SummaryFilter) {
+        if (today() == state.value.today) choose(next) else load()
     }
 
     /**

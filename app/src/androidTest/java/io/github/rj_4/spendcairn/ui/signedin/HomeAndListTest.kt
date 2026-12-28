@@ -42,6 +42,9 @@ class HomeAndListTest {
 
     private val expenses = FakeExpenseRepository()
 
+    /** Saved state, which outlives a turned phone as in the app. */
+    private val drafts = SavedStateHandle()
+
     /** Every filter that the list asked for. */
     private val listed = mutableListOf<ExpenseFilter>()
 
@@ -49,7 +52,7 @@ class HomeAndListTest {
     private val summaries = mutableListOf<SummaryFilter>()
 
     private val screen: @Composable () -> Unit = {
-        WithoutKeyboard { TaxiTheme { SignedInScreen("Asha", expenses, SavedStateHandle(), {}) } }
+        WithoutKeyboard { TaxiTheme { SignedInScreen("Asha", expenses, drafts, {}) } }
     }
 
     /** Lets the server answer both screens. Throws no exceptions. */
