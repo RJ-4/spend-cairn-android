@@ -1,5 +1,6 @@
 package io.github.rj_4.spendcairn.ui.session
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -217,7 +218,7 @@ class SessionViewModelTest {
      * @return the ViewModel.
      */
     private fun TestScope.open(): SessionViewModel {
-        val viewModel = SessionViewModel(auth, accounts, expenses, CredentialState { cleared++ })
+        val viewModel = SessionViewModel(auth, accounts, expenses, SavedStateHandle(), CredentialState { cleared++ })
         advanceUntilIdle()
         return viewModel
     }
@@ -243,7 +244,7 @@ class SessionViewModelTest {
      */
     @Test
     fun `AUTH-5 without a token the login screen links to the notice`() = runTest {
-        val viewModel = SessionViewModel(auth, accounts, expenses, CredentialState {})
+        val viewModel = SessionViewModel(auth, accounts, expenses, SavedStateHandle(), CredentialState {})
         assertEquals(SessionState.Loading, viewModel.state.value)
 
         advanceUntilIdle()
@@ -955,7 +956,7 @@ class SessionViewModelTest {
             activity,
             viewModelFactory {
                 initializer {
-                    SessionViewModel(auth, accounts, expenses, CredentialState {})
+                    SessionViewModel(auth, accounts, expenses, SavedStateHandle(), CredentialState {})
                 }
             },
         )[SessionViewModel::class]
@@ -965,5 +966,47 @@ class SessionViewModelTest {
         activity.clear()
 
         assertTrue(held.cleared)
+    }
+
+    /**
+     * What a signed-in screen saved for a recreated process is deleted when the session ends, so
+     * that another account never sees it.
+     *
+     * @throws AssertionError if something is left after a logout or a session that is over.
+     */
+    @Test
+    fun `APP-4 an ended session empties the saved drafts`() = runTest {
+        val ends = listOf<(SessionViewModel) -> Unit>(
+            { it.logOut() },
+            { expenses.sessionFailures.tryEmit(ApiFailure.Unauthenticated) },
+        )
+        ends.forEach { end ->
+            auth.token = true
+            val viewModel = open()
+            viewModel.drafts["made-up"] = "typed text"
+
+            end(viewModel)
+            advanceUntilIdle()
+
+            assertEquals(emptySet<String>(), viewModel.drafts.keys())
+        }
+    }
+
+    /**
+     * Without a connection the session goes on, so what was saved stays for when it is back.
+     *
+     * @throws AssertionError if the saved text is lost.
+     */
+    @Test
+    fun `APP-3 saved drafts stay while there is no connection`() = runTest {
+        auth.token = true
+        accounts.account = ApiResult.Failure(ApiFailure.NoConnection)
+        val saved = SavedStateHandle(mapOf("made-up" to "typed text"))
+
+        val viewModel = SessionViewModel(auth, accounts, expenses, saved, CredentialState {})
+        advanceUntilIdle()
+
+        assertEquals(SessionState.NoConnection, viewModel.state.value)
+        assertEquals("typed text", viewModel.drafts.get<String>("made-up"))
     }
 }

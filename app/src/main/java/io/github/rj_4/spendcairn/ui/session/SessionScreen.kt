@@ -47,7 +47,7 @@ fun SessionRoute(
     google: GoogleSignIn,
     installedVersion: String,
     signedIn: @Composable (displayName: String, modifier: Modifier) -> Unit = { name, modifier ->
-        SignedInScreen(name, viewModel.expenses, viewModel::logOut, modifier)
+        SignedInScreen(name, viewModel.expenses, viewModel.drafts, viewModel::logOut, modifier)
     },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()

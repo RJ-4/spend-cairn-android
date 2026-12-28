@@ -37,6 +37,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
@@ -112,7 +113,8 @@ class SessionScreenTest {
                             onUseAnotherAccount = { tapped += "anotherAccount" },
                             signedIn = { name, modifier ->
                                 val expenses = FakeExpenseRepository()
-                                SignedInScreen(name, expenses, { tapped += "logOut" }, modifier)
+                                val drafts = SavedStateHandle()
+                                SignedInScreen(name, expenses, drafts, { tapped += "logOut" }, modifier)
                             },
                         )
                     }

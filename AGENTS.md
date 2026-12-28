@@ -6,16 +6,17 @@ Instructions for coding agents working on `spend-cairn-android`, the Android app
 
 ## Status and layout
 
-The theme, login, and the data layer for expenses. After login a temporary screen shows the name and "Log out". The expense list and form are not built yet.
+The theme, login, the data layer for expenses and the form for a new expense. After login a temporary screen shows the name, "Add expense" and "Log out". The expense list and editing are not built yet.
 
 All code is in `app/`, package `io.github.rj_4.spendcairn`:
 
 | Path in `app/src/main/` | Contents |
 |---|---|
-| `java/.../data/` | Retrofit interfaces and repositories, the encrypted token store, Google sign-in, the expense models (`Expenses.kt`), amounts (`Amounts.kt`) and the date in India (`Dates.kt`) |
+| `java/.../data/` | Retrofit interfaces and repositories, the encrypted token store, Google sign-in, the expense models (`Expenses.kt`), amounts (`Amounts.kt`), the date in India (`Dates.kt`) and the last used payment mode (`PaymentModeStore.kt`) |
 | `java/.../ui/session/` | `SessionViewModel` and `SessionState` (login, logout, the privacy notice and what blocks the app) and their screens |
 | `java/.../ui/signedin/` | What a user who is in sees. `ExpenseScreens` switches between the list and the expense form. |
 | `java/.../ui/expense/` | What the expense screens share: names, icons and stone colours of categories and payment modes, and the category badge |
+| `java/.../ui/expenseform/` | The form for an expense: what was typed and its rules (`ExpenseDraft`), its ViewModel and its screen |
 | `java/.../ui/theme/` | Taxi colours and fonts |
 | `res/xml/network_security_config.xml` | HTTPS only. `app/src/debug/` replaces it so the test version can reach the PC. |
 
@@ -63,6 +64,7 @@ Section 9 of the design explains these.
 - **The privacy notice** is accepted only by a tap: the button of the notice screen, or "Continue with Google" for a user who never accepted one. A notice without a title or text counts as not loaded.
 - **Session failures** (session over, notice required, app too old) reach `SessionViewModel` through `ExpenseRepository.sessionFailures`, so screens do nothing about them. A new repository for signed-in screens must report them too.
 - **Signed-in ViewModels** live in `SessionViewModel.signedIn`, which is cleared when the user is no longer in. Keep expenses and typed text in a ViewModel, never in `rememberSaveable`, which logout does not clear.
+- **Typed text that must survive the end of the process** goes in `SessionViewModel.drafts`, which logout empties. A `SavedStateHandle` that a signed-in ViewModel creates for itself is never saved.
 - **A Retrofit parameter that is a `List`** needs `@JvmSuppressWildcards` on its type, or the call fails when it is first made.
 - **Category badge:** TalkBack skips it, so write the category's name next to it.
 - **To reset a remembered value,** such as a scroll position, give it to `rememberSaveable` as an input. `key()` around `rememberScrollState()` crashed Compose when a longer text replaced a shorter one.
@@ -77,7 +79,8 @@ Section 9 of the design explains these.
 - If a picture and the specification disagree about what the app does, the specification wins.
 - Every screen must work in light and dark mode, with larger text and with TalkBack. Colour is never the only signal (UX-1, UX-2).
 - To compare screenshots with the pictures, give the emulator the design's size of 360 x 800 dp: `adb shell wm size 720x1600` and `adb shell wm density 320`, and `reset` afterwards.
-- Compose never makes a line lower than its font, whatever `lineHeight` says. Laila is 1.55 em high and the design's headings 1.15 to 1.25, so make the space around a heading smaller.
+- Laila is 1.55 em high and the design's lines of it 1.15 to 1.25. A smaller `lineHeight` alone changes nothing at the top and bottom of a text, because Compose adds the space back. Use `LineHeightStyle.Mode.Tight` with `Trim.Both` (see `BillField`), or make the space around the text smaller.
+- At font scale 2.0, three buttons side by side break words, so the form stacks what it has side by side.
 
 ## Testing
 
@@ -90,6 +93,7 @@ Section 9 of the design explains these.
 - ViewModel tests use a fake repository (`FakeExpenseRepository` for expenses) and `runTest`, so delays take no real time. A ViewModel that uses `viewModelScope` also needs `Dispatchers.setMain`. Repository tests use `mockwebserver3`, and API tests extend `FakeServerTest`. Its server holds a request until an answer is queued, so a test can check what has happened while the app still waits.
 - Android's Keystore, Credential Manager and the Google ID library do not run in unit tests. Instrumented tests check them. Google ID tokens in tests are put together at run time, because the library refuses other texts and a written one could look like a leaked secret.
 - In Compose UI tests, delays of the screen run on the test clock. Move it with `rule.mainClock.advanceTimeBy`. `Thread.sleep` does not move it, so a test that sleeps and then expects nothing to happen cannot fail.
+- A UI test reads a text field as it is shown, so an amount field holds "₹3,000". `StoredExpenses` stores as the server does, and can lose answers.
 - To check that something is seen when it appears, such as a problem, use `assertIsDisplayed()` without `performScrollTo()` first. Scrolling to it hid a message that was off the screen.
 - Before a test calls the activity directly, such as for the back button, assert on what the last tap should show. Only the test's own finders wait for the screen to be drawn again.
 

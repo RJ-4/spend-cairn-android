@@ -267,6 +267,7 @@ kover {
                 classes("io.github.rj_4.spendcairn.ui.*ScreenKt*")
                 classes("io.github.rj_4.spendcairn.ui.session.PartsKt*")
                 classes("io.github.rj_4.spendcairn.ui.session.StonePileKt*")
+                classes("io.github.rj_4.spendcairn.ui.expenseform.FormPartsKt*")
                 // The outline of a category badge, a drawing that no unit test can run.
                 classes("io.github.rj_4.spendcairn.ui.expense.Pebble")
                 // The sizes of the drawn piles of stones, with no logic.
