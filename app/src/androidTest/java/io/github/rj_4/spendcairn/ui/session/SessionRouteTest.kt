@@ -8,7 +8,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -34,9 +37,13 @@ import io.github.rj_4.spendcairn.data.GoogleSignInResult
 import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.data.Notice
 import io.github.rj_4.spendcairn.data.StoredExpenses
+import io.github.rj_4.spendcairn.data.SummaryFilter
 import io.github.rj_4.spendcairn.data.madeUpExpense
 import io.github.rj_4.spendcairn.data.madeUpPage
+import io.github.rj_4.spendcairn.data.madeUpSummary
 import io.github.rj_4.spendcairn.ui.WithoutKeyboard
+import io.github.rj_4.spendcairn.ui.openExpenses
+import io.github.rj_4.spendcairn.ui.tab
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -166,10 +173,11 @@ class SessionRouteTest {
      *
      * Throws no exceptions.
      *
+     * @param drafts saved state of the signed-in screens, as Android gives it back.
      * @return the ViewModel.
      */
-    private fun session() =
-        SessionViewModel(server, server, expenses, SavedStateHandle(), FakePaymentModeStore()) {
+    private fun session(drafts: SavedStateHandle = SavedStateHandle()) =
+        SessionViewModel(server, server, expenses, drafts, FakePaymentModeStore()) {
             server.asked += "clearGoogle"
         }
 
@@ -374,9 +382,19 @@ class SessionRouteTest {
     }
 
     /**
-     * Opens the form with the add button of the list.
+     * Waits until the user is in, and goes from Home to the list.
      *
-     * @throws androidx.compose.ui.test.ComposeTimeoutException if the list does not appear in time.
+     * @throws androidx.compose.ui.test.ComposeTimeoutException if the bar does not appear in time.
+     */
+    private fun openList() {
+        waitFor("Expenses")
+        rule.openExpenses()
+    }
+
+    /**
+     * Opens the form with the add button, over the screen that is shown.
+     *
+     * @throws androidx.compose.ui.test.ComposeTimeoutException if the bar does not appear in time.
      * @throws AssertionError if it has no add button.
      */
     private fun openForm() {
@@ -403,6 +421,7 @@ class SessionRouteTest {
             ApiResult.Success(madeUpPage(*listed, mine = mine))
         }
         open()
+        openList()
         waitFor("\u20B952,423.50")
 
         openForm()
@@ -438,6 +457,7 @@ class SessionRouteTest {
             }
         }
         rule.setContent(screens)
+        openList()
         tap("Current month")
         waitFor("Show expenses")
         rule.onNodeWithText("Current year").performScrollTo().performClick()
@@ -460,7 +480,7 @@ class SessionRouteTest {
 
     /**
      * A session that ends while the form is open leaves nothing of it for the next login: that one
-     * starts on the list, which is asked for again, and its form is empty (APP-4).
+     * starts on Home, the list is asked for again, and the form is empty (APP-4).
      *
      * @throws AssertionError if the form or its text comes back.
      */
@@ -473,6 +493,7 @@ class SessionRouteTest {
             ApiResult.Success(madeUpPage())
         }
         open()
+        openList()
         openForm()
         rule.onNodeWithText("Description").performTextInput("Made-up auto ride")
         rule.waitForIdle()
@@ -482,8 +503,94 @@ class SessionRouteTest {
 
         waitFor("Expenses")
         rule.onNodeWithText("Save expense").assertDoesNotExist()
+        rule.onNode(tab("Home")).assertIsSelected()
+        openList()
         openForm()
         rule.onAllNodesWithText("Made-up auto ride").assertCountEquals(0)
         assertEquals(2, lists)
+    }
+
+    /**
+     * The chosen screen is there again after Android ended the process, for the user who is still
+     * in. When the session is gone by then, the next login starts on Home, because it may be
+     * another account (APP-4).
+     *
+     * @throws AssertionError if the screen is lost too early or kept too long.
+     */
+    @Test
+    fun app3_app4_theChosenScreenIsKeptForTheSameUserOnly() {
+        server.token = true
+        var drafts = SavedStateHandle()
+        var viewModel = session(drafts)
+        val screens: @Composable () -> Unit = {
+            WithoutKeyboard {
+                TaxiTheme {
+                    SessionRoute(viewModel, { GoogleSignInResult.IdToken("made-up") }, "0.1.0")
+                }
+            }
+        }
+        // What is left when Android ends the process: a new ViewModel with a copy of the saved
+        // state, and the activity's own saved state.
+        fun restartProcess() {
+            rule.waitForIdle()
+            drafts = SavedStateHandle(drafts.keys().associateWith { drafts.get<Any>(it) })
+            viewModel = session(drafts)
+            rule.activityRule.scenario.recreate()
+            rule.activityRule.scenario.onActivity { it.setContent(content = screens) }
+        }
+        rule.setContent(screens)
+        openList()
+
+        restartProcess()
+        waitFor("Expenses")
+        rule.onNode(tab("Expenses")).assertIsSelected()
+
+        server.token = false
+        restartProcess()
+        tap("Continue with Google")
+
+        waitFor("Expenses")
+        rule.onNode(tab("Home")).assertIsSelected()
+    }
+
+    /**
+     * The period and the view of Home survive the form and the other screen, and the next login
+     * starts with neither (APP-4).
+     *
+     * @throws AssertionError if they are lost too early or kept too long.
+     */
+    @Test
+    fun home1_home3_thePeriodAndViewAreKeptUntilLogout() {
+        server.token = true
+        val asked = mutableListOf<SummaryFilter>()
+        expenses.onSummary = { filter ->
+            asked += filter
+            ApiResult.Success(madeUpSummary())
+        }
+        expenses.onList = { _, _ -> ApiResult.Success(madeUpPage()) }
+        val session = session()
+        rule.setContent {
+            WithoutKeyboard {
+                TaxiTheme { SessionRoute(session, { GoogleSignInResult.IdToken("made-up") }, "0.1.0") }
+            }
+        }
+        waitFor("December 2026")
+        rule.onNodeWithContentDescription("Previous period").performClick()
+        rule.onNode(hasText("Total paid") and isSelectable()).performClick()
+
+        openList()
+        rule.onNode(tab("Home")).performClick()
+        openForm()
+        rule.onNodeWithContentDescription("Close").performClick()
+
+        rule.onNode(hasText("Total paid") and isSelectable()).assertIsSelected()
+        assertEquals(listOf(SummaryFilter(), SummaryFilter(back = 1)), asked)
+
+        session.logOut()
+        tap("Continue with Google")
+
+        waitFor("December 2026")
+        rule.onNode(hasText("My expenses") and isSelectable()).assertIsSelected()
+        assertEquals(SummaryFilter(), asked.last())
     }
 }

@@ -17,16 +17,15 @@ import io.github.rj_4.spendcairn.data.todayInIndia
 import java.time.LocalDate
 
 /**
- * The expense list with its filter screen and date picker, connected to their ViewModel. It is the
- * first screen after login.
+ * The expense list with its filter screen and date picker, connected to their ViewModel.
  *
  * Throws no exceptions.
  *
  * @param displayName the user's name, for the avatar.
  * @param expenses the user's expenses.
- * @param onAdd called when the user taps the add button.
  * @param onOpen called with the ID of the expense that the user taps.
  * @param onLogOut called when the user chooses "Log out".
+ * @param bottomBar the bar under the list. The filter screen and the date picker have none.
  * @param modifier changes the size or place of the screen.
  * @param today gives the current date in India. Tests replace it.
  */
@@ -34,13 +33,13 @@ import java.time.LocalDate
 fun ExpenseListRoute(
     displayName: String,
     expenses: ExpenseRepository,
-    onAdd: () -> Unit,
     onOpen: (id: String) -> Unit,
     onLogOut: () -> Unit,
+    bottomBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     today: () -> LocalDate = { todayInIndia() },
 ) {
-    val viewModel = viewModel { ExpenseListViewModel(expenses, today) }
+    val viewModel = viewModel { ExpenseListViewModel(expenses, today = today) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     // The app can stay in memory for days, and nothing else tells the list that the day changed.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.checkDate() }
@@ -57,9 +56,9 @@ fun ExpenseListRoute(
             onRetry = viewModel::retry,
             onLoadMore = viewModel::loadMore,
             onRetryMore = viewModel::retryMore,
-            onAdd = onAdd,
             onOpen = onOpen,
             onLogOut = onLogOut,
+            bottomBar = bottomBar,
             modifier = modifier,
         )
         state.choosingDates -> {

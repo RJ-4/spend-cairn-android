@@ -272,6 +272,12 @@ kover {
                 classes("io.github.rj_4.spendcairn.ui.session.PartsKt*")
                 classes("io.github.rj_4.spendcairn.ui.session.StonePileKt*")
                 classes("io.github.rj_4.spendcairn.ui.expenseform.FormPartsKt*")
+                // Composables of Home and of the screens' shared parts. Their lambdas are not left
+                // out by the annotation filter, and the UI tests check them.
+                classes("io.github.rj_4.spendcairn.ui.home.CategoryPileKt*")
+                classes("io.github.rj_4.spendcairn.ui.home.PeriodSheetKt*")
+                classes("io.github.rj_4.spendcairn.ui.expense.AccountMenuKt*")
+                classes("io.github.rj_4.spendcairn.ui.signedin.BottomBarKt*")
                 // The outline of a category badge, a drawing that no unit test can run.
                 classes("io.github.rj_4.spendcairn.ui.expense.Pebble")
                 // The sizes of the drawn piles of stones, with no logic.

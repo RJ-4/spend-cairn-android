@@ -11,8 +11,8 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 /**
- * The server's endpoints for expenses (design section 4). All need a session and the accepted
- * privacy notice.
+ * The server's endpoints for expenses and their totals (design section 4). All need a session and
+ * the accepted privacy notice.
  */
 interface ExpenseApi {
     /**
@@ -83,4 +83,24 @@ interface ExpenseApi {
         @Query("category") categories: @JvmSuppressWildcards List<Category>,
         @Query("cursor") cursor: String?,
     ): Response<ExpensePage>
+
+    /**
+     * Gets the totals of a period and of its categories. A parameter that is `null` is not sent.
+     *
+     * @param period the kind of period.
+     * @param back how many periods before the current one, or `null` for the current one.
+     * @param from first day of a custom period.
+     * @param to last day of a custom period.
+     * @return the whole response, so that errors can be read.
+     * @throws java.io.IOException if the server cannot be reached or does not answer in time.
+     * @throws kotlinx.serialization.SerializationException if a successful answer is not the
+     *   expected JSON.
+     */
+    @GET("api/v1/reports/summary")
+    suspend fun summary(
+        @Query("period") period: SummaryPeriod,
+        @Query("back") back: Int?,
+        @Query("from") from: LocalDate?,
+        @Query("to") to: LocalDate?,
+    ): Response<Summary>
 }

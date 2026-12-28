@@ -1,0 +1,380 @@
+package io.github.rj_4.spendcairn.ui.home
+
+import io.github.rj_4.spendcairn.data.ApiFailure
+import io.github.rj_4.spendcairn.data.ApiResult
+import io.github.rj_4.spendcairn.data.Category
+import io.github.rj_4.spendcairn.data.ExpenseFilter
+import io.github.rj_4.spendcairn.data.FakeExpenseRepository
+import io.github.rj_4.spendcairn.data.ListPeriod
+import io.github.rj_4.spendcairn.data.Summary
+import io.github.rj_4.spendcairn.data.SummaryFilter
+import io.github.rj_4.spendcairn.data.SummaryPeriod
+import io.github.rj_4.spendcairn.data.madeUpSummary
+import java.time.LocalDate
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+
+private val FIRST_DAY = LocalDate.of(2026, 4, 1)
+private val LAST_DAY = LocalDate.of(2026, 12, 23)
+
+/** Tests what the home screen asks the server for and what it then shows. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class HomeViewModelTest {
+    private val expenses = FakeExpenseRepository()
+
+    /** The date in India. A test moves it on. */
+    private var today = LocalDate.of(2026, 12, 29)
+
+    /** Every period that was asked for. */
+    private val asked = mutableListOf<SummaryFilter>()
+
+    /** What the server answers. A test replaces it. */
+    private var answer: suspend (SummaryFilter) -> ApiResult<Summary> =
+        { ApiResult.Success(madeUpSummary()) }
+
+    /** Runs the ViewModel's coroutines on test time, and records the requests. Throws no exceptions. */
+    @Before
+    fun setMain() {
+        Dispatchers.setMain(StandardTestDispatcher())
+        expenses.onSummary = { filter ->
+            asked += filter
+            answer(filter)
+        }
+    }
+
+    /** Restores the main dispatcher. Throws no exceptions. */
+    @After
+    fun resetMain() = Dispatchers.resetMain()
+
+    /**
+     * Creates the ViewModel, as showing Home does, and lets it finish.
+     *
+     * Throws no exceptions.
+     *
+     * @return the ViewModel.
+     */
+    private fun TestScope.open(): HomeViewModel {
+        val viewModel = HomeViewModel(expenses) { today }
+        advanceUntilIdle()
+        return viewModel
+    }
+
+    /**
+     * Gets the summary that is shown.
+     *
+     * @return the summary.
+     * @throws ClassCastException if it is loading or failed.
+     */
+    private fun HomeViewModel.summary() = (state.value.content as HomeContent.Loaded).summary
+
+    /**
+     * Home first asks for the current month and shows "My expenses".
+     *
+     * @throws AssertionError if it asks for or shows something else.
+     */
+    @Test
+    fun home1_opensOnTheCurrentMonth() = runTest {
+        val viewModel = open()
+
+        assertEquals(listOf(SummaryFilter()), asked)
+        assertEquals(SummaryPeriod.CURRENT_MONTH, viewModel.state.value.filter.period)
+        assertEquals(HomeView.MY_EXPENSES, viewModel.state.value.view)
+        assertEquals(madeUpSummary(), viewModel.summary())
+    }
+
+    /**
+     * Switching the view asks for nothing, because the answer has both.
+     *
+     * @throws AssertionError if a request is made or the view does not change.
+     */
+    @Test
+    fun home3_switchingTheViewAsksNothing() = runTest {
+        val viewModel = open()
+
+        viewModel.show(HomeView.TOTAL_PAID)
+        advanceUntilIdle()
+
+        assertEquals(HomeView.TOTAL_PAID, viewModel.state.value.view)
+        assertEquals(1, asked.size)
+    }
+
+    /**
+     * The arrow back goes on for as long as it is tapped, and the arrow forward comes back but not
+     * past the current period.
+     *
+     * @throws AssertionError if another period is asked for.
+     */
+    @Test
+    fun home1_theArrowsStepByTheUnitAndStopAtTheCurrentOne() = runTest {
+        val viewModel = open()
+        viewModel.choose(SummaryFilter(SummaryPeriod.WEEK, back = 1))
+        advanceUntilIdle()
+
+        viewModel.earlier()
+        advanceUntilIdle()
+        viewModel.earlier()
+        advanceUntilIdle()
+        repeat(4) {
+            viewModel.later()
+            advanceUntilIdle()
+        }
+
+        assertEquals(
+            listOf(1, 2, 3, 2, 1, 0).map { SummaryFilter(SummaryPeriod.WEEK, back = it) },
+            asked.drop(1),
+        )
+        assertEquals(0, viewModel.state.value.filter.back)
+    }
+
+    /**
+     * The date changed while Home was open, so "one back" would be counted from another day than
+     * the title says. A tap on an arrow then only loads the shown choice again, and the next tap
+     * steps.
+     *
+     * @throws AssertionError if the first tap steps, or the second one does not.
+     */
+    @Test
+    fun home1_anArrowAfterMidnightOnlyLoadsAgain() = runTest {
+        val viewModel = open()
+        viewModel.choose(SummaryFilter(back = 1))
+        advanceUntilIdle()
+        asked.clear()
+
+        today = LocalDate.of(2027, 1, 1)
+        viewModel.earlier()
+        advanceUntilIdle()
+
+        assertEquals(listOf(SummaryFilter(back = 1)), asked)
+        assertEquals(today, viewModel.state.value.today)
+
+        today = today.plusDays(1)
+        viewModel.later()
+        advanceUntilIdle()
+
+        assertEquals(List(2) { SummaryFilter(back = 1) }, asked)
+
+        viewModel.later()
+        advanceUntilIdle()
+
+        assertEquals(SummaryFilter(), asked.last())
+    }
+
+    /**
+     * A custom period has no period before or after.
+     *
+     * @throws AssertionError if an arrow asks for something.
+     */
+    @Test
+    fun home1_aCustomPeriodHasNoArrows() = runTest {
+        val viewModel = open()
+        viewModel.openDates()
+        assertEquals(Choosing.DATES, viewModel.state.value.choosing)
+
+        viewModel.chooseDates(FIRST_DAY, LAST_DAY)
+        advanceUntilIdle()
+        viewModel.earlier()
+        viewModel.later()
+        advanceUntilIdle()
+
+        val custom = SummaryFilter(SummaryPeriod.CUSTOM, from = FIRST_DAY, to = LAST_DAY)
+        assertEquals(listOf(SummaryFilter(), custom), asked)
+        assertEquals(Choosing.NOTHING, viewModel.state.value.choosing)
+    }
+
+    /**
+     * The panel opens and closes without asking for anything.
+     *
+     * @throws AssertionError if it asks or stays open.
+     */
+    @Test
+    fun home1_closingThePanelKeepsThePeriod() = runTest {
+        val viewModel = open()
+
+        viewModel.openPeriods()
+        assertEquals(Choosing.PERIOD, viewModel.state.value.choosing)
+        viewModel.closeChoosing()
+        advanceUntilIdle()
+
+        assertEquals(Choosing.NOTHING, viewModel.state.value.choosing)
+        assertEquals(listOf(SummaryFilter()), asked)
+    }
+
+    /**
+     * After an add, edit or delete, Home loads again.
+     *
+     * @throws AssertionError if it does not.
+     */
+    @Test
+    fun exp9_aChangeLoadsAgain() = runTest {
+        val viewModel = open()
+        val changed = madeUpSummary().copy(hasExpenses = false)
+        answer = { ApiResult.Success(changed) }
+
+        expenses.changes.value++
+        advanceUntilIdle()
+
+        assertEquals(2, asked.size)
+        assertEquals(changed, viewModel.summary())
+    }
+
+    /**
+     * Coming back on the same day asks nothing, and on another day asks again.
+     *
+     * @throws AssertionError if it asks at the wrong time.
+     */
+    @Test
+    fun home1_anotherDayLoadsAgain() = runTest {
+        val viewModel = open()
+
+        viewModel.checkDate()
+        advanceUntilIdle()
+        assertEquals(1, asked.size)
+
+        today = today.plusDays(1)
+        viewModel.checkDate()
+        advanceUntilIdle()
+
+        assertEquals(2, asked.size)
+        assertEquals(today, viewModel.state.value.today)
+    }
+
+    /**
+     * A newer request cancels the older one, whose late answer is never shown.
+     *
+     * @throws AssertionError if the old answer replaces the new one.
+     */
+    @Test
+    fun home1_aLateAnswerNeverReplacesANewerOne() = runTest {
+        val late = CompletableDeferred<Summary>()
+        val newer = madeUpSummary().copy(from = LocalDate.of(2026, 11, 1))
+        answer = { filter ->
+            ApiResult.Success(if (filter.back == 0) late.await() else newer)
+        }
+        val viewModel = open()
+        assertEquals(HomeContent.Loading, viewModel.state.value.content)
+
+        viewModel.earlier()
+        advanceUntilIdle()
+        late.complete(madeUpSummary())
+        advanceUntilIdle()
+
+        assertEquals(newer, viewModel.summary())
+    }
+
+    /**
+     * A failed answer is shown with its reason, and "Retry" asks again.
+     *
+     * @throws AssertionError if the failure is missing or Retry does nothing.
+     */
+    @Test
+    fun app3_aFailureCanBeRetried() = runTest {
+        answer = { ApiResult.Failure(ApiFailure.NoConnection) }
+        val viewModel = open()
+        assertEquals(HomeContent.Failed(ApiFailure.NoConnection), viewModel.state.value.content)
+
+        answer = { ApiResult.Success(madeUpSummary()) }
+        viewModel.retry()
+        advanceUntilIdle()
+
+        assertEquals(madeUpSummary(), viewModel.summary())
+    }
+
+    /**
+     * For the current month and year the list is opened with its own period of that name, and the
+     * category.
+     *
+     * @throws AssertionError if the filter differs.
+     */
+    @Test
+    fun home5_theCurrentMonthAndYearOpenTheListsOwnPeriod() = runTest {
+        val viewModel = open()
+
+        assertEquals(
+            ExpenseFilter(ListPeriod.CURRENT_MONTH, setOf(Category.DINING)),
+            viewModel.listFilter(Category.DINING),
+        )
+
+        viewModel.choose(SummaryFilter(SummaryPeriod.CURRENT_YEAR))
+        advanceUntilIdle()
+
+        assertEquals(
+            ExpenseFilter(ListPeriod.CURRENT_YEAR, setOf(Category.OTHER)),
+            viewModel.listFilter(Category.OTHER),
+        )
+    }
+
+    /**
+     * Every other period opens the list with the days of the answer, so that its totals are of the
+     * same days.
+     *
+     * @throws AssertionError if the filter has other days.
+     */
+    @Test
+    fun home5_mon10_otherPeriodsOpenTheListWithTheDaysOfTheAnswer() = runTest {
+        val summary = madeUpSummary().copy(from = FIRST_DAY, to = LAST_DAY)
+        answer = { ApiResult.Success(summary) }
+        val viewModel = open()
+        val expected = ExpenseFilter(ListPeriod.CUSTOM, setOf(Category.DINING), FIRST_DAY, LAST_DAY)
+
+        val others = listOf(
+            SummaryFilter(SummaryPeriod.WEEK),
+            SummaryFilter(SummaryPeriod.WEEK, back = 1),
+            SummaryFilter(back = 1),
+            SummaryFilter(SummaryPeriod.CURRENT_YEAR, back = 2),
+            SummaryFilter(SummaryPeriod.CUSTOM, from = FIRST_DAY, to = LAST_DAY),
+        )
+        others.forEach { filter ->
+            viewModel.choose(filter)
+            advanceUntilIdle()
+
+            assertEquals("$filter", expected, viewModel.listFilter(Category.DINING))
+        }
+    }
+
+    /**
+     * After midnight the list's "Current month" may be another month than the one that Home still
+     * shows, so the days of the answer are used.
+     *
+     * @throws AssertionError if the named period is used.
+     */
+    @Test
+    fun home5_afterMidnightTheShownDaysAreUsed() = runTest {
+        val viewModel = open()
+        today = today.plusDays(3)
+
+        assertEquals(
+            ExpenseFilter(
+                ListPeriod.CUSTOM,
+                setOf(Category.DINING),
+                madeUpSummary().from,
+                madeUpSummary().to,
+            ),
+            viewModel.listFilter(Category.DINING),
+        )
+    }
+
+    /**
+     * Without an answer there is no filter.
+     *
+     * @throws AssertionError if there is one.
+     */
+    @Test
+    fun home5_withoutAnAnswerThereIsNoFilter() = runTest {
+        answer = { ApiResult.Failure(ApiFailure.NoConnection) }
+        val viewModel = open()
+
+        assertNull(viewModel.listFilter(Category.DINING))
+    }
+}

@@ -25,6 +25,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
@@ -43,7 +44,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.Notice
+import io.github.rj_4.spendcairn.ui.listTitle
+import io.github.rj_4.spendcairn.ui.openExpenses
 import io.github.rj_4.spendcairn.ui.signedin.SignedInScreen
+import io.github.rj_4.spendcairn.ui.tab
 import io.github.rj_4.spendcairn.ui.theme.DarkTaxiColors
 import io.github.rj_4.spendcairn.ui.theme.LightTaxiColors
 import io.github.rj_4.spendcairn.ui.theme.TaxiColors
@@ -406,19 +410,24 @@ class SessionScreenTest {
     }
 
     /**
-     * Checks that the expense list comes first after login, and that the avatar's menu logs out.
+     * Checks that Home comes first after login, and that the avatar's menu logs out there and on
+     * the expense list.
      *
-     * @throws AssertionError if the list is missing or "Log out" does nothing.
+     * @throws AssertionError if Home or the list is missing or "Log out" does nothing.
      */
     @Test
-    fun auth6_afterLoginTheListIsShownAndItsMenuLogsOut() {
+    fun home1_auth6_afterLoginHomeIsShownAndBothMenusLogOut() {
         show(SessionState.LoggedIn("Asha"))
 
-        assertHeading("Expenses")
+        rule.onNode(tab("Home")).assertIsSelected()
+        rule.onNodeWithContentDescription("Account menu").performClick()
+        text("Log out").performClick()
+        rule.openExpenses()
+        rule.onNode(listTitle).assertIsDisplayed()
         rule.onNodeWithContentDescription("Account menu").performClick()
         text("Log out").performClick()
 
-        assertEquals(listOf("logOut"), tapped)
+        assertEquals(listOf("logOut", "logOut"), tapped)
     }
 
     /**
