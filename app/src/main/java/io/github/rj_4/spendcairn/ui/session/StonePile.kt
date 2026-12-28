@@ -40,9 +40,6 @@ internal enum class Pile(val stones: List<Float>, val width: Float, val stoneHei
 
     /** Two stones, for a server that could not do what was asked. */
     Unavailable(listOf(0.5f, 1f), 180f, 34f),
-
-    /** The screen after login, until Home replaces it. */
-    LoggedIn(listOf(0.5f, 0.72f, 1f), 180f, 34f),
 }
 
 /**

@@ -5,6 +5,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModel
@@ -177,7 +178,8 @@ class SessionRouteTest {
         open()
 
         tap("Continue with Google")
-        waitFor("Hello, Asha")
+        waitFor("Expenses")
+        rule.onNodeWithContentDescription("Account menu").performClick()
         tap("Log out")
 
         waitFor("Continue with Google")
@@ -218,7 +220,7 @@ class SessionRouteTest {
         assertEquals(emptyList<String>(), server.asked)
         tap("I am 18 or older, and I accept")
 
-        waitFor("Hello, Asha")
+        waitFor("Expenses")
         assertEquals(listOf("accept 1"), server.asked)
     }
 
@@ -301,7 +303,7 @@ class SessionRouteTest {
     fun auth6_aSessionThatEndsOnASignedInScreenShowsTheLoginScreen() {
         server.token = true
         open()
-        waitFor("Hello, Asha")
+        waitFor("Expenses")
 
         expenses.sessionFailures.tryEmit(ApiFailure.Unauthenticated)
 

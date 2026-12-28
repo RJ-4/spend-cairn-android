@@ -9,17 +9,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
-import io.github.rj_4.spendcairn.R
 import io.github.rj_4.spendcairn.data.ExpenseRepository
-import io.github.rj_4.spendcairn.ui.session.MessageScreen
-import io.github.rj_4.spendcairn.ui.session.Pile
+import io.github.rj_4.spendcairn.ui.list.ExpenseListRoute
 
 /**
  * Everything a user who is in sees. The screens of the expenses plug in here: the list and the
- * expense form in [ExpenseScreens]. Until then it shows the name and "Log out".
+ * expense form in [ExpenseScreens].
  *
  * A ViewModel made here or below lives until the user is no longer in.
  *
@@ -27,10 +24,9 @@ import io.github.rj_4.spendcairn.ui.session.Pile
  *
  * @param displayName the user's name.
  * @param expenses the user's expenses, for the screens.
- * @param onLogOut called when the user taps "Log out".
+ * @param onLogOut called when the user chooses "Log out".
  * @param modifier changes the size or place of the screen.
  */
-@Suppress("UNUSED_PARAMETER") // The list and the form, the next steps of the plan, use expenses.
 @Composable
 fun SignedInScreen(
     displayName: String,
@@ -39,17 +35,10 @@ fun SignedInScreen(
     modifier: Modifier = Modifier,
 ) {
     ExpenseScreens(
-        list = { _, _ ->
-            MessageScreen(
-                pile = Pile.LoggedIn,
-                title = stringResource(R.string.logged_in_title, displayName),
-                paragraphs = listOf(stringResource(R.string.logged_in_text)),
-                modifier = modifier,
-                button = stringResource(R.string.log_out),
-                onClick = onLogOut,
-            )
+        list = { onAdd, onOpen ->
+            ExpenseListRoute(displayName, expenses, onAdd, onOpen, onLogOut, modifier)
         },
-        // The expense form, plan step 3.5. Nothing opens it yet.
+        // The expense form, plan step 3.5. Until then this is empty, and back returns to the list.
         form = { _, _ -> },
     )
 }

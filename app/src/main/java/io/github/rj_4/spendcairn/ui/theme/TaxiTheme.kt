@@ -130,7 +130,9 @@ internal val TaxiTypography = Typography().let { base ->
         titleSmall = base.titleSmall.text(),
         bodyLarge = base.bodyLarge.text().copy(fontSize = 17.sp, lineHeight = 1.4.em),
         bodyMedium = base.bodyMedium.text().copy(fontSize = 15.sp, lineHeight = 1.4.em),
-        bodySmall = base.bodySmall.text(),
+        // In em like bodyLarge. The label of a text field moves between the two, and Compose
+        // crashes when one line height is in sp and the other in em.
+        bodySmall = base.bodySmall.text().copy(lineHeight = 1.33.em),
         labelLarge = base.labelLarge.text().copy(
             fontWeight = FontWeight.SemiBold,
             fontSize = 16.sp,

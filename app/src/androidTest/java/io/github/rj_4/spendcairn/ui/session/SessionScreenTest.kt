@@ -29,6 +29,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -79,6 +80,7 @@ class SessionScreenTest {
 
     private var state by mutableStateOf<SessionState>(SessionState.Loading)
     private val tapped = mutableListOf<String>()
+    private val expenses = FakeExpenseRepository()
 
     /**
      * Shows the screen of a state in the theme, on a small phone.
@@ -111,7 +113,6 @@ class SessionScreenTest {
                             onLogOut = { tapped += "logOut" },
                             onUseAnotherAccount = { tapped += "anotherAccount" },
                             signedIn = { name, modifier ->
-                                val expenses = FakeExpenseRepository()
                                 SignedInScreen(name, expenses, { tapped += "logOut" }, modifier)
                             },
                         )
@@ -415,15 +416,16 @@ class SessionScreenTest {
     }
 
     /**
-     * Checks that the screen after login shows the name and can log out.
+     * Checks that the expense list comes first after login, and that the avatar's menu logs out.
      *
-     * @throws AssertionError if the name is missing or the button does nothing.
+     * @throws AssertionError if the list is missing or "Log out" does nothing.
      */
     @Test
-    fun auth6_afterLoginTheNameIsShownAndLogOutLogsOut() {
+    fun auth6_afterLoginTheListIsShownAndItsMenuLogsOut() {
         show(SessionState.LoggedIn("Asha"))
 
-        assertHeading("Hello, Asha")
+        assertHeading("Expenses")
+        rule.onNodeWithContentDescription("Account menu").performClick()
         text("Log out").performClick()
 
         assertEquals(listOf("logOut"), tapped)

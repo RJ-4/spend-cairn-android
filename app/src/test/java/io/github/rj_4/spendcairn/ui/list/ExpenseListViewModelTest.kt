@@ -1,0 +1,405 @@
+package io.github.rj_4.spendcairn.ui.list
+
+import io.github.rj_4.spendcairn.data.ApiFailure
+import io.github.rj_4.spendcairn.data.ApiResult
+import io.github.rj_4.spendcairn.data.Category
+import io.github.rj_4.spendcairn.data.ExpenseFilter
+import io.github.rj_4.spendcairn.data.ExpensePage
+import io.github.rj_4.spendcairn.data.FakeExpenseRepository
+import io.github.rj_4.spendcairn.data.ListPeriod
+import io.github.rj_4.spendcairn.data.madeUpExpense
+import io.github.rj_4.spendcairn.data.madeUpPage
+import java.math.BigDecimal
+import java.time.LocalDate
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+
+/** Two made-up expenses of different days. */
+private val LUNCH = madeUpExpense("lunch")
+private val RENT = madeUpExpense("rent").copy(date = LocalDate.of(2026, 12, 1))
+
+/** Tests what the expense list asks the server for and what it then shows. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ExpenseListViewModelTest {
+    private val expenses = FakeExpenseRepository()
+
+    /** Every request for a page: the filter, and the page before for a further one. */
+    private val asked = mutableListOf<Pair<ExpenseFilter, ExpensePage?>>()
+
+    /** What the server answers. A test replaces it. */
+    private var answer: (ExpenseFilter, ExpensePage?) -> ApiResult<ExpensePage> =
+        { _, _ -> ApiResult.Success(madeUpPage(LUNCH)) }
+
+    /** Runs the ViewModel's coroutines on test time, and records the requests. Throws no exceptions. */
+    @Before
+    fun setMain() {
+        Dispatchers.setMain(StandardTestDispatcher())
+        expenses.onList = { filter, after ->
+            asked += filter to after
+            answer(filter, after)
+        }
+    }
+
+    /** Restores the main dispatcher. Throws no exceptions. */
+    @After
+    fun resetMain() = Dispatchers.resetMain()
+
+    /**
+     * Creates the ViewModel, as showing the list does, and lets it finish.
+     *
+     * Throws no exceptions.
+     *
+     * @return the ViewModel.
+     */
+    private fun TestScope.open(): ExpenseListViewModel {
+        val viewModel = ExpenseListViewModel(expenses)
+        advanceUntilIdle()
+        return viewModel
+    }
+
+    /**
+     * Gets the loaded list.
+     *
+     * @return what the list shows.
+     * @throws ClassCastException if it is loading or failed.
+     */
+    private fun ExpenseListViewModel.loaded() = state.value.content as ListContent.Loaded
+
+    /**
+     * Chooses a filter on the filter screen and shows it.
+     *
+     * Throws no exceptions.
+     *
+     * @param viewModel the ViewModel.
+     * @param filter what to choose.
+     */
+    private fun TestScope.show(viewModel: ExpenseListViewModel, filter: ExpenseFilter) {
+        viewModel.openFilter()
+        viewModel.editFilter(filter)
+        viewModel.applyFilter()
+        advanceUntilIdle()
+    }
+
+    /**
+     * The list first asks for the current month with all categories.
+     *
+     * @throws AssertionError if it asks for something else.
+     */
+    @Test
+    fun list1_opensOnTheCurrentMonth() = runTest {
+        val viewModel = open()
+
+        assertEquals(listOf<Pair<ExpenseFilter, ExpensePage?>>(ExpenseFilter() to null), asked)
+        assertEquals(ListPeriod.CURRENT_MONTH, viewModel.state.value.filter.period)
+        assertEquals(listOf(LUNCH), viewModel.loaded().expenses)
+    }
+
+    /**
+     * The totals are the server's, also when the loaded expenses add up to something else.
+     *
+     * @throws AssertionError if a total was calculated.
+     */
+    @Test
+    fun list3_theTotalsAreTheServers() = runTest {
+        val viewModel = open()
+
+        assertEquals(BigDecimal("52423.50"), viewModel.loaded().latest.totals.myExpenseAmount)
+    }
+
+    /**
+     * A period and categories are asked for together, and only after "Show expenses".
+     *
+     * @throws AssertionError if the request is wrong, or comes too early.
+     */
+    @Test
+    fun list2_periodAndCategoriesAreCombined() = runTest {
+        val viewModel = open()
+        val filter = ExpenseFilter(ListPeriod.LAST_YEAR, setOf(Category.DINING, Category.HEALTH))
+
+        viewModel.openFilter()
+        viewModel.editFilter(filter)
+        advanceUntilIdle()
+        assertEquals(1, asked.size)
+        viewModel.applyFilter()
+        advanceUntilIdle()
+
+        assertEquals(filter to null, asked.last())
+        assertEquals(filter, viewModel.state.value.filter)
+        assertNull(viewModel.state.value.draft)
+    }
+
+    /**
+     * Closing the filter screen leaves the list as it was.
+     *
+     * @throws AssertionError if the filter changes or something is asked for.
+     */
+    @Test
+    fun list2_closingTheFilterScreenChangesNothing() = runTest {
+        val viewModel = open()
+
+        viewModel.openFilter()
+        viewModel.editFilter(ExpenseFilter(ListPeriod.TODAY))
+        viewModel.closeFilter()
+        // A choice that arrives after the screen is closed does not open it again.
+        viewModel.editFilter(ExpenseFilter(ListPeriod.LAST_YEAR))
+        viewModel.applyFilter()
+        advanceUntilIdle()
+
+        assertEquals(ExpenseFilter(), viewModel.state.value.filter)
+        assertNull(viewModel.state.value.draft)
+        assertEquals(1, asked.size)
+    }
+
+    /**
+     * "Clear filters" goes back to the current month and all categories.
+     *
+     * @throws AssertionError if another filter is asked for.
+     */
+    @Test
+    fun list1_clearingTheFiltersReturnsToTheCurrentMonth() = runTest {
+        val viewModel = open()
+        show(viewModel, ExpenseFilter(ListPeriod.TODAY, setOf(Category.TRAVEL)))
+
+        viewModel.clearFilters()
+        advanceUntilIdle()
+
+        assertEquals(ExpenseFilter() to null, asked.last())
+        assertEquals(ExpenseFilter(), viewModel.state.value.filter)
+    }
+
+    /**
+     * The next page is added to the list, and its totals are then shown.
+     *
+     * @throws AssertionError if the page before is not passed on, or the list is wrong.
+     */
+    @Test
+    fun list4_theNextPageIsAddedAfterTheLoadedOnes() = runTest {
+        val first = madeUpPage(LUNCH, nextCursor = "made-up-cursor")
+        val second = madeUpPage(RENT, mine = "52000.00")
+        answer = { _, after -> ApiResult.Success(if (after == null) first else second) }
+        val viewModel = open()
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+
+        assertEquals(ExpenseFilter() to first, asked.last())
+        assertEquals(listOf(LUNCH, RENT), viewModel.loaded().expenses)
+        assertEquals(second, viewModel.loaded().latest)
+    }
+
+    /**
+     * A page is asked for once, and nothing is asked for after the last one.
+     *
+     * @throws AssertionError if there are more requests.
+     */
+    @Test
+    fun list4_noPageIsAskedForTwiceOrAfterTheLastOne() = runTest {
+        answer = { _, after ->
+            ApiResult.Success(
+                if (after == null) madeUpPage(LUNCH, nextCursor = "made-up-cursor") else madeUpPage(RENT),
+            )
+        }
+        val viewModel = open()
+
+        viewModel.loadMore()
+        viewModel.loadMore()
+        advanceUntilIdle()
+        viewModel.loadMore()
+        viewModel.retryMore()
+        advanceUntilIdle()
+
+        assertEquals(2, asked.size)
+    }
+
+    /**
+     * A next page that fails keeps the loaded expenses, waits for Retry and then arrives.
+     *
+     * @throws AssertionError if the list is lost, or the page is asked for by itself.
+     */
+    @Test
+    fun list4_aFailedNextPageCanBeRetried() = runTest {
+        val first = madeUpPage(LUNCH, nextCursor = "made-up-cursor")
+        var online = false
+        answer = { _, after ->
+            when {
+                after == null -> ApiResult.Success(first)
+                online -> ApiResult.Success(madeUpPage(RENT))
+                else -> ApiResult.Failure(ApiFailure.NoConnection)
+            }
+        }
+        val viewModel = open()
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertEquals(ApiFailure.NoConnection, viewModel.loaded().moreFailure)
+        assertEquals(listOf(LUNCH), viewModel.loaded().expenses)
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertEquals(2, asked.size)
+
+        online = true
+        viewModel.retryMore()
+        advanceUntilIdle()
+
+        assertEquals(ExpenseFilter() to first, asked.last())
+        assertEquals(listOf(LUNCH, RENT), viewModel.loaded().expenses)
+        assertNull(viewModel.loaded().moreFailure)
+    }
+
+    /**
+     * An expense that comes again on a later page, after its date was edited elsewhere, is shown
+     * once. The list on the screen could not show it twice.
+     *
+     * @throws AssertionError if it is in the list twice.
+     */
+    @Test
+    fun list4_anExpenseThatComesAgainIsShownOnce() = runTest {
+        answer = { _, after ->
+            ApiResult.Success(
+                if (after == null) {
+                    madeUpPage(LUNCH, nextCursor = "made-up-cursor")
+                } else {
+                    madeUpPage(LUNCH, RENT)
+                },
+            )
+        }
+        val viewModel = open()
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+
+        assertEquals(listOf(LUNCH, RENT), viewModel.loaded().expenses)
+    }
+
+    /**
+     * A late answer for the old filter does not replace the answer for the new one.
+     *
+     * @throws AssertionError if the old expenses or totals show.
+     */
+    @Test
+    fun list2_aLateAnswerForAnOldFilterNeverReplacesTheNewOne() = runTest {
+        val late = CompletableDeferred<Unit>()
+        expenses.onList = { filter, _ ->
+            if (filter == ExpenseFilter()) {
+                late.await()
+                ApiResult.Success(madeUpPage(LUNCH))
+            } else {
+                ApiResult.Success(madeUpPage(RENT, mine = "18000.00"))
+            }
+        }
+        val viewModel = open()
+
+        show(viewModel, ExpenseFilter(categories = setOf(Category.RENT_HOME)))
+        late.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf(RENT), viewModel.loaded().expenses)
+        assertEquals(BigDecimal("18000.00"), viewModel.loaded().latest.totals.myExpenseAmount)
+    }
+
+    /**
+     * A next page that arrives after the filter changed is not added to the new list.
+     *
+     * @throws AssertionError if it is.
+     */
+    @Test
+    fun list4_aLateNextPageNeverReachesANewList() = runTest {
+        val late = CompletableDeferred<Unit>()
+        expenses.onList = { filter, after ->
+            when {
+                after != null -> {
+                    late.await()
+                    ApiResult.Success(madeUpPage(madeUpExpense("old")))
+                }
+                filter == ExpenseFilter() ->
+                    ApiResult.Success(madeUpPage(LUNCH, nextCursor = "made-up-cursor"))
+                else -> ApiResult.Success(madeUpPage(RENT))
+            }
+        }
+        val viewModel = open()
+        viewModel.loadMore()
+        advanceUntilIdle()
+
+        show(viewModel, ExpenseFilter(ListPeriod.CURRENT_YEAR))
+        late.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf(RENT), viewModel.loaded().expenses)
+    }
+
+    /**
+     * After a change of an expense the list is loaded again, and until then no old total shows.
+     *
+     * @throws AssertionError if it is not asked for again, or old data stays.
+     */
+    @Test
+    fun exp9_loadsAgainAfterAChange() = runTest {
+        val viewModel = open()
+        val saved = CompletableDeferred<Unit>()
+        expenses.onList = { _, _ ->
+            saved.await()
+            ApiResult.Success(madeUpPage(LUNCH, RENT, mine = "70423.50"))
+        }
+
+        expenses.changes.value++
+        advanceUntilIdle()
+        assertEquals(ListContent.Loading, viewModel.state.value.content)
+        saved.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf(LUNCH, RENT), viewModel.loaded().expenses)
+        assertEquals(BigDecimal("70423.50"), viewModel.loaded().latest.totals.myExpenseAmount)
+    }
+
+    /**
+     * A change keeps the filter that the user chose.
+     *
+     * @throws AssertionError if another filter is asked for.
+     */
+    @Test
+    fun exp9_loadsAgainWithTheChosenFilter() = runTest {
+        val viewModel = open()
+        val filter = ExpenseFilter(ListPeriod.TODAY, setOf(Category.DINING))
+        show(viewModel, filter)
+
+        expenses.changes.value++
+        advanceUntilIdle()
+
+        assertEquals(filter to null, asked.last())
+        assertEquals(3, asked.size)
+    }
+
+    /**
+     * Without a connection the list says so, and Retry asks again.
+     *
+     * @throws AssertionError if the failure is lost or Retry does nothing.
+     */
+    @Test
+    fun app3_withoutAConnectionRetryAsksAgain() = runTest {
+        answer = { _, _ -> ApiResult.Failure(ApiFailure.NoConnection) }
+        val viewModel = open()
+        assertEquals(ListContent.Failed(ApiFailure.NoConnection), viewModel.state.value.content)
+        // There is no next page to ask for.
+        viewModel.loadMore()
+        viewModel.retryMore()
+
+        answer = { _, _ -> ApiResult.Success(madeUpPage(LUNCH)) }
+        viewModel.retry()
+        advanceUntilIdle()
+
+        assertEquals(listOf(LUNCH), viewModel.loaded().expenses)
+        assertEquals(2, asked.size)
+    }
+}

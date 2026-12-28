@@ -6,7 +6,7 @@ Instructions for coding agents working on `spend-cairn-android`, the Android app
 
 ## Status and layout
 
-The theme, login, and the data layer for expenses. After login a temporary screen shows the name and "Log out". The expense list and form are not built yet.
+The theme, login, the data layer for expenses, and the expense list with its filters, which is the first screen after login. The expense form is not built yet.
 
 All code is in `app/`, package `io.github.rj_4.spendcairn`:
 
@@ -15,6 +15,7 @@ All code is in `app/`, package `io.github.rj_4.spendcairn`:
 | `java/.../data/` | Retrofit interfaces and repositories, the encrypted token store, Google sign-in, the expense models (`Expenses.kt`), amounts (`Amounts.kt`) and the date in India (`Dates.kt`) |
 | `java/.../ui/session/` | `SessionViewModel` and `SessionState` (login, logout, the privacy notice and what blocks the app) and their screens |
 | `java/.../ui/signedin/` | What a user who is in sees. `ExpenseScreens` switches between the list and the expense form. |
+| `java/.../ui/list/` | The expense list, its filter screen and date picker, and `ExpenseListViewModel`. Its texts are in `res/values/strings_list.xml`. |
 | `java/.../ui/expense/` | What the expense screens share: names, icons and stone colours of categories and payment modes, and the category badge |
 | `java/.../ui/theme/` | Taxi colours and fonts |
 | `res/xml/network_security_config.xml` | HTTPS only. `app/src/debug/` replaces it so the test version can reach the PC. |
@@ -77,6 +78,7 @@ Section 9 of the design explains these.
 - If a picture and the specification disagree about what the app does, the specification wins.
 - Every screen must work in light and dark mode, with larger text and with TalkBack. Colour is never the only signal (UX-1, UX-2).
 - To compare screenshots with the pictures, give the emulator the design's size of 360 x 800 dp: `adb shell wm size 720x1600` and `adb shell wm density 320`, and `reset` afterwards.
+- From font scale 1.3 (`LARGE_TEXT`), put what stands side by side under each other, or words break in the middle.
 - Compose never makes a line lower than its font, whatever `lineHeight` says. Laila is 1.55 em high and the design's headings 1.15 to 1.25, so make the space around a heading smaller.
 
 ## Testing
@@ -84,6 +86,7 @@ Section 9 of the design explains these.
 - Unit tests for ViewModels and for converting and showing amounts.
 - Composables do not count towards the 80% coverage, because UI tests check them on an emulator. ViewModels, repositories and amount handling do count.
 - The lambdas inside a composable are not left out by the annotation filter. `*Screen.kt` anywhere under `ui/` is left out already. Another file that only holds a screen or a drawing needs its own line under `kover` in `app/build.gradle.kts`, with the reason.
+- For screenshots of made-up states, use a temporary instrumented test, install both APKs and run it with `adb shell am instrument`. `connectedDebugAndroidTest` uninstalls the app, and the pictures with it.
 - A UI test that changes a screen's state also changes what the app would, such as the number of paragraphs. A crash showed only then.
 - CI runs the UI tests on the managed device `pipeline` (API 34), so they must pass there as well as on your emulator.
 - UI tests for adding, editing and filtering expenses.
