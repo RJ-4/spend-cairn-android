@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Expense list -->
+    <string name="list_title">Expenses</string>
+    <string name="list_account_menu">Account menu</string>
+    <string name="list_open">Open</string>
+    <string name="list_change_filters">Change filters</string>
+    <string name="list_all_categories">All categories</string>
+    <plurals name="list_categories">
+        <item quantity="one">%d category</item>
+        <item quantity="other">%d categories</item>
+    </plurals>
+    <string name="list_my_expenses">My expenses</string>
+    <string name="list_total_paid">Total paid</string>
+    <string name="list_pending_back">Pending back</string>
+    <!-- %1$s is the short name of the day of the week. -->
+    <string name="list_today">Today, %1$s</string>
+    <string name="list_yesterday">Yesterday, %1$s</string>
+    <string name="list_category_and_mode">%1$s, %2$s</string>
+    <string name="list_row_pending">%1$s pending back</string>
+    <!-- Under the user's own expense: what was paid. -->
+    <string name="list_row_of">of %1$s</string>
+    <string name="list_month_title">No expenses this month</string>
+    <string name="list_month_text">Add one with the button below.</string>
+    <string name="list_none_title">No expenses found</string>
+    <string name="list_none_text">Nothing matches these filters.</string>
+    <string name="list_clear_filters">Clear filters</string>
+    <string name="list_more_no_connection">No connection. The older expenses were not loaded.</string>
+    <string name="list_more_failed">The older expenses could not be loaded.</string>
+
+    <!-- Filter screen -->
+    <string name="filter_title">Filter expenses</string>
+    <string name="filter_clear">Clear</string>
+    <string name="filter_period">Period</string>
+    <string name="filter_categories">Categories</string>
+    <string name="filter_show">Show expenses</string>
+    <string name="period_today">Today</string>
+    <string name="period_current_month">Current month</string>
+    <string name="period_current_year">Current year</string>
+    <string name="period_last_year">Last year</string>
+    <string name="period_last_12_months">Last 12 months</string>
+    <string name="period_current_financial_year">Current financial year</string>
+    <string name="period_last_financial_year">Last financial year</string>
+    <string name="period_custom">Custom dates</string>
+    <string name="dates_none">No days chosen yet</string>
+    <!-- %1$s is the first day. -->
+    <string name="dates_from">From %1$s</string>
+    <string name="dates_use">Use these dates</string>
+    <string name="dates_choose">Choose a first and a last day</string>
+</resources>

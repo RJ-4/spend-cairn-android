@@ -25,10 +25,10 @@ import androidx.compose.ui.unit.dp
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 
 /**
- * A screen with a pile of stones, a heading, a few words and at most two buttons, as `notopen.png`,
+ * A screen with a pile of stones, a heading, a few words and at most one button, as `notopen.png`,
  * `update.png` and `noconn.png` in the design.
  *
- * The picture and text scroll, and the buttons stay at the bottom, so that everything can be
+ * The picture and text scroll, and the button stays at the bottom, so that everything can be
  * reached with the largest text.
  *
  * Throws no exceptions.
@@ -39,8 +39,6 @@ import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
  * @param modifier changes the size or place of the screen.
  * @param button text of the button, or `null` for a screen without one.
  * @param onClick called when the user taps the button.
- * @param second text of a second, outlined button, or `null` for none.
- * @param onSecond called when the user taps the second button.
  */
 @Composable
 internal fun MessageScreen(
@@ -50,8 +48,6 @@ internal fun MessageScreen(
     modifier: Modifier = Modifier,
     button: String? = null,
     onClick: () -> Unit = {},
-    second: String? = null,
-    onSecond: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -88,6 +84,5 @@ internal fun MessageScreen(
             }
         }
         if (button != null) FootButton(button, onClick)
-        if (second != null) FootButton(second, onSecond, outlined = true)
     }
 }

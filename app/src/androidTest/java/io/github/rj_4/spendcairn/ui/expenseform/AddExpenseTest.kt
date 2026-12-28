@@ -64,7 +64,7 @@ import org.junit.Test
 private const val MORE = "Paid less, shared it, category or notes"
 
 /**
- * Tests adding an expense: from the button of the signed-in screen, through the form, to what
+ * Tests adding an expense: from the add button of the list, through the form, to what
  * reaches the repository. The repository is a fake that stores as the server does.
  */
 class AddExpenseTest {
@@ -98,7 +98,7 @@ class AddExpenseTest {
         rule.setContent {
             Box(Modifier.height(480.dp).consumeWindowInsets(WindowInsets.safeDrawing)) { screen() }
         }
-        tap("Add expense")
+        tapAdd()
     }
 
     /**
@@ -120,7 +120,7 @@ class AddExpenseTest {
     /** Shows the signed-in screen and opens the form. Throws no exceptions. */
     private fun openForm() {
         rule.setContent(screen)
-        tap("Add expense")
+        tapAdd()
     }
 
     /**
@@ -141,6 +141,15 @@ class AddExpenseTest {
      */
     private fun tap(text: String) {
         node(text).performClick()
+    }
+
+    /**
+     * Taps the add button of the list, which has a sign and no words.
+     *
+     * @throws AssertionError if it is not there.
+     */
+    private fun tapAdd() {
+        rule.onNodeWithContentDescription("Add expense").performClick()
     }
 
     /**
@@ -166,13 +175,13 @@ class AddExpenseTest {
     }
 
     /**
-     * Checks that the form is closed and the signed-in screen is back.
+     * Checks that the form is closed and the list is back.
      *
      * @throws AssertionError if the form is still there.
      */
     private fun assertFormClosed() {
         rule.waitForIdle()
-        node("Hello, Asha").assertIsDisplayed()
+        node("Expenses").assertIsDisplayed()
     }
 
     /**
@@ -489,7 +498,7 @@ class AddExpenseTest {
         tap("Save expense")
         assertFormClosed()
 
-        tap("Add expense")
+        tapAdd()
 
         node("Prepaid card").performScrollTo().assertIsSelected()
         node("UPI").assertIsNotSelected()
@@ -507,7 +516,7 @@ class AddExpenseTest {
         rule.onNodeWithContentDescription("Close").performClick()
         assertFormClosed()
 
-        tap("Add expense")
+        tapAdd()
         rule.onAllNodesWithText("Made-up auto ride").fetchSemanticsNodes().also {
             assertEquals(0, it.size)
         }

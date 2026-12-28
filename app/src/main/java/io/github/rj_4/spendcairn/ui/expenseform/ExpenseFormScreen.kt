@@ -25,8 +25,6 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SelectableDates
@@ -69,16 +67,16 @@ import io.github.rj_4.spendcairn.data.PaymentModeStore
 import io.github.rj_4.spendcairn.data.RepaymentStatus
 import io.github.rj_4.spendcairn.data.formatAmount
 import io.github.rj_4.spendcairn.ui.expense.CategoryBadge
+import io.github.rj_4.spendcairn.ui.expense.DAY_AND_MONTH
+import io.github.rj_4.spendcairn.ui.expense.ScreenHeader
+import io.github.rj_4.spendcairn.ui.expense.WHOLE_DATE
+import io.github.rj_4.spendcairn.ui.expense.dateFromPicker
 import io.github.rj_4.spendcairn.ui.expense.label
+import io.github.rj_4.spendcairn.ui.expense.toPickerMillis
 import io.github.rj_4.spendcairn.ui.session.FootButton
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 import java.time.Clock
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-/** Milliseconds of one day, in which the date picker counts. */
-private const val DAY_MILLIS = 86_400_000L
 
 /**
  * The form for a new expense, connected to its ViewModel. It takes the back button, so that a
@@ -161,7 +159,7 @@ internal fun ExpenseFormScreen(
             .background(colors.bg)
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        FormHeader(onClose, enabled = !state.saving)
+        ScreenHeader(stringResource(R.string.add_expense), onClose, enabled = !state.saving)
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -186,41 +184,6 @@ internal fun ExpenseFormScreen(
                 onSave()
             },
             enabled = !state.saving,
-        )
-    }
-}
-
-/**
- * The close button and the heading.
- *
- * Throws no exceptions.
- *
- * @param onClose called when the user closes the form.
- * @param enabled whether the form can be closed.
- */
-@Composable
-private fun FormHeader(onClose: () -> Unit, enabled: Boolean) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp),
-    ) {
-        // Without a tint of its own, the sign takes the button's colour, faded while it is disabled.
-        IconButton(
-            onClick = onClose,
-            enabled = enabled,
-            colors = IconButtonDefaults.iconButtonColors(contentColor = TaxiTheme.colors.ink),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_close),
-                contentDescription = stringResource(R.string.close),
-                modifier = Modifier.size(22.dp),
-            )
-        }
-        Text(
-            text = stringResource(R.string.add_expense),
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp),
-            color = TaxiTheme.colors.ink,
-            modifier = Modifier.padding(start = 6.dp).semantics { heading() },
         )
     }
 }
@@ -447,7 +410,7 @@ private fun DateChoice(
     )
     if (picking) {
         val picker = rememberDatePickerState(
-            initialSelectedDateMillis = chosen.toEpochDay() * DAY_MILLIS,
+            initialSelectedDateMillis = chosen.toPickerMillis(),
             yearRange = 1900..today.year,
             selectableDates = object : SelectableDates {
                 /**
@@ -459,7 +422,7 @@ private fun DateChoice(
                  * @return `true` for a day that an expense may have.
                  */
                 override fun isSelectableDate(utcTimeMillis: Long) =
-                    canChoose(dayOf(utcTimeMillis), today)
+                    canChoose(dateFromPicker(utcTimeMillis), today)
 
                 /**
                  * Says whether a year of the picker can be tapped.
@@ -477,7 +440,7 @@ private fun DateChoice(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        picker.selectedDateMillis?.let { onChoose(dayOf(it)) }
+                        picker.selectedDateMillis?.let { onChoose(dateFromPicker(it)) }
                         picking = false
                     },
                 ) { Text(stringResource(R.string.dialog_ok)) }
@@ -495,17 +458,6 @@ private fun DateChoice(
 }
 
 /**
- * The day that the date picker means.
- *
- * Throws no exceptions.
- *
- * @param utcMillis a moment of that day in UTC, as the picker counts.
- * @return the day.
- */
-private fun dayOf(utcMillis: Long): LocalDate =
-    LocalDate.ofEpochDay(Math.floorDiv(utcMillis, DAY_MILLIS))
-
-/**
  * A day as the third date button shows it, such as "21 Dec", with the year if it is another one.
  *
  * Throws no exceptions.
@@ -514,9 +466,8 @@ private fun dayOf(utcMillis: Long): LocalDate =
  * @param today the date in India.
  * @return the text.
  */
-private fun dayText(date: LocalDate, today: LocalDate): String = date.format(
-    DateTimeFormatter.ofPattern(if (date.year == today.year) "d MMM" else "d MMM yyyy", Locale.ENGLISH),
-)
+private fun dayText(date: LocalDate, today: LocalDate): String =
+    (if (date.year == today.year) DAY_AND_MONTH else WHOLE_DATE).format(date)
 
 /**
  * The row that shows the chosen category and opens the sheet to choose one (CAT-1).

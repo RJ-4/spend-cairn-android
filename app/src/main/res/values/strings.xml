@@ -45,9 +45,7 @@
         <item quantity="other">Wait %d seconds, then try again.</item>
     </plurals>
 
-    <!-- The temporary screen after login, until Home replaces it -->
-    <string name="logged_in_title">Hello, %1$s</string>
-    <string name="logged_in_text">You can add expenses. Their list will be here in a later version.</string>
+    <!-- In the menu of the avatar, until Profile exists -->
     <string name="log_out">Log out</string>
 
     <!-- The expense form -->
