@@ -402,7 +402,7 @@ class ExpenseListViewModelTest {
         }
         val viewModel = open()
 
-        show(viewModel, ExpenseFilter(categories = setOf(Category.RENT_HOME)))
+        show(viewModel, ExpenseFilter(categories = setOf(Category.OTHER_HOUSEHOLD)))
         late.complete(Unit)
         advanceUntilIdle()
 

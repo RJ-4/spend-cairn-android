@@ -123,7 +123,7 @@
     <string name="category_insurance">Insurance</string>
     <string name="category_education">Education</string>
     <string name="category_travel">Travel</string>
-    <string name="category_rent_home">Rent &amp; home</string>
+    <string name="category_other_household">Other household</string>
     <string name="category_tax_payments">Tax payments</string>
     <string name="category_other">Other</string>
     <string name="mode_upi">UPI</string>

@@ -30,7 +30,7 @@ enum class Category {
     INSURANCE,
     EDUCATION,
     TRAVEL,
-    RENT_HOME,
+    OTHER_HOUSEHOLD,
     TAX_PAYMENTS,
     OTHER,
 }
