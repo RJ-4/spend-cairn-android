@@ -552,4 +552,40 @@ class ExpenseListViewModelTest {
         assertEquals(listOf(LUNCH), viewModel.loaded().expenses)
         assertEquals(2, asked.size)
     }
+
+    /**
+     * A list that Home opens with a category asks for nothing but that (HOME-5).
+     *
+     * @throws AssertionError if another filter is asked for.
+     */
+    @Test
+    fun home5_aListOpenedWithAFilterAsksOnlyForIt() = runTest {
+        val dining = ExpenseFilter(categories = setOf(Category.DINING))
+
+        val viewModel = ExpenseListViewModel(expenses, dining) { today }
+        advanceUntilIdle()
+
+        assertEquals(listOf<Pair<ExpenseFilter, ExpensePage?>>(dining to null), asked)
+        assertEquals(dining, viewModel.state.value.filter)
+    }
+
+    /**
+     * A list that is open already shows the filter that Home gives it, without what was open over
+     * it (HOME-5).
+     *
+     * @throws AssertionError if the old filter or the filter screen stays.
+     */
+    @Test
+    fun home5_anOpenListChangesToTheFilterFromHome() = runTest {
+        val viewModel = open()
+        viewModel.openFilter()
+        val dining = ExpenseFilter(categories = setOf(Category.DINING))
+
+        viewModel.show(dining)
+        advanceUntilIdle()
+
+        assertEquals(dining, viewModel.state.value.filter)
+        assertNull(viewModel.state.value.draft)
+        assertEquals(dining to null, asked.last())
+    }
 }

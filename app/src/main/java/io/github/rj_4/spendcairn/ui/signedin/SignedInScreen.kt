@@ -12,18 +12,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.ExpenseRepository
 import io.github.rj_4.spendcairn.data.paymentModeStore
 import io.github.rj_4.spendcairn.ui.expenseform.AddExpenseRoute
 import io.github.rj_4.spendcairn.ui.expenseform.EditExpenseRoute
+import io.github.rj_4.spendcairn.ui.home.HomeRoute
 import io.github.rj_4.spendcairn.ui.list.ExpenseListRoute
+import io.github.rj_4.spendcairn.ui.list.ExpenseListViewModel
+
+/** Key of the shown screen, Home or the list, in the saved state. */
+private const val TAB_KEY = "tab"
 
 /**
- * Everything a user who is in sees. The screens of the expenses plug in here: the list and the
- * expense form in [ExpenseScreens]. The list is the first screen. Its add button opens the form
- * for a new expense, and a tap on a row the form of that expense.
+ * Everything a user who is in sees. The screens of the expenses plug in here: Home and the list in
+ * [MainTabs], and the expense form over them in [ExpenseScreens]. Home is the first screen. The add
+ * button of the bottom bar opens the form for a new expense, and a tap on a row of the list the
+ * form of that expense.
  *
  * A ViewModel made here or below lives until the user is no longer in.
  *
@@ -31,7 +43,8 @@ import io.github.rj_4.spendcairn.ui.list.ExpenseListRoute
  *
  * @param displayName the user's name.
  * @param expenses the user's expenses, for the screens.
- * @param drafts saved state that keeps what is typed when Android ends the process.
+ * @param drafts saved state that keeps what is typed, and whether Home or the list is shown, when
+ *   Android ends the process. Logout empties it.
  * @param onLogOut called when the user chooses "Log out".
  * @param modifier changes the size or place of the screen.
  */
@@ -45,9 +58,38 @@ fun SignedInScreen(
 ) {
     val context = LocalContext.current
     val paymentModes = remember(context) { paymentModeStore(context) }
+    // Where the ViewModels of Home and of the list live.
+    val owner = checkNotNull(LocalViewModelStoreOwner.current)
     ExpenseScreens(
-        list = { onAdd, onOpen ->
-            ExpenseListRoute(displayName, expenses, onAdd, onOpen, onLogOut, modifier)
+        main = { onAdd, onOpen ->
+            MainTabs(
+                saved = drafts,
+                onAdd = onAdd,
+                home = { bottomBar, showExpenses ->
+                    HomeRoute(
+                        displayName = displayName,
+                        expenses = expenses,
+                        onAdd = onAdd,
+                        onCategory = { filter ->
+                            filterList(owner, expenses, filter)
+                            showExpenses()
+                        },
+                        onLogOut = onLogOut,
+                        bottomBar = bottomBar,
+                        modifier = modifier,
+                    )
+                },
+                list = { bottomBar ->
+                    ExpenseListRoute(
+                        displayName = displayName,
+                        expenses = expenses,
+                        onOpen = onOpen,
+                        onLogOut = onLogOut,
+                        bottomBar = bottomBar,
+                        modifier = modifier,
+                    )
+                },
+            )
         },
         form = { id, onClose ->
             if (id == null) {
@@ -60,23 +102,95 @@ fun SignedInScreen(
 }
 
 /**
- * Shows the list, or the expense form on top of it. A plain state says which one, so no navigation
- * library is needed.
- *
- * The list keeps its ViewModels and its saved state, such as the scroll position, while the form
- * is open. Each opening of the form gets new ViewModels, which are gone when it closes. The back
- * button closes the form, unless the form handles it itself.
+ * Makes the expense list show a filter, for a category that was tapped on Home (HOME-5). The list
+ * may not have been opened yet.
  *
  * Throws no exceptions.
  *
- * @param list the first screen. It calls `onAdd` for a new expense and `onOpen` with the ID of one
- *   to edit.
+ * @param owner where the list's ViewModel lives.
+ * @param expenses the user's expenses.
+ * @param filter which expenses.
+ */
+private fun filterList(
+    owner: ViewModelStoreOwner,
+    expenses: ExpenseRepository,
+    filter: ExpenseFilter,
+) {
+    var opened = false
+    // A new one starts with the filter, so that nothing else is asked for first.
+    val factory = viewModelFactory {
+        initializer {
+            opened = true
+            ExpenseListViewModel(expenses, initial = filter)
+        }
+    }
+    val list = ViewModelProvider(owner, factory)[ExpenseListViewModel::class.java]
+    // One that was just opened is asking for the filter already.
+    if (!opened) list.show(filter)
+}
+
+/**
+ * Home and the expense list, switched by the bottom bar. A plain state says which one. The back
+ * button on the list goes to Home, unless the list has something of its own to close first.
+ *
+ * Each keeps its saved state, such as the scroll position, while the other is shown.
+ *
+ * Which of them is shown is kept in [saved] and not with `rememberSaveable`: after Android ended
+ * the process, that would also come back for another account that logs in.
+ *
+ * Throws no exceptions.
+ *
+ * @param saved saved state that logout empties.
+ * @param onAdd called when the user taps the add button of the bar.
+ * @param home the first screen. It shows `bottomBar` and calls `showExpenses` to go to the list
+ *   with a new filter.
+ * @param list the expense list. It shows `bottomBar`.
+ */
+@Composable
+fun MainTabs(
+    saved: SavedStateHandle,
+    onAdd: () -> Unit,
+    home: @Composable (bottomBar: @Composable () -> Unit, showExpenses: () -> Unit) -> Unit,
+    list: @Composable (bottomBar: @Composable () -> Unit) -> Unit,
+) {
+    // Survives a turned phone, the form and the end of the process, and starts at Home after a
+    // logout.
+    val tabs = remember(saved) { saved.getStateFlow(TAB_KEY, Tab.HOME) }
+    val tab by tabs.collectAsStateWithLifecycle()
+    val kept = rememberSaveableStateHolder()
+    val bottomBar: @Composable () -> Unit = { BottomBar(tab, { saved[TAB_KEY] = it }, onAdd) }
+    // Before the screens, so that theirs, such as closing the filter screen, come first.
+    BackHandler(enabled = tab == Tab.EXPENSES) { saved[TAB_KEY] = Tab.HOME }
+    kept.SaveableStateProvider(tab) {
+        when (tab) {
+            Tab.HOME -> home(bottomBar) {
+                // A new filter starts at the top of the list.
+                kept.removeState(Tab.EXPENSES)
+                saved[TAB_KEY] = Tab.EXPENSES
+            }
+            Tab.EXPENSES -> list(bottomBar)
+        }
+    }
+}
+
+/**
+ * Shows the main screens, or the expense form on top of them. A plain state says which one, so no
+ * navigation library is needed.
+ *
+ * The main screens keep their ViewModels and their saved state, such as the scroll position, while
+ * the form is open. Each opening of the form gets new ViewModels, which are gone when it closes.
+ * The back button closes the form, unless the form handles it itself.
+ *
+ * Throws no exceptions.
+ *
+ * @param main Home and the list. It calls `onAdd` for a new expense and `onOpen` with the ID of
+ *   one to edit.
  * @param form the expense form. Its `id` is `null` for a new expense. It calls `onClose` when it
  *   is done.
  */
 @Composable
 fun ExpenseScreens(
-    list: @Composable (onAdd: () -> Unit, onOpen: (id: String) -> Unit) -> Unit,
+    main: @Composable (onAdd: () -> Unit, onOpen: (id: String) -> Unit) -> Unit,
     form: @Composable (id: String?, onClose: () -> Unit) -> Unit,
 ) {
     // Both survive a turned phone.
@@ -90,8 +204,8 @@ fun ExpenseScreens(
             form(editing, close)
         }
     } else {
-        kept.SaveableStateProvider("list") {
-            list(
+        kept.SaveableStateProvider("main") {
+            main(
                 {
                     editing = null
                     formOpen = true

@@ -51,6 +51,9 @@ import io.github.rj_4.spendcairn.data.apiJson
 import io.github.rj_4.spendcairn.data.madeUpDayTotal
 import io.github.rj_4.spendcairn.data.madeUpExpense
 import io.github.rj_4.spendcairn.data.madeUpPage
+import io.github.rj_4.spendcairn.ui.listTitle
+import io.github.rj_4.spendcairn.ui.signedin.BottomBar
+import io.github.rj_4.spendcairn.ui.signedin.Tab
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -158,9 +161,9 @@ class ExpenseListTest {
                         ExpenseListRoute(
                             displayName = "Asha",
                             expenses = expenses,
-                            onAdd = { tapped += "add" },
                             onOpen = { tapped += "open $it" },
                             onLogOut = { tapped += "logOut" },
+                            bottomBar = { BottomBar(Tab.EXPENSES, {}) { tapped += "add" } },
                             today = today,
                         )
                     }
@@ -561,7 +564,7 @@ class ExpenseListTest {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
 
         rule.onNodeWithText("Dining").assertIsDisplayed()
-        rule.onNodeWithText("Expenses").assertIsDisplayed()
+        rule.onNode(listTitle).assertIsDisplayed()
         assertEquals(2, asked.size)
     }
 

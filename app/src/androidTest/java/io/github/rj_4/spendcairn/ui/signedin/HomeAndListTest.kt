@@ -1,0 +1,234 @@
+package io.github.rj_4.spendcairn.ui.signedin
+
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.SavedStateHandle
+import io.github.rj_4.spendcairn.data.ApiResult
+import io.github.rj_4.spendcairn.data.Category
+import io.github.rj_4.spendcairn.data.ExpenseFilter
+import io.github.rj_4.spendcairn.data.FakeExpenseRepository
+import io.github.rj_4.spendcairn.data.ListPeriod
+import io.github.rj_4.spendcairn.data.SummaryFilter
+import io.github.rj_4.spendcairn.data.SummaryPeriod
+import io.github.rj_4.spendcairn.data.madeUpExpense
+import io.github.rj_4.spendcairn.data.madeUpPage
+import io.github.rj_4.spendcairn.data.madeUpSummary
+import io.github.rj_4.spendcairn.ui.WithoutKeyboard
+import io.github.rj_4.spendcairn.ui.listTitle
+import io.github.rj_4.spendcairn.ui.openExpenses
+import io.github.rj_4.spendcairn.ui.tab
+import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+
+/** Tests Home and the expense list together: the bottom bar, Back, and a tap on a category. */
+class HomeAndListTest {
+    /** Draws composables in an empty activity. */
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val expenses = FakeExpenseRepository()
+
+    /** Saved state, which outlives a turned phone as in the app. */
+    private val drafts = SavedStateHandle()
+
+    /** Every filter that the list asked for. */
+    private val listed = mutableListOf<ExpenseFilter>()
+
+    /** Every period that Home asked for. */
+    private val summaries = mutableListOf<SummaryFilter>()
+
+    private val screen: @Composable () -> Unit = {
+        WithoutKeyboard { TaxiTheme { SignedInScreen("Asha", expenses, drafts, {}) } }
+    }
+
+    /** Lets the server answer both screens. Throws no exceptions. */
+    @Before
+    fun answer() {
+        expenses.onSummary = { filter ->
+            summaries += filter
+            ApiResult.Success(madeUpSummary())
+        }
+        expenses.onList = { filter, _ ->
+            listed += filter
+            ApiResult.Success(madeUpPage(madeUpExpense()))
+        }
+    }
+
+    /**
+     * Taps the row of a category's stone on Home.
+     *
+     * @param name the category's name.
+     * @throws AssertionError if there is no such stone.
+     */
+    private fun tapStone(name: String) {
+        rule.onNode(hasText(name) and hasClickAction()).performScrollTo().performClick()
+    }
+
+    /**
+     * Presses the phone's back button.
+     *
+     * Throws no exceptions.
+     */
+    private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+
+    /**
+     * The app opens on Home and asks for no list. The bar goes to the list and back.
+     *
+     * @throws AssertionError if another screen shows.
+     */
+    @Test
+    fun home1_theAppOpensOnHomeAndTheBarSwitches() {
+        rule.setContent(screen)
+
+        rule.onNode(tab("Home")).assertIsSelected()
+        rule.onNodeWithText("December 2026").assertIsDisplayed()
+        assertEquals(emptyList<ExpenseFilter>(), listed)
+
+        rule.openExpenses()
+        rule.onNode(listTitle).assertIsDisplayed()
+        rule.onNode(tab("Expenses")).assertIsSelected()
+        rule.onNode(tab("Home")).performClick()
+
+        rule.onNodeWithText("December 2026").assertIsDisplayed()
+    }
+
+    /**
+     * Back on the list goes to Home, after it has closed the list's filter screen.
+     *
+     * @throws AssertionError if Back does something else.
+     */
+    @Test
+    fun home1_backOnTheListGoesHome() {
+        rule.setContent(screen)
+        rule.openExpenses()
+        rule.onNodeWithText("Current month").performClick()
+        rule.onNodeWithText("Show expenses").assertIsDisplayed()
+
+        back()
+        rule.onNode(listTitle).assertIsDisplayed()
+        back()
+
+        rule.onNode(tab("Home")).assertIsSelected()
+        rule.onNodeWithText("December 2026").assertIsDisplayed()
+    }
+
+    /**
+     * The add button of the bar opens the form over either screen, which comes back after it.
+     *
+     * @throws AssertionError if the form or the screen is missing.
+     */
+    @Test
+    fun exp1_theAddButtonOpensTheFormOverEitherScreen() {
+        rule.setContent(screen)
+
+        rule.onNodeWithContentDescription("Add expense").performClick()
+        rule.onNodeWithText("Save expense").assertIsDisplayed()
+        back()
+        rule.onNode(tab("Home")).assertIsSelected()
+
+        rule.openExpenses()
+        rule.onNodeWithContentDescription("Add expense").performClick()
+        rule.onNodeWithText("Save expense").assertIsDisplayed()
+        back()
+
+        rule.onNode(listTitle).assertIsDisplayed()
+    }
+
+    /**
+     * A tap on a category opens the list with the current month and that category, and nothing
+     * else is asked for. So does a second tap on another one, when the list exists already.
+     *
+     * @throws AssertionError if the list asks for something else.
+     */
+    @Test
+    fun home5_tappingACategoryOpensTheListWithItAndTheSamePeriod() {
+        rule.setContent(screen)
+
+        tapStone("Groceries")
+
+        rule.onNode(listTitle).assertIsDisplayed()
+        rule.onNodeWithText("Current month").assertIsDisplayed()
+        rule.onNodeWithText("Groceries").assertIsDisplayed()
+        val groceries = ExpenseFilter(ListPeriod.CURRENT_MONTH, setOf(Category.GROCERIES))
+        assertEquals(listOf(groceries), listed)
+
+        back()
+        tapStone("Other")
+
+        rule.onNode(listTitle).assertIsDisplayed()
+        val other = ExpenseFilter(ListPeriod.CURRENT_MONTH, setOf(Category.OTHER))
+        assertEquals(listOf(groceries, other), listed)
+    }
+
+    /**
+     * From an earlier period the list gets the days of Home's answer. Back returns to Home, which
+     * still shows that period.
+     *
+     * @throws AssertionError if the days or the period are wrong.
+     */
+    @Test
+    fun home5_mon10_anEarlierPeriodOpensTheListWithTheSameDays() {
+        val november = madeUpSummary().copy(
+            from = LocalDate.of(2026, 11, 1),
+            to = LocalDate.of(2026, 11, 30),
+        )
+        expenses.onSummary = { filter ->
+            summaries += filter
+            ApiResult.Success(if (filter.back == 1) november else madeUpSummary())
+        }
+        rule.setContent(screen)
+        rule.onNodeWithContentDescription("Previous period").performClick()
+
+        tapStone("Groceries")
+
+        assertEquals(
+            listOf(
+                ExpenseFilter(
+                    ListPeriod.CUSTOM,
+                    setOf(Category.GROCERIES),
+                    november.from,
+                    november.to,
+                ),
+            ),
+            listed,
+        )
+        rule.onNodeWithText("1 Nov - 30 Nov 2026").assertIsDisplayed()
+
+        back()
+
+        rule.onNodeWithText("November 2026").assertIsDisplayed()
+        assertEquals(SummaryFilter(SummaryPeriod.CURRENT_MONTH, back = 1), summaries.last())
+        assertEquals(2, summaries.size)
+    }
+
+    /**
+     * The chosen screen stays when the screen is made again, as when the phone is turned.
+     *
+     * @throws AssertionError if Home comes back.
+     */
+    @Test
+    fun app3_theListStaysWhenTheScreenIsTurned() {
+        rule.setContent(screen)
+        rule.openExpenses()
+        rule.waitForIdle()
+
+        rule.activityRule.scenario.recreate()
+        rule.activityRule.scenario.onActivity { it.setContent(content = screen) }
+
+        rule.onNode(listTitle).assertIsDisplayed()
+    }
+}

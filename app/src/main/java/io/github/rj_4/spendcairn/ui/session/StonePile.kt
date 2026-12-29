@@ -106,7 +106,7 @@ internal fun StonePile(pile: Pile, ground: Boolean, modifier: Modifier = Modifie
  * @param seed number that picks the shape.
  * @return a closed path that starts at the left edge.
  */
-private fun stonePath(w: Float, h: Float, seed: Int): Path {
+internal fun stonePath(w: Float, h: Float, seed: Int): Path {
     val a = (seed * 37 % 17) / 100f
     val b = (seed * 53 % 19) / 100f
     return Path().apply {

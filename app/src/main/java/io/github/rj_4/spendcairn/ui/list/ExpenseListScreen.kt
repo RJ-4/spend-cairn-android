@@ -3,7 +3,6 @@ package io.github.rj_4.spendcairn.ui.list
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -27,22 +25,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -66,6 +56,7 @@ import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.ExpenseTotals
 import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.data.formatAmount
+import io.github.rj_4.spendcairn.ui.expense.AccountMenu
 import io.github.rj_4.spendcairn.ui.expense.CategoryBadge
 import io.github.rj_4.spendcairn.ui.expense.LoadFailed
 import io.github.rj_4.spendcairn.ui.expense.Message
@@ -83,12 +74,8 @@ internal const val LARGE_TEXT = 1.3f
 /** Below this height, the filters and totals scroll with the list, or little of it would be seen. */
 private val LOW_SCREEN = 560.dp
 
-/** The uneven round shapes of the avatar and the add button, as `.av` and `.plus` in the design. */
-private val AvatarShape = RoundedCornerShape(19.dp, 16.dp, 20.dp, 15.dp)
-private val AddShape = RoundedCornerShape(28.dp, 24.dp, 28.dp, 23.dp)
-
 /**
- * The expense list, as `list.png` in the design, without the tabs, whose screens do not exist yet.
+ * The expense list, as `list.png` in the design.
  *
  * Throws no exceptions.
  *
@@ -100,9 +87,9 @@ private val AddShape = RoundedCornerShape(28.dp, 24.dp, 28.dp, 23.dp)
  * @param onRetry called to ask for the first page again.
  * @param onLoadMore called when the end of the loaded expenses comes into view.
  * @param onRetryMore called to ask for a next page again.
- * @param onAdd called when the user taps the add button.
  * @param onOpen called with the ID of the expense that the user taps.
  * @param onLogOut called when the user chooses "Log out".
+ * @param bottomBar the bar under the list.
  * @param modifier changes the size or place of the screen.
  */
 @Composable
@@ -115,9 +102,9 @@ internal fun ExpenseListScreen(
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onRetryMore: () -> Unit,
-    onAdd: () -> Unit,
     onOpen: (id: String) -> Unit,
     onLogOut: () -> Unit,
+    bottomBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val largeText = LocalDensity.current.fontScale >= LARGE_TEXT
@@ -160,7 +147,7 @@ internal fun ExpenseListScreen(
                 }
             }
         }
-        AddBar(onAdd)
+        bottomBar()
     }
 }
 
@@ -174,9 +161,6 @@ internal fun ExpenseListScreen(
  */
 @Composable
 private fun Header(initial: String, onLogOut: () -> Unit) {
-    val colors = TaxiTheme.colors
-    var open by remember { mutableStateOf(false) }
-    val menu = stringResource(R.string.list_account_menu)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 6.dp),
@@ -184,42 +168,10 @@ private fun Header(initial: String, onLogOut: () -> Unit) {
         Text(
             text = stringResource(R.string.list_title),
             style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, lineHeight = 1.2.em),
-            color = colors.ink,
+            color = TaxiTheme.colors.ink,
             modifier = Modifier.weight(1f).padding(start = 12.dp).semantics { heading() },
         )
-        Box(Modifier.padding(end = 6.dp)) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clickable(onClickLabel = menu, role = Role.Button) { open = true }
-                    .semantics { contentDescription = menu },
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(36.dp).background(colors.act, AvatarShape),
-                ) {
-                    // A picture of a letter: it keeps the size of its circle.
-                    Text(
-                        text = initial,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontSize = with(LocalDensity.current) { 15.dp.toSp() },
-                            lineHeight = 1.em,
-                        ),
-                        color = colors.on,
-                    )
-                }
-            }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.log_out)) },
-                    onClick = {
-                        open = false
-                        onLogOut()
-                    },
-                )
-            }
-        }
+        AccountMenu(initial, onLogOut, Modifier.padding(end = 6.dp))
     }
 }
 
@@ -627,43 +579,6 @@ private fun Empty(filter: ExpenseFilter, onClearFilters: () -> Unit) {
         button = if (filtered) stringResource(R.string.list_clear_filters) else null,
         onClick = onClearFilters,
     )
-}
-
-/**
- * The bar with the add button, at the place that the design gives it among the tabs.
- *
- * Throws no exceptions.
- *
- * @param onAdd called when the user taps the button.
- */
-@Composable
-private fun AddBar(onAdd: () -> Unit) {
-    val colors = TaxiTheme.colors
-    val add = stringResource(R.string.add_expense)
-    Column(Modifier.fillMaxWidth().background(colors.sf)) {
-        HorizontalDivider(color = colors.line)
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding().height(67.dp),
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(62.dp, 52.dp)
-                    .clip(AddShape)
-                    .background(colors.acc)
-                    .clickable(role = Role.Button, onClick = onAdd)
-                    .semantics { contentDescription = add },
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_plus),
-                    contentDescription = null,
-                    tint = colors.onacc,
-                    modifier = Modifier.size(28.dp),
-                )
-            }
-        }
-    }
 }
 
 /**

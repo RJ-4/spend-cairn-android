@@ -44,7 +44,7 @@ class ExpenseScreensTest {
     private val screens: @Composable () -> Unit = {
         TaxiTheme {
             ExpenseScreens(
-                list = { onAdd, onOpen ->
+                main = { onAdd, onOpen ->
                     viewModel { Screen(log, "list") }
                     var taps by rememberSaveable { mutableIntStateOf(0) }
                     Column {
