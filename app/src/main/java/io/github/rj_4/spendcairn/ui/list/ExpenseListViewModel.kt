@@ -54,7 +54,7 @@ class ExpenseListViewModel(
 
     /**
      * Loads the list again if the date in India is no longer the one it was asked for on, for when
-     * the screen comes back. Periods such as "Today" and "Current month" mean other days then, and
+     * the screen comes back. Periods such as "Current month" and "Previous year" mean other days then, and
      * the server works those out.
      *
      * Throws no exceptions.
