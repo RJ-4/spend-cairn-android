@@ -207,7 +207,7 @@ class HomeTest {
         rule.onNode(hasText("₹52,423.50") and hasText("My expenses")).assertIsDisplayed()
         rule.onNodeWithText("Total paid ₹55,803.50").assertIsDisplayed()
         rule.onNodeWithText("Pending back ₹2,930").assertIsDisplayed()
-        stone("Rent & home").assert(hasText("₹20,500"))
+        stone("Other household").assert(hasText("₹20,500"))
         stone("Groceries").assert(hasText("₹3,564.50"))
         view("My expenses").assertIsSelected()
         assertEquals(listOf(SummaryFilter()), asked)
@@ -249,7 +249,7 @@ class HomeTest {
     fun home4_ux2_theStonesStandLargestAtTheBottomAndCanBeTapped() {
         show()
 
-        val names = listOf("Other", "Insurance", "Groceries", "Tax payments", "Rent & home")
+        val names = listOf("Other", "Insurance", "Groceries", "Tax payments", "Other household")
         val tops = names.map { name ->
             stone(name)
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
@@ -270,7 +270,7 @@ class HomeTest {
     fun home4_ux2_talkBackReadsTheCategoriesLargestFirst() {
         show()
 
-        val rows = listOf("Rent & home", "Tax payments", "Groceries", "Insurance", "Other")
+        val rows = listOf("Other household", "Tax payments", "Groceries", "Insurance", "Other")
             .map { stone(it).fetchSemanticsNode() }
         val order = rows.map { it.config.getOrNull(SemanticsProperties.TraversalIndex) }
 
@@ -539,7 +539,7 @@ class HomeTest {
         rule.onNodeWithText("Retry").performClick()
 
         rule.onNodeWithText("December 2026").assertIsDisplayed()
-        stone("Rent & home").assertExists()
+        stone("Other household").assertExists()
     }
 
     /**
@@ -604,7 +604,7 @@ class HomeTest {
     @Test
     fun mon9_anAmountInCroresBesideAStoneStaysWhole() {
         val large = madeUpSummary().copy(
-            myExpenseCategories = listOf(madeUpCategory(Category.RENT_HOME, "9876543210.50")),
+            myExpenseCategories = listOf(madeUpCategory(Category.OTHER_HOUSEHOLD, "9876543210.50")),
         )
         show { ApiResult.Success(large) }
 
@@ -624,7 +624,7 @@ class HomeTest {
         // A point at the left edge, between the arrow and the edge of the screen.
         assertEquals(DarkTaxiColors.bg.toArgb(), picture.getPixel(2, picture.height / 20))
         rule.onNodeWithText("December 2026").assertIsDisplayed()
-        stone("Rent & home").assertExists()
+        stone("Other household").assertExists()
         assertTrue(tapped.isEmpty())
     }
 }

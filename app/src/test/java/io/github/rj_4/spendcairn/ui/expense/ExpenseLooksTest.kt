@@ -44,7 +44,7 @@ class ExpenseLooksTest {
     fun `the categories have the stone colours of the design`() {
         val colors = LightTaxiColors
         val expected = mapOf(
-            Category.RENT_HOME to colors.s1,
+            Category.OTHER_HOUSEHOLD to colors.s1,
             Category.TAX_PAYMENTS to colors.s2,
             Category.GROCERIES to colors.s3,
             Category.DINING to colors.s4,
