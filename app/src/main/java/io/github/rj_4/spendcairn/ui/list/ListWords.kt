@@ -19,13 +19,10 @@ private val WEEKDAY = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
 @get:StringRes
 internal val ListPeriod.label: Int
     get() = when (this) {
-        ListPeriod.TODAY -> R.string.period_today
         ListPeriod.CURRENT_MONTH -> R.string.period_current_month
+        ListPeriod.PREVIOUS_MONTH -> R.string.period_previous_month
         ListPeriod.CURRENT_YEAR -> R.string.period_current_year
-        ListPeriod.LAST_YEAR -> R.string.period_last_year
-        ListPeriod.LAST_12_MONTHS -> R.string.period_last_12_months
-        ListPeriod.CURRENT_FINANCIAL_YEAR -> R.string.period_current_financial_year
-        ListPeriod.LAST_FINANCIAL_YEAR -> R.string.period_last_financial_year
+        ListPeriod.LAST_YEAR -> R.string.period_previous_year
         ListPeriod.CUSTOM -> R.string.period_custom
     }
 

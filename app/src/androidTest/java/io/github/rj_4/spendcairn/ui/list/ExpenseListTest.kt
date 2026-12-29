@@ -486,29 +486,50 @@ class ExpenseListTest {
     }
 
     /**
-     * Every period of the specification except the week is offered, plus custom dates, and the
-     * list opens on the current month.
+     * The filter offers these five periods, from top to bottom, and the list opens on the current
+     * month (LIST-1).
      *
-     * @throws AssertionError if a period is missing, or another one is chosen.
+     * @throws AssertionError if a period is missing, extra or out of order.
      */
     @Test
-    fun list1_offersEveryPeriodExceptTheWeek() {
+    fun list1_offersTheFivePeriodsInOrder() {
         show { _, _ -> ApiResult.Success(madeUpPage()) }
 
         tap("Current month")
 
-        rule.onNodeWithText("Current month").assertIsSelected()
-        listOf(
-            "Today",
+        val names = listOf(
+            "Current month",
+            "Previous month",
             "Current year",
-            "Last year",
-            "Last 12 months",
-            "Current financial year",
-            "Last financial year",
+            "Previous year",
             "Custom dates",
-        ).forEach { rule.onNodeWithText(it).assertIsNotSelected() }
-        rule.onAllNodesWithText("Week", substring = true, ignoreCase = true).assertCountEquals(0)
+        )
+        val radios = rule.onAllNodes(
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton),
+        )
+        radios.assertCountEquals(names.size)
+        names.forEachIndexed { index, name -> radios[index].assert(hasText(name)) }
+        rule.onNodeWithText("Current month").assertIsSelected()
+        names.drop(1).forEach { rule.onNodeWithText(it).assertIsNotSelected() }
         assertEquals(ExpenseFilter(), asked.single().first)
+    }
+
+    /**
+     * The previous month is asked for by name, so that the server works out its days, and the list
+     * then says which period it shows.
+     *
+     * @throws AssertionError if another filter is asked for.
+     */
+    @Test
+    fun list1_thePreviousMonthIsAskedFor() {
+        show { _, _ -> ApiResult.Success(madeUpPage()) }
+
+        tap("Current month")
+        choose("Previous month")
+        tap("Show expenses")
+
+        assertEquals(ExpenseFilter(ListPeriod.PREVIOUS_MONTH), asked.last().first)
+        rule.onNodeWithText("Previous month").assertIsDisplayed()
     }
 
     /**
@@ -524,7 +545,7 @@ class ExpenseListTest {
         }
 
         tap("All categories")
-        choose("Last year")
+        choose("Previous year")
         choose("Dining")
         choose("Health")
         choose("Travel")
@@ -537,7 +558,7 @@ class ExpenseListTest {
             ExpenseFilter(ListPeriod.LAST_YEAR, setOf(Category.DINING, Category.HEALTH)),
             asked.last().first,
         )
-        rule.onNodeWithText("Last year").assertIsDisplayed()
+        rule.onNodeWithText("Previous year").assertIsDisplayed()
         rule.onNodeWithText("2 categories").assertIsDisplayed()
         rule.onNodeWithText("My expenses").assert(hasText("₹200"))
     }

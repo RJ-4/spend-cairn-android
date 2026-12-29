@@ -251,7 +251,7 @@ class ExpenseListViewModelTest {
         val viewModel = open()
 
         viewModel.openFilter()
-        viewModel.editFilter(ExpenseFilter(ListPeriod.TODAY))
+        viewModel.editFilter(ExpenseFilter(ListPeriod.PREVIOUS_MONTH))
         viewModel.closeFilter()
         // A choice that arrives after the screen is closed does not open it again.
         viewModel.editFilter(ExpenseFilter(ListPeriod.LAST_YEAR))
@@ -271,7 +271,7 @@ class ExpenseListViewModelTest {
     @Test
     fun list1_clearingTheFiltersReturnsToTheCurrentMonth() = runTest {
         val viewModel = open()
-        show(viewModel, ExpenseFilter(ListPeriod.TODAY, setOf(Category.TRAVEL)))
+        show(viewModel, ExpenseFilter(ListPeriod.PREVIOUS_MONTH, setOf(Category.TRAVEL)))
 
         viewModel.clearFilters()
         advanceUntilIdle()
@@ -472,7 +472,7 @@ class ExpenseListViewModelTest {
     @Test
     fun exp9_loadsAgainWithTheChosenFilter() = runTest {
         val viewModel = open()
-        val filter = ExpenseFilter(ListPeriod.TODAY, setOf(Category.DINING))
+        val filter = ExpenseFilter(ListPeriod.PREVIOUS_MONTH, setOf(Category.DINING))
         show(viewModel, filter)
 
         expenses.changes.value++
@@ -491,7 +491,7 @@ class ExpenseListViewModelTest {
     @Test
     fun list1_loadsAgainWhenTheDateHasChanged() = runTest {
         val viewModel = open()
-        val filter = ExpenseFilter(ListPeriod.TODAY)
+        val filter = ExpenseFilter(ListPeriod.PREVIOUS_MONTH)
         show(viewModel, filter)
 
         viewModel.checkDate()

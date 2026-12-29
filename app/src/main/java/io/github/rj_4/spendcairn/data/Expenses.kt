@@ -42,15 +42,16 @@ enum class RepaymentStatus {
     NOT_COMING_BACK,
 }
 
-/** The periods of the expense list, every one of spec section 3.3 except the week (LIST-1). */
+/** The periods of the expense list, in the order the filter shows (LIST-1). */
 enum class ListPeriod {
-    TODAY,
     CURRENT_MONTH,
+
+    /** The whole calendar month before the current one. */
+    PREVIOUS_MONTH,
     CURRENT_YEAR,
+
+    /** The whole calendar year before the current one, which the app calls "Previous year". */
     LAST_YEAR,
-    LAST_12_MONTHS,
-    CURRENT_FINANCIAL_YEAR,
-    LAST_FINANCIAL_YEAR,
 
     /** Two dates that the user chooses, both included. */
     CUSTOM,

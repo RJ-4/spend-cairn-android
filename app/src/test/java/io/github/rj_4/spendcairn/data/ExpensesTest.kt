@@ -129,8 +129,8 @@ class ExpensesTest {
             { ExpenseFilter(ListPeriod.CUSTOM) },
             { ExpenseFilter(ListPeriod.CUSTOM, from = day) },
             { ExpenseFilter(ListPeriod.CUSTOM, to = day) },
-            { ExpenseFilter(ListPeriod.TODAY, from = day) },
-            { ExpenseFilter(ListPeriod.TODAY, to = day) },
+            { ExpenseFilter(ListPeriod.PREVIOUS_MONTH, from = day) },
+            { ExpenseFilter(ListPeriod.PREVIOUS_MONTH, to = day) },
         )) {
             assertThrows(IllegalArgumentException::class.java) { wrong() }
         }

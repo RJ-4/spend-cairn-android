@@ -11,21 +11,18 @@ class ListWordsTest {
     private val today = LocalDate.of(2026, 12, 23)
 
     /**
-     * Every period that the list offers has its own name, and there is no week (LIST-1).
+     * The list offers these five periods in this order, each with its own name (LIST-1).
      *
-     * @throws AssertionError if a name is missing or used twice.
+     * @throws AssertionError if a period or a name differs.
      */
     @Test
     fun list1_everyPeriodHasItsName() {
         assertEquals(
             listOf(
-                R.string.period_today,
                 R.string.period_current_month,
+                R.string.period_previous_month,
                 R.string.period_current_year,
-                R.string.period_last_year,
-                R.string.period_last_12_months,
-                R.string.period_current_financial_year,
-                R.string.period_last_financial_year,
+                R.string.period_previous_year,
                 R.string.period_custom,
             ),
             ListPeriod.entries.map { it.label },
