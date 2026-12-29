@@ -290,19 +290,58 @@ class EditExpenseViewModelTest {
     }
 
     /**
-     * MON-2: a bill below the amount paid is refused next to the amount paid.
+     * MON-2: a bill below the stored amount paid is saved, and the amount paid stays.
      *
-     * @throws AssertionError if something is sent or the message is elsewhere.
+     * @throws AssertionError if it is refused, or the amount paid changes.
      */
     @Test
-    fun `MON-2 a bill below the stored amount paid is refused`() = runTest {
+    fun `MON-2 a bill below the stored amount paid is saved`() = runTest {
         val form = open(madeUpExpense())
         form.change { it.copy(bill = "50") }
+        assertTrue(form.shown().form.draft.expanded)
 
         save(form)
 
-        assertEquals(setOf(Field.PAID), form.shown().form.problems.keys)
-        assertEquals(1, form.shown().form.refusals)
+        assertEquals(ExpenseEdit(version = 0, billAmount = BigDecimal("50")), server.edits.single())
+        assertEquals(BigDecimal("500.00"), server.stored.getValue(ID).paidAmount)
+        assertEquals(EditState.Done, form.state)
+    }
+
+    /**
+     * MON-2: a stored expense can get an amount paid above its bill, and it opens with it.
+     *
+     * @throws AssertionError if it is refused, or the form shows another amount.
+     */
+    @Test
+    fun `MON-2 an amount paid above the bill can be saved and opened`() = runTest {
+        val form = open(madeUpExpense())
+        form.change { it.copy(expanded = true, paid = "510") }
+
+        save(form)
+
+        assertEquals(ExpenseEdit(version = 0, paidAmount = BigDecimal("510")), server.edits.single())
+        val draft = server.stored.getValue(ID).toDraft()
+        assertEquals("500", draft.bill)
+        assertEquals("510", draft.paid)
+        assertTrue(draft.expanded)
+    }
+
+    /**
+     * MON-3: expected back is limited to the amount paid, also when that is above the bill.
+     *
+     * @throws AssertionError if more than was paid is sent.
+     */
+    @Test
+    fun `MON-3 expected back stays limited to an amount paid above the bill`() = runTest {
+        val form = open(madeUpExpense().copy(paidAmount = BigDecimal("510.00")))
+        form.change { it.copy(expectedBack = "511") }
+
+        save(form)
+
+        assertEquals(
+            FieldProblem.ExpectedAbovePaid(BigDecimal("510")),
+            form.shown().form.problems[Field.EXPECTED_BACK],
+        )
         assertEquals(emptyList<ExpenseEdit>(), server.edits)
     }
 

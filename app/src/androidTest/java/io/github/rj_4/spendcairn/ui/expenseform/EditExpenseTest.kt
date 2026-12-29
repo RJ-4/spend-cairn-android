@@ -48,7 +48,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /** The row of a stored expense that opens its collapsed part. */
-private const val MORE = "Paid less, shared it or notes"
+private const val MORE = "Amount paid, sharing or notes"
 
 /** What is said when a save finds another version. */
 private const val CHANGED = "This expense was changed elsewhere"
@@ -300,18 +300,59 @@ class EditExpenseTest {
     }
 
     /**
-     * A bill below the amount paid says why at the amounts, and sends nothing.
+     * A bill lowered below the stored amount paid is saved, and the amount paid stays.
+     *
+     * @throws AssertionError if it is refused, or the amount paid changes.
+     */
+    @Test
+    fun mon2_aBillBelowTheAmountPaidIsSaved() {
+        open("Made-up lunch")
+
+        type("Bill amount", "50")
+        node("Amount paid").assertTextContains("₹500")
+        tap("Save changes")
+
+        assertListShows()
+        assertEquals(ExpenseEdit(version = 0, billAmount = BigDecimal("50")), server.edits.single())
+        assertEquals(BigDecimal("500.00"), server.stored.getValue(LUNCH.id).paidAmount)
+    }
+
+    /**
+     * An amount paid above the bill is saved, the list shows it, and the form opens with it.
+     *
+     * @throws AssertionError if it is refused, or another amount shows.
+     */
+    @Test
+    fun mon2_anAmountPaidAboveTheBillIsSaved() {
+        open("Made-up lunch")
+        choose(MORE)
+
+        type("Amount paid", "510")
+        tap("Save changes")
+
+        assertListShows()
+        assertEquals(ExpenseEdit(version = 0, paidAmount = BigDecimal("510")), server.edits.single())
+        assertTotal("Total paid", "₹3,510")
+        tap("Made-up lunch")
+        node("Bill amount").assertTextContains("₹500")
+        node("Amount paid").assertTextContains("₹510")
+    }
+
+    /**
+     * More than was paid cannot be expected back: it says why at the amounts, and sends nothing.
      *
      * @throws AssertionError if something is sent.
      */
     @Test
-    fun exp5_anInvalidAmountSaysWhyAndSendsNothing() {
+    fun mon3_exp5_anInvalidAmountSaysWhyAndSendsNothing() {
         open("Made-up lunch")
-        type("Bill amount", "50")
+        choose(MORE)
+        type("Amount paid", "510")
+        type("Expected back", "511")
 
         tap("Save changes")
 
-        node("Amount paid cannot be more than the bill amount, ₹50.").assertIsDisplayed()
+        node("Expected back cannot be more than the amount paid, ₹510.").assertIsDisplayed()
         assertEquals(0, server.edits.size)
     }
 

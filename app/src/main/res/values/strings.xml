@@ -71,14 +71,14 @@
     <string name="category_none">Not chosen</string>
     <string name="notes">Notes</string>
     <string name="notes_hint">Add a note</string>
-    <string name="form_more">Paid less, shared it, category or notes</string>
+    <string name="form_more">Amount paid, sharing, category or notes</string>
     <string name="save_expense">Save expense</string>
     <string name="saving">Saving</string>
     <!-- A stored expense -->
     <string name="edit_expense">Edit expense</string>
     <string name="back">Back</string>
     <string name="delete_expense">Delete expense</string>
-    <string name="form_more_stored">Paid less, shared it or notes</string>
+    <string name="form_more_stored">Amount paid, sharing or notes</string>
     <string name="save_changes">Save changes</string>
     <string name="delete_title">Delete this expense?</string>
     <!-- %1$s is the description, %2$s the bill amount and %3$s the date. -->
@@ -106,7 +106,6 @@
     <string name="amount_not_one">Enter an amount, such as 500 or 500.50.</string>
     <string name="amount_decimals">Use at most 2 decimals.</string>
     <string name="amount_too_large">The largest amount is ₹10,00,00,000.</string>
-    <string name="paid_above_bill">Amount paid cannot be more than the bill amount, %1$s.</string>
     <string name="expected_above_paid">Expected back cannot be more than the amount paid, %1$s.</string>
     <string name="description_missing">Enter a description.</string>
     <string name="description_too_long">Use at most 200 characters.</string>

@@ -74,7 +74,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /** The row that opens the collapsed part of the form. */
-private const val MORE = "Paid less, shared it, category or notes"
+private const val MORE = "Amount paid, sharing, category or notes"
 
 /**
  * Tests adding an expense: from the add button of the list, through the form, to what
@@ -288,6 +288,58 @@ class AddExpenseTest {
     }
 
     /**
+     * A card surcharge: the amount paid is above the bill. The form's preview and the list show
+     * what was paid, and so does the form that opens it again.
+     *
+     * @throws AssertionError if it is refused, or another amount shows.
+     */
+    @Test
+    fun mon2_mon3_anAmountPaidAboveTheBillIsAdded() {
+        openForm()
+        typeExpense("500")
+        node(MORE).performScrollTo().performClick()
+
+        type("Amount paid", "510")
+        type("Expected back", "20")
+
+        node("Bill amount").assertTextContains("₹500")
+        node("₹490").assertExists()
+        tap("Save expense")
+
+        assertFormClosed()
+        val stored = server.stored.values.single()
+        assertEquals(BigDecimal("500.00"), stored.billAmount)
+        assertEquals(BigDecimal("510.00"), stored.paidAmount)
+        assertEquals(BigDecimal("490.00"), stored.myExpenseAmount)
+        node("of ₹510").assertExists()
+        tap("Made-up auto ride")
+        node("Amount paid").assertTextContains("₹510")
+    }
+
+    /**
+     * The server's message about the amount paid is shown, also for one above the bill.
+     *
+     * @throws AssertionError if the message is not seen.
+     */
+    @Test
+    fun exp5_theServersMessageAboutTheAmountPaidIsShown() {
+        expenses.onAdd = {
+            ApiResult.Failure(
+                ApiFailure.InvalidExpense(mapOf("paidAmount" to "Made-up refusal.")),
+            )
+        }
+        openForm()
+        typeExpense("500")
+        node(MORE).performScrollTo().performClick()
+        type("Amount paid", "510")
+
+        tap("Save expense")
+
+        node("Made-up refusal.").assertIsDisplayed()
+        node("Amount paid").assertTextContains("₹510")
+    }
+
+    /**
      * An invalid expense: the message is seen next to the amounts without scrolling to it,
      * nothing is sent, and after the correction it is saved.
      *
@@ -298,15 +350,15 @@ class AddExpenseTest {
         openForm()
         typeExpense("500")
         node(MORE).performScrollTo().performClick()
-        type("Amount paid", "600")
+        type("Expected back", "600")
 
         tap("Save expense")
 
-        val message = "Amount paid cannot be more than the bill amount, ₹500."
+        val message = "Expected back cannot be more than the amount paid, ₹500."
         node(message).assertIsDisplayed()
         assertEquals(0, server.added.size)
 
-        type("Amount paid", "500")
+        type("Expected back", "500")
         node(message).assertDoesNotExist()
         tap("Save expense")
         assertFormClosed()
@@ -717,8 +769,8 @@ class AddExpenseTest {
         openShortForm()
         typeExpense("500")
         node(MORE).performScrollTo().performClick()
-        type("Amount paid", "600")
-        val message = "Amount paid cannot be more than the bill amount, ₹500."
+        type("Expected back", "600")
+        val message = "Expected back cannot be more than the amount paid, ₹500."
         tap("Save expense")
         node(message).assertIsDisplayed()
         node("Notes").performScrollTo()
@@ -741,13 +793,13 @@ class AddExpenseTest {
         typeExpense("500")
         node(MORE).performScrollTo().performClick()
         type("Notes", "x".repeat(1001))
-        type("Amount paid", "600")
+        type("Expected back", "600")
         tap("Save expense")
         node("Use at most 1,000 characters.").assertExists()
 
-        node("Amount paid").performTextReplacement("400")
+        node("Expected back").performTextReplacement("400")
 
-        node("Amount paid").assertIsDisplayed()
+        node("Expected back").assertIsDisplayed()
         node("Use at most 1,000 characters.").assertIsNotDisplayed()
     }
 
