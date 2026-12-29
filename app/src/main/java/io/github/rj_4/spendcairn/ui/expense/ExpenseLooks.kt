@@ -20,6 +20,7 @@ internal val Category.label: Int
         Category.ENTERTAINMENT -> R.string.category_entertainment
         Category.HEALTH -> R.string.category_health
         Category.INSURANCE -> R.string.category_insurance
+        Category.EDUCATION -> R.string.category_education
         Category.TRAVEL -> R.string.category_travel
         Category.RENT_HOME -> R.string.category_rent_home
         Category.TAX_PAYMENTS -> R.string.category_tax_payments
@@ -38,6 +39,7 @@ internal val Category.icon: Int
         Category.ENTERTAINMENT -> R.drawable.ic_category_entertainment
         Category.HEALTH -> R.drawable.ic_category_health
         Category.INSURANCE -> R.drawable.ic_category_insurance
+        Category.EDUCATION -> R.drawable.ic_category_education
         Category.TRAVEL -> R.drawable.ic_category_travel
         Category.RENT_HOME -> R.drawable.ic_category_rent_home
         Category.TAX_PAYMENTS -> R.drawable.ic_category_tax_payments
@@ -46,7 +48,8 @@ internal val Category.icon: Int
 
 /**
  * The stone colour of a category, as `TONE` in `designs/final/screens.js`. The design has no
- * Insurance, which gets the second tone, unlike its neighbours Health and Travel.
+ * Insurance and no Education. Insurance gets the second tone, unlike its neighbours Education and
+ * Travel. Education gets the third, unlike its neighbours Insurance and Travel.
  *
  * Throws no exceptions.
  *
@@ -56,7 +59,7 @@ internal val Category.icon: Int
 internal fun Category.tone(colors: TaxiColors): Color = when (this) {
     Category.BILLS_RECHARGES, Category.ENTERTAINMENT, Category.RENT_HOME -> colors.s1
     Category.SHOPPING, Category.INSURANCE, Category.TAX_PAYMENTS -> colors.s2
-    Category.GROCERIES, Category.HEALTH -> colors.s3
+    Category.GROCERIES, Category.HEALTH, Category.EDUCATION -> colors.s3
     Category.DINING, Category.TRAVEL -> colors.s4
     Category.FUEL_TRANSPORT, Category.OTHER -> colors.s5
 }

@@ -543,6 +543,23 @@ class ExpenseListTest {
     }
 
     /**
+     * Education can be chosen in the filter, and the list asks for it.
+     *
+     * @throws AssertionError if it is missing or another filter is asked for.
+     */
+    @Test
+    fun list2_educationCanBeFiltered() {
+        show { _, _ -> ApiResult.Success(madeUpPage()) }
+
+        tap("All categories")
+        choose("Education")
+        tap("Show expenses")
+
+        assertEquals(ExpenseFilter(categories = setOf(Category.EDUCATION)), asked.last().first)
+        rule.onNodeWithText("Education").assertIsDisplayed()
+    }
+
+    /**
      * The filter screen starts with what the list shows. "Clear" unchecks it, and the back button
      * leaves the list as it was.
      *

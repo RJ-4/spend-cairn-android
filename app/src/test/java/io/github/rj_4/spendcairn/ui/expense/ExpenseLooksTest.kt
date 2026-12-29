@@ -23,7 +23,20 @@ class ExpenseLooksTest {
     }
 
     /**
-     * The stone colours are those of `TONE` in the design, with Insurance in the second.
+     * The screens show the categories in the order of the enum, and Education follows Insurance.
+     *
+     * @throws AssertionError if it is elsewhere.
+     */
+    @Test
+    fun `CAT-1 Education comes directly after Insurance`() {
+        val after = Category.entries[Category.INSURANCE.ordinal + 1]
+
+        assertEquals(Category.EDUCATION, after)
+    }
+
+    /**
+     * The stone colours are those of `TONE` in the design, with Insurance in the second and Education in
+     * the third.
      *
      * @throws AssertionError if a category has another colour.
      */
@@ -43,6 +56,7 @@ class ExpenseLooksTest {
             Category.OTHER to colors.s5,
             Category.ENTERTAINMENT to colors.s1,
             Category.INSURANCE to colors.s2,
+            Category.EDUCATION to colors.s3,
         )
 
         assertEquals(expected, Category.entries.associateWith { it.tone(colors) })
