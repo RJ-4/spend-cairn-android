@@ -782,7 +782,6 @@ private fun FieldProblem.words(): String = when (this) {
             AmountProblem.TOO_LARGE -> R.string.amount_too_large
         },
     )
-    is FieldProblem.PaidAboveBill -> stringResource(R.string.paid_above_bill, formatAmount(bill))
     is FieldProblem.ExpectedAbovePaid ->
         stringResource(R.string.expected_above_paid, formatAmount(paid))
     FieldProblem.DescriptionMissing -> stringResource(R.string.description_missing)

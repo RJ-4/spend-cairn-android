@@ -105,7 +105,6 @@ data class ExpenseDraft(
      * @return what is wrong, by field. Empty if the expense can be sent.
      */
     fun problems(): Map<Field, FieldProblem> = buildMap {
-        val billAmount = (readAmount(bill) as? AmountInput.Valid)?.amount
         when (val input = readAmount(bill)) {
             is AmountInput.Refused -> put(
                 Field.BILL,
@@ -115,18 +114,15 @@ data class ExpenseDraft(
             is AmountInput.Valid ->
                 if (input.amount.signum() == 0) put(Field.BILL, FieldProblem.BillZero)
         }
-        // While the paid amount follows the bill, what is wrong is said about the bill.
-        if (paid != null) {
-            when (val input = readAmount(paid)) {
-                is AmountInput.Refused -> put(
-                    Field.PAID,
-                    if (input.problem == AmountProblem.EMPTY) FieldProblem.PaidMissing
-                    else FieldProblem.NotAllowed(input.problem),
-                )
-                is AmountInput.Valid -> if (billAmount != null && input.amount > billAmount) {
-                    put(Field.PAID, FieldProblem.PaidAboveBill(billAmount))
-                }
-            }
+        // While the paid amount follows the bill, what is wrong is said about the bill. A typed one
+        // can be above the bill, as with a card surcharge (MON-2).
+        val typed = paid?.let { readAmount(it) }
+        if (typed is AmountInput.Refused) {
+            put(
+                Field.PAID,
+                if (typed.problem == AmountProblem.EMPTY) FieldProblem.PaidMissing
+                else FieldProblem.NotAllowed(typed.problem),
+            )
         }
         val paidAmount = (readAmount(paidText) as? AmountInput.Valid)?.amount
         when (val input = expected()) {
@@ -282,13 +278,6 @@ sealed interface FieldProblem {
      * @property problem why not.
      */
     data class NotAllowed(val problem: AmountProblem) : FieldProblem
-
-    /**
-     * More was paid than the bill says (MON-2).
-     *
-     * @property bill the bill amount.
-     */
-    data class PaidAboveBill(val bill: BigDecimal) : FieldProblem
 
     /**
      * More is expected back than was paid (MON-3).

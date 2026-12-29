@@ -200,6 +200,44 @@ class ExpenseFormViewModelTest {
     }
 
     /**
+     * MON-2, MON-3: more than the bill can be paid, as with a card surcharge, and all of it can be
+     * expected back.
+     *
+     * @throws AssertionError if the form refuses it or sends other amounts.
+     */
+    @Test
+    fun `MON-2 MON-3 an amount paid above the bill is sent`() = runTest {
+        val form = form()
+        form.type(bill = "500")
+
+        form.change { it.copy(expanded = true, paid = "510", expectedBack = "510") }
+
+        assertEquals(BigDecimal.ZERO, form.state.draft.myExpense())
+        save(form)
+        val sent = server.added.single()
+        assertEquals(BigDecimal("500"), sent.billAmount)
+        assertEquals(BigDecimal("510"), sent.paidAmount)
+        assertEquals(BigDecimal("510"), sent.expectedBackAmount)
+        assertTrue(form.state.saved)
+    }
+
+    /**
+     * MON-2: the amount paid can be the largest amount, whatever the bill is.
+     *
+     * @throws AssertionError if it is refused.
+     */
+    @Test
+    fun `MON-2 the largest amount can be paid on a small bill`() = runTest {
+        val form = form()
+        form.type(bill = "1")
+
+        form.change { it.copy(paid = "100000000") }
+        save(form)
+
+        assertEquals(BigDecimal("100000000"), server.added.single().paidAmount)
+    }
+
+    /**
      * EXP-5: each invalid value is named at its field, and nothing is sent. The messages change as
      * the values are corrected.
      *
@@ -217,7 +255,9 @@ class ExpenseFormViewModelTest {
                 copy(bill = "100000001")
             },
             Invalid(Field.PAID, FieldProblem.PaidMissing) { copy(paid = "") },
-            Invalid(Field.PAID, FieldProblem.PaidAboveBill(BigDecimal("500"))) { copy(paid = "600") },
+            Invalid(Field.PAID, FieldProblem.NotAllowed(AmountProblem.TOO_LARGE)) {
+                copy(paid = "100000001")
+            },
             Invalid(Field.EXPECTED_BACK, FieldProblem.ExpectedAbovePaid(BigDecimal("500"))) {
                 copy(expectedBack = "501")
             },
@@ -351,7 +391,7 @@ class ExpenseFormViewModelTest {
         val form = form()
         form.type(bill = "500")
 
-        form.change { it.copy(paid = "600") }
+        form.change { it.copy(expectedBack = "501") }
 
         assertNull(form.state.draft.myExpense())
     }
