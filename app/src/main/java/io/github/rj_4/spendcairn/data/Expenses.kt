@@ -28,6 +28,7 @@ enum class Category {
     ENTERTAINMENT,
     HEALTH,
     INSURANCE,
+    EDUCATION,
     TRAVEL,
     RENT_HOME,
     TAX_PAYMENTS,

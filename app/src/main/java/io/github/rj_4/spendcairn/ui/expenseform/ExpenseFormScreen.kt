@@ -598,7 +598,7 @@ private fun CategoryChoice(category: Category?, enabled: Boolean, onChoose: (Cat
 }
 
 /**
- * The sheet from the bottom with the 12 categories and their icons. The chosen one has a tick.
+ * The sheet from the bottom with the 13 categories and their icons. The chosen one has a tick.
  *
  * Throws no exceptions.
  *

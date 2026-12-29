@@ -419,7 +419,7 @@ class AddExpenseTest {
     }
 
     /**
-     * The category is chosen in a sheet with all 12, and sent.
+     * The category is chosen in a sheet with all 13, and sent.
      *
      * @throws AssertionError if one is missing or the choice is not sent.
      */
@@ -430,7 +430,7 @@ class AddExpenseTest {
         node(MORE).performScrollTo().performClick()
 
         node("Not chosen").performScrollTo().performClick()
-        listOf("Groceries", "Bills & recharges", "Insurance", "Other").forEach {
+        listOf("Groceries", "Bills & recharges", "Insurance", "Education", "Other").forEach {
             node(it).assertExists()
         }
         rule.onNode(isSelectableWithText("Dining")).assertIsNotSelected()
@@ -440,6 +440,26 @@ class AddExpenseTest {
 
         assertFormClosed()
         assertEquals(Category.DINING, server.added.single().category)
+    }
+
+    /**
+     * Education can be chosen for a new expense, and is sent.
+     *
+     * @throws AssertionError if it is missing or another category is sent.
+     */
+    @Test
+    fun cat1_educationCanBeChosen() {
+        openForm()
+        typeExpense()
+        node(MORE).performScrollTo().performClick()
+
+        node("Not chosen").performScrollTo().performClick()
+        node("Education").performScrollTo().performClick()
+        node("Education").assertExists()
+        tap("Save expense")
+
+        assertFormClosed()
+        assertEquals(Category.EDUCATION, server.added.single().category)
     }
 
     /**
