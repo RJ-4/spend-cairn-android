@@ -265,7 +265,10 @@ private fun SearchField(
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_search),
-                    contentDescription = null,
+                    // With text the hint is gone, and TalkBack would read the field without a
+                    // name. So the sign carries it then.
+                    contentDescription =
+                        if (text.isEmpty()) null else stringResource(R.string.search_hint),
                     tint = colors.mute,
                     modifier = Modifier.size(20.dp),
                 )

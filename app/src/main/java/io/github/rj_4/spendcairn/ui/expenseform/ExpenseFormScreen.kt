@@ -72,7 +72,9 @@ import io.github.rj_4.spendcairn.data.RepaymentStatus
 import io.github.rj_4.spendcairn.data.formatAmount
 import io.github.rj_4.spendcairn.ui.expense.CategoryBadge
 import io.github.rj_4.spendcairn.ui.expense.DAY_AND_MONTH
+import io.github.rj_4.spendcairn.ui.expense.PICKER_WIDTH
 import io.github.rj_4.spendcairn.ui.expense.ScreenHeader
+import io.github.rj_4.spendcairn.ui.expense.shrunkToFit
 import io.github.rj_4.spendcairn.ui.expense.WHOLE_DATE
 import io.github.rj_4.spendcairn.ui.expense.dateFromPicker
 import io.github.rj_4.spendcairn.ui.expense.label
@@ -497,6 +499,7 @@ private fun DateChoice(
         )
         DatePickerDialog(
             onDismissRequest = { picking = false },
+            modifier = Modifier.shrunkToFit(PICKER_WIDTH),
             confirmButton = {
                 TextButton(
                     onClick = {
