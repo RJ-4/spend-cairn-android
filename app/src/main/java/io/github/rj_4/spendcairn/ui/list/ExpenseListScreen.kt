@@ -1,13 +1,16 @@
 package io.github.rj_4.spendcairn.ui.list
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -19,21 +22,33 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -45,6 +60,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -62,6 +78,7 @@ import io.github.rj_4.spendcairn.ui.expense.LoadFailed
 import io.github.rj_4.spendcairn.ui.expense.Message
 import io.github.rj_4.spendcairn.ui.expense.Spinner
 import io.github.rj_4.spendcairn.ui.expense.label
+import io.github.rj_4.spendcairn.ui.session.Corners
 import io.github.rj_4.spendcairn.ui.session.FootButton
 import io.github.rj_4.spendcairn.ui.theme.Laila
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
@@ -99,6 +116,10 @@ internal fun ExpenseListScreen(
     position: LazyListState,
     onFilter: () -> Unit,
     onClearFilters: () -> Unit,
+    onType: (String) -> Unit,
+    onSearch: () -> Unit,
+    onClearSearch: () -> Unit,
+    onSearchAllTime: () -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onRetryMore: () -> Unit,
@@ -125,6 +146,9 @@ internal fun ExpenseListScreen(
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val topScrolls = largeText || maxHeight < LOW_SCREEN
             Column {
+                // Outside what scrolls: the keyboard can make the screen low, and a field that
+                // moved into the list then would lose the cursor.
+                SearchField(state.typed, onType, onSearch, onClearSearch)
                 if (!topScrolls) top()
                 LazyColumn(state = position, modifier = Modifier.fillMaxSize()) {
                     if (topScrolls) item(key = "top") { Column { top() } }
@@ -136,7 +160,9 @@ internal fun ExpenseListScreen(
                             LoadFailed(content.failure, onRetry)
                         }
                         is ListContent.Loaded -> if (content.expenses.isEmpty()) {
-                            item(key = "empty") { Empty(state.filter, onClearFilters) }
+                            item(key = "empty") {
+                                Empty(state.filter, onClearFilters, onClearSearch, onSearchAllTime)
+                            }
                         } else {
                             days(content, state.today, largeText, onOpen)
                             if (content.latest.nextCursor != null) {
@@ -176,6 +202,108 @@ private fun Header(initial: String, onLogOut: () -> Unit) {
 }
 
 /**
+ * The field that searches the descriptions (LIST-6), with a cross that empties it when it has
+ * text. The keyboard's Search key searches at once and closes the keyboard.
+ *
+ * Throws no exceptions.
+ *
+ * @param text what is typed.
+ * @param onType called with the new text.
+ * @param onSearch called for the Search key.
+ * @param onClear called when the user taps the cross.
+ */
+@Composable
+private fun SearchField(
+    text: String,
+    onType: (String) -> Unit,
+    onSearch: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val colors = TaxiTheme.colors
+    val focus = LocalFocusManager.current
+    var focused by remember { mutableStateOf(false) }
+    val style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, color = colors.ink)
+    BasicTextField(
+        value = text,
+        onValueChange = onType,
+        singleLine = true,
+        textStyle = style,
+        cursorBrush = SolidColor(colors.act),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(
+            onSearch = {
+                onSearch()
+                focus.clearFocus()
+            },
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 18.dp, end = 18.dp, bottom = 10.dp)
+            .onFocusChanged { focused = it.isFocused },
+        decorationBox = { field ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .border(
+                        width = if (focused) 2.dp else 1.dp,
+                        color = if (focused) colors.act else colors.edge,
+                        shape = Corners,
+                    )
+                    .heightIn(min = 48.dp)
+                    .padding(start = 13.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_search),
+                    contentDescription = null,
+                    tint = colors.mute,
+                    modifier = Modifier.size(20.dp),
+                )
+                Box(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                    if (text.isEmpty()) {
+                        Text(
+                            stringResource(R.string.search_hint),
+                            style = style,
+                            color = colors.mute,
+                        )
+                    }
+                    field()
+                }
+                if (text.isEmpty()) {
+                    Spacer(Modifier.width(3.dp))
+                } else {
+                    IconButton(onClick = onClear) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.search_clear),
+                            tint = colors.ink,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        },
+    )
+}
+
+/**
+ * What a filter's period is called, or its two days for custom dates.
+ *
+ * Throws no exceptions.
+ *
+ * @param filter which expenses the list shows.
+ * @return the name.
+ */
+@Composable
+private fun periodText(filter: ExpenseFilter): String =
+    if (filter.period == ListPeriod.CUSTOM) {
+        // ExpenseFilter refuses a custom period without both dates.
+        datesText(filter.from!!, filter.to!!)
+    } else {
+        stringResource(filter.period.label)
+    }
+
+/**
  * The period and the categories of the list. Tapping either opens the filter screen.
  *
  * Throws no exceptions.
@@ -187,12 +315,7 @@ private fun Header(initial: String, onLogOut: () -> Unit) {
 @Composable
 private fun FilterBar(filter: ExpenseFilter, stacked: Boolean, onFilter: () -> Unit) {
     val line = TaxiTheme.colors.line
-    val period = if (filter.period == ListPeriod.CUSTOM) {
-        // ExpenseFilter refuses a custom period without both dates.
-        datesText(filter.from!!, filter.to!!)
-    } else {
-        stringResource(filter.period.label)
-    }
+    val period = periodText(filter)
     val categories = when (filter.categories.size) {
         0 -> stringResource(R.string.list_all_categories)
         1 -> stringResource(filter.categories.single().label)
@@ -562,16 +685,36 @@ private fun More(list: ListContent.Loaded, onLoadMore: () -> Unit, onRetryMore: 
 }
 
 /**
- * Says that nothing matches. With another filter than the one the screen opens with, it offers to
- * clear the filters.
+ * What an empty list says. With a search it names the period, offers to search all time unless
+ * it did, and to clear the search (LIST-6). Else it says that the month is empty, or that the
+ * filters match nothing.
  *
  * Throws no exceptions.
  *
  * @param filter which expenses the list shows.
  * @param onClearFilters called when the user taps "Clear filters".
+ * @param onClearSearch called when the user taps "Clear search".
+ * @param onSearchAllTime called when the user taps "Search all time".
  */
 @Composable
-private fun Empty(filter: ExpenseFilter, onClearFilters: () -> Unit) {
+private fun Empty(
+    filter: ExpenseFilter,
+    onClearFilters: () -> Unit,
+    onClearSearch: () -> Unit,
+    onSearchAllTime: () -> Unit,
+) {
+    if (filter.search.isNotEmpty()) {
+        val allTime = filter.period == ListPeriod.ALL_TIME
+        Message(
+            title = stringResource(R.string.list_none_title),
+            text = stringResource(R.string.list_search_none_text, periodText(filter), filter.search),
+            button = if (allTime) null else stringResource(R.string.search_all_time),
+            onClick = onSearchAllTime,
+            link = stringResource(R.string.search_clear),
+            onLink = onClearSearch,
+        )
+        return
+    }
     val filtered = filter != ExpenseFilter()
     Message(
         title = stringResource(if (filtered) R.string.list_none_title else R.string.list_month_title),

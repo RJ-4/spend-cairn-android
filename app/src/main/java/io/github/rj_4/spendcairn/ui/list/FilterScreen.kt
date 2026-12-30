@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -60,7 +61,7 @@ private val BoxCorners = RoundedCornerShape(4.dp)
 
 /**
  * The screen that chooses the period and the categories, as `filter.png` in the design. Nothing
- * changes in the list until "Show expenses".
+ * changes in the list until "Show expenses". It keeps the search, also with "Clear".
  *
  * The two columns go under each other for large text, so that no word is broken.
  *
@@ -91,7 +92,7 @@ internal fun FilterScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         ScreenHeader(stringResource(R.string.filter_title), onClose) {
-            TextButton(onClick = { onChange(ExpenseFilter()) }) {
+            TextButton(onClick = { onChange(ExpenseFilter(search = draft.search)) }) {
                 Text(
                     text = stringResource(R.string.filter_clear),
                     style = MaterialTheme.typography.bodyMedium.copy(
@@ -130,6 +131,7 @@ internal fun FilterScreen(
             color = colors.mute,
             textAlign = TextAlign.Center,
             maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 10.dp),
         )
         FootButton(stringResource(R.string.filter_show), onShow)
@@ -159,7 +161,7 @@ private fun Periods(
                 if (period == ListPeriod.CUSTOM) {
                     onChooseDates()
                 } else {
-                    onChange(ExpenseFilter(period, draft.categories))
+                    onChange(draft.copy(period = period, from = null, to = null))
                 }
             }
             Option(
@@ -276,8 +278,8 @@ private fun Option(text: String, chosen: Boolean, modifier: Modifier, mark: @Com
 }
 
 /**
- * The line over "Show expenses": the chosen categories, and custom dates. The days of the other
- * periods are the server's to work out, so they are not written.
+ * The line over "Show expenses": the chosen categories, custom dates, and the search, which stays
+ * (LIST-6). The days of the other periods are the server's to work out, so they are not written.
  *
  * Throws no exceptions.
  *
@@ -291,5 +293,11 @@ private fun summary(draft: ExpenseFilter): String {
         if (names.isEmpty()) stringResource(R.string.list_all_categories) else names.joinToString()
     val from = draft.from
     val to = draft.to
-    return if (from != null && to != null) "$categories, ${datesText(from, to)}" else categories
+    val chosen =
+        if (from != null && to != null) "$categories, ${datesText(from, to)}" else categories
+    return if (draft.search.isEmpty()) {
+        chosen
+    } else {
+        stringResource(R.string.filter_summary_search, chosen, draft.search)
+    }
 }

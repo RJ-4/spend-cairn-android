@@ -14,6 +14,8 @@ import java.time.LocalDate
  *   the list count from it.
  * @property filter which expenses the list shows.
  * @property content what the server answered for [filter].
+ * @property typed the text of the search field. It becomes the search of [filter] when the user
+ *   stops typing (LIST-6).
  * @property draft what the filter screen holds, or `null` when it is closed.
  * @property choosingDates whether the date picker is open over the filter screen. It is kept here
  *   with [draft], so that both are gone together when Android ends the app.
@@ -24,6 +26,7 @@ data class ExpenseListState(
     val content: ListContent = ListContent.Loading,
     val draft: ExpenseFilter? = null,
     val choosingDates: Boolean = false,
+    val typed: String = filter.search,
 )
 
 /** The expenses of the list, or why there are none to show yet. */

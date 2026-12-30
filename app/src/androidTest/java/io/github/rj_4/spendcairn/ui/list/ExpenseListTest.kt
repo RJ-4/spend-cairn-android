@@ -4,15 +4,19 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
@@ -20,6 +24,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -29,9 +34,11 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -55,15 +62,15 @@ import io.github.rj_4.spendcairn.ui.listTitle
 import io.github.rj_4.spendcairn.ui.signedin.BottomBar
 import io.github.rj_4.spendcairn.ui.signedin.Tab
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
-import java.math.BigDecimal
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /** The date that the tests take for today, a Wednesday. */
 private val TODAY = LocalDate.of(2026, 12, 23)
@@ -483,6 +490,109 @@ class ExpenseListTest {
         tap("Made-up lunch")
 
         assertEquals(listOf("add", "open lunch"), tapped)
+    }
+
+    /**
+     * Typing searches, and a cross empties the field (LIST-6).
+     *
+     * @throws AssertionError if nothing is searched for, or the cross does not clear it.
+     */
+    @Test
+    fun list6_typingSearchesAndTheCrossClears() {
+        show { _, _ -> ApiResult.Success(madeUpPage(madeUpExpense())) }
+        rule.onAllNodesWithContentDescription("Clear search").assertCountEquals(0)
+
+        rule.onNode(hasSetTextAction()).performTextInput("swiggy")
+
+        awaitSearch("swiggy")
+        rule.onNodeWithContentDescription("Clear search").performClick()
+        awaitSearch("")
+        rule.onNodeWithText("Search descriptions").assertIsDisplayed()
+    }
+
+    /**
+     * The keyboard's Search key searches without waiting.
+     *
+     * @throws AssertionError if the words are not searched for.
+     */
+    @Test
+    fun list6_theSearchKeySearches() {
+        show { _, _ -> ApiResult.Success(madeUpPage(madeUpExpense())) }
+        rule.onNode(hasSetTextAction()).performTextInput("swiggy")
+
+        rule.onNode(hasSetTextAction()).performImeAction()
+
+        awaitSearch("swiggy")
+    }
+
+    /**
+     * Nothing found in a period names it and offers to search all time, and then only to clear
+     * the search. The filter screen says that the search stays.
+     *
+     * @throws AssertionError if a message or a choice is missing or wrong.
+     */
+    @Test
+    fun list6_nothingFoundOffersToSearchAllTime() {
+        show { filter, _ ->
+            ApiResult.Success(
+                if (filter.search.isEmpty()) madeUpPage(madeUpExpense()) else madeUpPage(),
+            )
+        }
+        rule.onNode(hasSetTextAction()).performTextInput("geyser")
+        awaitSearch("geyser")
+        rule.onNodeWithText("Nothing in Current month matches “geyser”.").assertIsDisplayed()
+
+        scrollTo("Search all time")
+        tap("Search all time")
+
+        rule.onNodeWithText("Nothing in All time matches “geyser”.").assertIsDisplayed()
+        rule.onAllNodesWithText("Search all time").assertCountEquals(0)
+        assertEquals(ListPeriod.ALL_TIME, asked.last().first.period)
+        tap("All time")
+        rule.onNodeWithText("All categories, matching “geyser”").assertIsDisplayed()
+        tap("Clear")
+        rule.onNodeWithText("All categories, matching “geyser”").assertIsDisplayed()
+        tap("Show expenses")
+        scrollTo("Clear search")
+        rule.onNodeWithText("Clear search").performClick()
+        awaitSearch("")
+    }
+
+    /**
+     * On a low screen, as with an open keyboard, the top of the list scrolls and the field stays
+     * where it is, with its cursor.
+     *
+     * @throws AssertionError if the field scrolls away or loses the focus.
+     */
+    @Test
+    fun list6_theFieldKeepsTheCursorWhenTheScreenBecomesLow() {
+        var height by mutableStateOf(740.dp)
+        expenses.onList = { _, _ -> ApiResult.Success(madeUpPage(*page(1..30))) }
+        rule.setContent {
+            TaxiTheme {
+                Box(Modifier.size(360.dp, height)) {
+                    ExpenseListRoute("Asha", expenses, {}, {}, {}, today = { TODAY })
+                }
+            }
+        }
+        rule.onNode(hasSetTextAction()).performClick()
+
+        height = 400.dp
+
+        rule.onNode(hasSetTextAction()).assertIsFocused().assertIsDisplayed()
+        scrollTo("Made-up expense 20")
+        rule.onNode(hasSetTextAction()).assertIsDisplayed()
+    }
+
+    /**
+     * Waits until the list was asked for with these words, which is half a second after typing.
+     *
+     * @param words the search.
+     * @throws androidx.compose.ui.test.ComposeTimeoutException if it is not.
+     */
+    private fun awaitSearch(words: String) {
+        rule.waitUntil(5_000) { asked.last().first.search == words }
+        rule.waitForIdle()
     }
 
     /**

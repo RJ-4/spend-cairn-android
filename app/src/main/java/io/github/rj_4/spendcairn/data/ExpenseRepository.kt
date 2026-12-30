@@ -177,7 +177,10 @@ class HttpExpenseRepository(private val api: ExpenseApi) : ExpenseRepository {
         val period = if (after == null) filter.period else ListPeriod.CUSTOM
         val from = if (after == null) filter.from else after.from
         val to = if (after == null) filter.to else after.to
-        return reported(apiCall { api.list(period, from, to, filter.categories.toList(), cursor) })
+        val search = filter.search.ifEmpty { null }
+        return reported(
+            apiCall { api.list(period, from, to, filter.categories.toList(), search, cursor) },
+        )
     }
 
     /**

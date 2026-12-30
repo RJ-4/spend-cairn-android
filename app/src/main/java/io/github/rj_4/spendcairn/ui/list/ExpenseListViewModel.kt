@@ -6,15 +6,23 @@ import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.ExpensePage
 import io.github.rj_4.spendcairn.data.ExpenseRepository
+import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.data.todayInIndia
 import java.math.BigDecimal
 import java.time.LocalDate
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/** How long after the last typed character the search starts, in milliseconds. */
+internal const val SEARCH_DELAY_MILLIS = 500L
+
+/** The most characters of a search, as the server takes them. */
+private const val LONGEST_SEARCH = 200
 
 /**
  * Holds the expense list and its filter. It loads the first page at the start, again after every
@@ -40,6 +48,9 @@ class ExpenseListViewModel(
     val state: StateFlow<ExpenseListState> = mutableState.asStateFlow()
 
     private var request: Job? = null
+
+    /** Waits for the user to stop typing. */
+    private var typing: Job? = null
 
     init {
         viewModelScope.launch { expenses.changes.collect { load() } }
@@ -86,11 +97,79 @@ class ExpenseListViewModel(
     }
 
     /**
+     * Keeps what is typed in the search field, and searches for it when nothing more is typed for
+     * half a second (LIST-6). Characters after the 200th are dropped.
+     *
+     * Throws no exceptions.
+     *
+     * @param text the text of the field.
+     */
+    fun type(text: String) {
+        // Counted as the server counts, so that a character of two halves is never cut in two.
+        val typed = if (text.codePointCount(0, text.length) <= LONGEST_SEARCH) {
+            text
+        } else {
+            text.substring(0, text.offsetByCodePoints(0, LONGEST_SEARCH))
+        }
+        typing?.cancel()
+        mutableState.update { it.copy(typed = typed) }
+        typing = viewModelScope.launch {
+            delay(SEARCH_DELAY_MILLIS)
+            search()
+        }
+    }
+
+    /**
+     * Searches at once for what is typed, for the Search key of the keyboard. Nothing is asked
+     * for if the list shows that search already.
+     *
+     * Throws no exceptions.
+     */
+    fun search() {
+        typing?.cancel()
+        val wanted = state.value.typed.trim()
+        if (wanted == state.value.filter.search) return
+        mutableState.update { it.copy(filter = it.filter.copy(search = wanted)) }
+        load()
+    }
+
+    /**
+     * Empties the search field and shows the list without a search, at once.
+     *
+     * Throws no exceptions.
+     */
+    fun clearSearch() {
+        type("")
+        search()
+    }
+
+    /**
+     * Searches all time for what is typed, in the same categories, for the button under "No
+     * expenses found".
+     *
+     * Throws no exceptions.
+     */
+    fun searchAllTime() {
+        val typed = state.value
+        show(
+            ExpenseFilter(
+                ListPeriod.ALL_TIME,
+                typed.filter.categories,
+                search = typed.typed.trim(),
+            ),
+        )
+    }
+
+    /**
      * Opens the filter screen with the filter of the list.
      *
      * Throws no exceptions.
      */
-    fun openFilter() = mutableState.update { it.copy(draft = it.filter) }
+    fun openFilter() {
+        // What was just typed goes along.
+        search()
+        mutableState.update { it.copy(draft = it.filter) }
+    }
 
     /**
      * Keeps what the user chose on the filter screen. The list does not change yet. Nothing happens
@@ -134,7 +213,7 @@ class ExpenseListViewModel(
     }
 
     /**
-     * Goes back to the current month and all categories.
+     * Goes back to the current month and all categories, without a search.
      *
      * Throws no exceptions.
      */
@@ -149,6 +228,8 @@ class ExpenseListViewModel(
      * @param filter which expenses.
      */
     fun show(filter: ExpenseFilter) {
+        // What was typed for the list before must not come back.
+        typing?.cancel()
         mutableState.value = ExpenseListState(state.value.today, filter)
         load()
     }

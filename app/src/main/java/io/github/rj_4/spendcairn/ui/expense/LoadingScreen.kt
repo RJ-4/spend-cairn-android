@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -16,7 +17,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -80,9 +83,18 @@ internal fun LoadFailed(failure: ApiFailure, onRetry: () -> Unit) {
  * @param text the words under it.
  * @param button text of the button, or `null` for none.
  * @param onClick called when the user taps the button.
+ * @param link text of an underlined choice under the button, or `null` for none.
+ * @param onLink called when the user taps the link.
  */
 @Composable
-internal fun Message(title: String, text: String, button: String?, onClick: () -> Unit) {
+internal fun Message(
+    title: String,
+    text: String,
+    button: String?,
+    onClick: () -> Unit,
+    link: String? = null,
+    onLink: () -> Unit = {},
+) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.fillMaxWidth().padding(top = 64.dp, bottom = 16.dp),
@@ -107,5 +119,17 @@ internal fun Message(title: String, text: String, button: String?, onClick: () -
             modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 10.dp),
         )
         if (button != null) FootButton(button, onClick)
+        if (link != null) {
+            TextButton(onClick = onLink) {
+                Text(
+                    text = link,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        textDecoration = TextDecoration.Underline,
+                    ),
+                    color = TaxiTheme.colors.ink,
+                )
+            }
+        }
     }
 }

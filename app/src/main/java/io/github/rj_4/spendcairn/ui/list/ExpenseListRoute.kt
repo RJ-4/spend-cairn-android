@@ -10,7 +10,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.ExpenseRepository
 import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.data.todayInIndia
@@ -53,6 +52,10 @@ fun ExpenseListRoute(
             position = position,
             onFilter = viewModel::openFilter,
             onClearFilters = viewModel::clearFilters,
+            onType = viewModel::type,
+            onSearch = viewModel::search,
+            onClearSearch = viewModel::clearSearch,
+            onSearchAllTime = viewModel::searchAllTime,
             onRetry = viewModel::retry,
             onLoadMore = viewModel::loadMore,
             onRetryMore = viewModel::retryMore,
@@ -67,7 +70,9 @@ fun ExpenseListRoute(
                 from = draft.from,
                 to = draft.to,
                 onChosen = { from, to ->
-                    viewModel.editFilter(ExpenseFilter(ListPeriod.CUSTOM, draft.categories, from, to))
+                    viewModel.editFilter(
+                        draft.copy(period = ListPeriod.CUSTOM, from = from, to = to),
+                    )
                     viewModel.closeDates()
                 },
                 onClose = viewModel::closeDates,

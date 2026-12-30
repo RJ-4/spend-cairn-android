@@ -28,6 +28,15 @@
     <string name="list_more_no_connection">No connection. The older expenses were not loaded.</string>
     <string name="list_more_failed">The older expenses could not be loaded.</string>
 
+    <!-- Search -->
+    <string name="search_hint">Search descriptions</string>
+    <string name="search_clear">Clear search</string>
+    <string name="search_all_time">Search all time</string>
+    <!-- %1$s is the period, %2$s what was searched for. -->
+    <string name="list_search_none_text">Nothing in %1$s matches “%2$s”.</string>
+    <!-- %1$s is the categories and dates, %2$s what is searched for. -->
+    <string name="filter_summary_search">%1$s, matching “%2$s”</string>
+
     <!-- Filter screen -->
     <string name="filter_title">Filter expenses</string>
     <string name="filter_clear">Clear</string>
