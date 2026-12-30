@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -58,6 +59,7 @@ import io.github.rj_4.spendcairn.data.apiJson
 import io.github.rj_4.spendcairn.data.madeUpDayTotal
 import io.github.rj_4.spendcairn.data.madeUpExpense
 import io.github.rj_4.spendcairn.data.madeUpPage
+import io.github.rj_4.spendcairn.ui.WithoutKeyboard
 import io.github.rj_4.spendcairn.ui.listTitle
 import io.github.rj_4.spendcairn.ui.signedin.BottomBar
 import io.github.rj_4.spendcairn.ui.signedin.Tab
@@ -161,18 +163,20 @@ class ExpenseListTest {
             answer(filter, after)
         }
         rule.setContent {
-            val density = LocalDensity.current.density
-            CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
-                TaxiTheme {
-                    Box(Modifier.size(360.dp, 740.dp)) {
-                        ExpenseListRoute(
-                            displayName = "Asha",
-                            expenses = expenses,
-                            onOpen = { tapped += "open $it" },
-                            onLogOut = { tapped += "logOut" },
-                            bottomBar = { BottomBar(Tab.EXPENSES, {}) { tapped += "add" } },
-                            today = today,
-                        )
+            WithoutKeyboard {
+                val density = LocalDensity.current.density
+                CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
+                    TaxiTheme {
+                        Box(Modifier.size(360.dp, 740.dp)) {
+                            ExpenseListRoute(
+                                displayName = "Asha",
+                                expenses = expenses,
+                                onOpen = { tapped += "open $it" },
+                                onLogOut = { tapped += "logOut" },
+                                bottomBar = { BottomBar(Tab.EXPENSES, {}) { tapped += "add" } },
+                                today = today,
+                            )
+                        }
                     }
                 }
             }
@@ -522,7 +526,10 @@ class ExpenseListTest {
 
         rule.onNode(hasSetTextAction()).performImeAction()
 
-        awaitSearch("swiggy")
+        // Without waiting, which the half second after typing would end too. Only the key takes
+        // the cursor away.
+        assertEquals("swiggy", asked.last().first.search)
+        rule.onNode(hasSetTextAction()).assertIsNotFocused()
     }
 
     /**
@@ -549,13 +556,43 @@ class ExpenseListTest {
         rule.onAllNodesWithText("Search all time").assertCountEquals(0)
         assertEquals(ListPeriod.ALL_TIME, asked.last().first.period)
         tap("All time")
-        rule.onNodeWithText("All categories, matching “geyser”").assertIsDisplayed()
+        assertSummary("All categories,", "matching “geyser”")
         tap("Clear")
-        rule.onNodeWithText("All categories, matching “geyser”").assertIsDisplayed()
+        assertSummary("All categories,", "matching “geyser”")
         tap("Show expenses")
         scrollTo("Clear search")
         rule.onNodeWithText("Clear search").performClick()
         awaitSearch("")
+    }
+
+    /**
+     * The filter screen still shows the search when the categories fill their lines (LIST-6).
+     *
+     * @throws AssertionError if the search is out of sight.
+     */
+    @Test
+    fun list6_manyCategoriesLeaveTheSearchInSight() {
+        show { _, _ -> ApiResult.Success(madeUpPage(madeUpExpense())) }
+        rule.onNode(hasSetTextAction()).performTextInput("geyser")
+        tap("Current month")
+        listOf(
+            "Groceries", "Dining", "Bills & recharges", "Fuel & transport", "Shopping",
+            "Entertainment", "Health", "Insurance", "Education",
+        ).forEach(::choose)
+
+        rule.onNodeWithText("matching “geyser”").assertIsDisplayed()
+    }
+
+    /**
+     * Checks the two texts of the line over "Show expenses".
+     *
+     * @param chosen the categories.
+     * @param search the search.
+     * @throws AssertionError if one is not seen.
+     */
+    private fun assertSummary(chosen: String, search: String) {
+        rule.onNodeWithText(chosen).assertIsDisplayed()
+        rule.onNodeWithText(search).assertIsDisplayed()
     }
 
     /**
@@ -569,9 +606,11 @@ class ExpenseListTest {
         var height by mutableStateOf(740.dp)
         expenses.onList = { _, _ -> ApiResult.Success(madeUpPage(*page(1..30))) }
         rule.setContent {
-            TaxiTheme {
-                Box(Modifier.size(360.dp, height)) {
-                    ExpenseListRoute("Asha", expenses, {}, {}, {}, today = { TODAY })
+            WithoutKeyboard {
+                TaxiTheme {
+                    Box(Modifier.size(360.dp, height)) {
+                        ExpenseListRoute("Asha", expenses, {}, {}, {}, today = { TODAY })
+                    }
                 }
             }
         }

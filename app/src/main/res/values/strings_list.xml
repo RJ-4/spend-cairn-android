@@ -34,8 +34,8 @@
     <string name="search_all_time">Search all time</string>
     <!-- %1$s is the period, %2$s what was searched for. -->
     <string name="list_search_none_text">Nothing in %1$s matches “%2$s”.</string>
-    <!-- %1$s is the categories and dates, %2$s what is searched for. -->
-    <string name="filter_summary_search">%1$s, matching “%2$s”</string>
+    <!-- %1$s is what is searched for. It follows the categories and dates. -->
+    <string name="filter_summary_search">matching “%1$s”</string>
 
     <!-- Filter screen -->
     <string name="filter_title">Filter expenses</string>

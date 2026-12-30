@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -125,15 +126,7 @@ internal fun FilterScreen(
                 }
             }
         }
-        Text(
-            text = summary(draft),
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-            color = colors.mute,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 10.dp),
-        )
+        Summary(draft)
         FootButton(stringResource(R.string.filter_show), onShow)
     }
 }
@@ -278,16 +271,17 @@ private fun Option(text: String, chosen: Boolean, modifier: Modifier, mark: @Com
 }
 
 /**
- * The line over "Show expenses": the chosen categories, custom dates, and the search, which stays
- * (LIST-6). The days of the other periods are the server's to work out, so they are not written.
+ * The line over "Show expenses": the chosen categories and custom dates, and the search, which
+ * stays (LIST-6). The days of the other periods are the server's to work out, so they are not
+ * written. The search is a text of its own, on the same line if it fits, so that many categories
+ * never push it out of sight.
  *
  * Throws no exceptions.
  *
  * @param draft what is chosen.
- * @return the line.
  */
 @Composable
-private fun summary(draft: ExpenseFilter): String {
+private fun Summary(draft: ExpenseFilter) {
     val names = draft.categories.sorted().map { stringResource(it.label) }
     val categories =
         if (names.isEmpty()) stringResource(R.string.list_all_categories) else names.joinToString()
@@ -295,9 +289,28 @@ private fun summary(draft: ExpenseFilter): String {
     val to = draft.to
     val chosen =
         if (from != null && to != null) "$categories, ${datesText(from, to)}" else categories
-    return if (draft.search.isEmpty()) {
-        chosen
-    } else {
-        stringResource(R.string.filter_summary_search, chosen, draft.search)
+    val style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp)
+    val color = TaxiTheme.colors.mute
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 10.dp),
+    ) {
+        Text(
+            text = if (draft.search.isEmpty()) chosen else "$chosen,",
+            style = style,
+            color = color,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (draft.search.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.filter_summary_search, draft.search),
+                style = style,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

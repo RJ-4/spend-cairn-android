@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -101,12 +103,16 @@ private val LOW_SCREEN = 560.dp
  * @param position where the list is scrolled to.
  * @param onFilter called when the user taps the period or the categories.
  * @param onClearFilters called when the user taps "Clear filters".
+ * @param onType called with the new text of the search field.
+ * @param onSearch called for the keyboard's Search key.
+ * @param onClearSearch called when the user empties the search.
+ * @param onSearchAllTime called when the user taps "Search all time".
  * @param onRetry called to ask for the first page again.
  * @param onLoadMore called when the end of the loaded expenses comes into view.
  * @param onRetryMore called to ask for a next page again.
  * @param onOpen called with the ID of the expense that the user taps.
  * @param onLogOut called when the user chooses "Log out".
- * @param bottomBar the bar under the list.
+ * @param bottomBar the bar under the list. It is left out while the keyboard is open.
  * @param modifier changes the size or place of the screen.
  */
 @Composable
@@ -130,6 +136,9 @@ internal fun ExpenseListScreen(
 ) {
     val largeText = LocalDensity.current.fontScale >= LARGE_TEXT
     val content = state.content
+    // The app draws edge to edge, so the screen makes room for the keyboard itself. The bar stays
+    // under the keyboard, where it would otherwise take room from the results.
+    val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val top: @Composable () -> Unit = {
         FilterBar(state.filter, stacked = largeText, onFilter)
         Totals((content as? ListContent.Loaded)?.latest?.totals)
@@ -140,7 +149,8 @@ internal fun ExpenseListScreen(
             .background(TaxiTheme.colors.bg)
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-            ),
+            )
+            .imePadding(),
     ) {
         Header(initial, onLogOut)
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -173,7 +183,7 @@ internal fun ExpenseListScreen(
                 }
             }
         }
-        bottomBar()
+        if (!keyboardOpen) bottomBar()
     }
 }
 
