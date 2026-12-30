@@ -23,10 +23,10 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -46,6 +46,7 @@ import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.FakeProfileRepository
 import io.github.rj_4.spendcairn.data.Notice
 import io.github.rj_4.spendcairn.ui.listTitle
+import io.github.rj_4.spendcairn.ui.noDeletion
 import io.github.rj_4.spendcairn.ui.openExpenses
 import io.github.rj_4.spendcairn.ui.signedin.SignedInScreen
 import io.github.rj_4.spendcairn.ui.tab
@@ -127,6 +128,7 @@ class SessionScreenTest {
                                     drafts,
                                     "1.0.0",
                                     { tapped += "logOut" },
+                                    noDeletion(),
                                     modifier,
                                 )
                             },
@@ -679,5 +681,24 @@ class SessionScreenTest {
         val pixel = rule.onRoot().captureToImage().toPixelMap()[2, 2]
 
         assertEquals(colors.bg, pixel)
+    }
+
+    /**
+     * After a deletion of the account the login screen says what is known, also with the largest
+     * text.
+     *
+     * @throws AssertionError if the line is missing.
+     */
+    @Test
+    fun prof3_theLoginScreenSaysThatTheAccountWasDeleted() {
+        show(
+            SessionState.LoggedOut(NOTICE, farewell = Farewell.CHECK_DELETED),
+            fontScale = 2f,
+        )
+
+        rule.onNodeWithText(
+            "You were logged out. Your account may already be deleted. If you log in " +
+                "again after that, a new, empty account is made.",
+        ).performScrollTo().assertIsDisplayed()
     }
 }

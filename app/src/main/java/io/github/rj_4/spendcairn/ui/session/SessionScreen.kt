@@ -27,6 +27,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import io.github.rj_4.spendcairn.R
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.GoogleSignIn
+import io.github.rj_4.spendcairn.ui.profile.AccountDeletion
 import io.github.rj_4.spendcairn.ui.signedin.SignedInScreen
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 
@@ -54,6 +55,7 @@ fun SessionRoute(
             viewModel.drafts,
             installedVersion,
             viewModel::logOut,
+            AccountDeletion(viewModel.deletion, viewModel::deleteAccount, viewModel::dismissDeletion),
             modifier,
         )
     },

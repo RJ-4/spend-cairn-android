@@ -28,6 +28,7 @@ import io.github.rj_4.spendcairn.ui.expenseform.EditExpenseRoute
 import io.github.rj_4.spendcairn.ui.home.HomeRoute
 import io.github.rj_4.spendcairn.ui.list.ExpenseListRoute
 import io.github.rj_4.spendcairn.ui.list.ExpenseListViewModel
+import io.github.rj_4.spendcairn.ui.profile.AccountDeletion
 import io.github.rj_4.spendcairn.ui.profile.ProfileRoute
 import java.util.UUID
 
@@ -58,6 +59,7 @@ private const val SESSION_KEY = "session"
  *   screens kept with `rememberSaveable`, such as the open form.
  * @param installedVersion version name of the app, for the Profile screen.
  * @param onLogOut called when the user chooses "Log out".
+ * @param deletion deletes the account, for the Profile screen.
  * @param modifier changes the size or place of the screen.
  */
 @Composable
@@ -68,6 +70,7 @@ fun SignedInScreen(
     drafts: SavedStateHandle,
     installedVersion: String,
     onLogOut: () -> Unit,
+    deletion: AccountDeletion,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -124,6 +127,7 @@ fun SignedInScreen(
                     profiles = profiles,
                     drafts = drafts,
                     installedVersion = installedVersion,
+                    deletion = deletion,
                     onLogOut = onLogOut,
                     onClose = onClose,
                     modifier = modifier,

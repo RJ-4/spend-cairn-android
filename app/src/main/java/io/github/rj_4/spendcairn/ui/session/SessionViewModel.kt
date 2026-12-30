@@ -34,18 +34,26 @@ import io.github.rj_4.spendcairn.data.apiClient
 import io.github.rj_4.spendcairn.data.keystoreTokenStore
 import io.github.rj_4.spendcairn.data.paymentModeStore
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Key in the saved state of the session. It is there while a deletion of the account was sent and
+ * its outcome is not known.
+ */
+private const val DELETION_KEY = "deletionUnknown"
 
 /**
  * Holds the session: whether the user is in, and if not, what stands in the way. It starts by
  * itself. While one action runs, further ones are ignored, so a double tap does nothing twice.
  *
  * @property auth logs in and out.
- * @property accounts reads the account and the privacy notice.
+ * @property accounts reads and deletes the account, and reads the privacy notice.
  * @property expenses the expenses, for the signed-in screens. Its session failures leave those
  *   screens.
  * @property profiles the profile, for the signed-in screens. A new display name is shown at once,
@@ -71,6 +79,11 @@ class SessionViewModel(
     /** Where the user is now. */
     val state: StateFlow<SessionState> = mutableState.asStateFlow()
 
+    private val mutableDeletion = MutableStateFlow(Deletion.IDLE)
+
+    /** How far the deletion of the account is (PROF-3). */
+    val deletion: StateFlow<Deletion> = mutableDeletion.asStateFlow()
+
     /**
      * Holds the ViewModels of the signed-in screens. They are cleared as soon as the user is no
      * longer in, so that another account on the same phone never sees what they held.
@@ -83,11 +96,24 @@ class SessionViewModel(
     private var current: SessionState
         get() = mutableState.value
         set(next) {
+            val entering = mutableState.value !is SessionState.LoggedIn
             mutableState.value = next
-            if (next !is SessionState.LoggedIn) signedIn.viewModelStore.clear()
+            if (next !is SessionState.LoggedIn) {
+                signedIn.viewModelStore.clear()
+                mutableDeletion.value = Deletion.IDLE
+            } else if (entering && deletionUnknown()) {
+                // Such as after Android ended the process while the deletion was sent.
+                mutableDeletion.value = Deletion.NO_ANSWER
+            }
         }
 
     private var action: Job? = null
+
+    /** The token that was stored when this session started. */
+    private var sessionToken: String? = null
+
+    /** What the next login screen says about a deleted account. */
+    private var farewell: Farewell? = null
 
     init {
         viewModelScope.launch {
@@ -142,6 +168,34 @@ class SessionViewModel(
     }
 
     /**
+     * Deletes the account with all its data, and then forgets the user on the phone as a logout
+     * does (PROF-3). [deletion] says how far it is. Nothing happens when the user is not in, or
+     * while another action runs, so it is never sent twice at once.
+     *
+     * The call is finished also when the activity is closed, so that a deleted account does not
+     * stay on the phone.
+     *
+     * Throws no exceptions.
+     */
+    fun deleteAccount() {
+        if (current !is SessionState.LoggedIn) return
+        act {
+            mutableDeletion.value = Deletion.SENDING
+            withContext(NonCancellable) { sendDeletion() }
+        }
+    }
+
+    /**
+     * Forgets why the last deletion did not work, when its screen is closed. It does nothing while
+     * one is being sent.
+     *
+     * Throws no exceptions.
+     */
+    fun dismissDeletion() {
+        if (mutableDeletion.value != Deletion.SENDING) mutableDeletion.value = Deletion.IDLE
+    }
+
+    /**
      * Goes back to the login screen from "not open", for another Google account.
      *
      * Throws no exceptions.
@@ -164,10 +218,112 @@ class SessionViewModel(
      */
     private fun sessionFailed(failure: ApiFailure) {
         if (current !is SessionState.LoggedIn) return
-        act {
-            current = SessionState.Loading
-            show(failure)
+        act { leave(failure) }
+    }
+
+    /**
+     * Sends the deletion with the token of this session and acts on the answer. Nothing is sent,
+     * and no token removed, when the phone holds another one by now.
+     *
+     * A 401 means that the account is gone or the session is over. Without a 204 the server may
+     * have deleted the account all the same, so it is asked who is logged in: a 401 then ends the
+     * session. It is said that nothing was deleted only when that is known.
+     *
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    private suspend fun sendDeletion() {
+        val token = sessionToken
+        if (token == null || auth.token() != token) return startAgain()
+        val unknownBefore = deletionUnknown()
+        drafts[DELETION_KEY] = true
+        val failure = (accounts.delete(token) as? ApiResult.Failure)?.failure
+        if (auth.token() != token) return startAgain()
+        when (failure) {
+            null -> {
+                drafts.remove<Boolean>(DELETION_KEY)
+                farewell = Farewell.DELETED
+                leave(ApiFailure.Unauthenticated)
+            }
+            ApiFailure.Unauthenticated -> leave(failure)
+            // Refused before anything was done, so only an earlier try can have deleted.
+            ApiFailure.NoticeRequired, is ApiFailure.UpdateRequired -> {
+                if (!unknownBefore) drafts.remove<Boolean>(DELETION_KEY)
+                leave(failure)
+            }
+            is ApiFailure.RateLimited -> if (unknownBefore) {
+                mutableDeletion.value = Deletion.FAILED
+            } else {
+                drafts.remove<Boolean>(DELETION_KEY)
+                mutableDeletion.value = Deletion.TOO_MANY_TRIES
+            }
+            else -> askWhetherDeleted(token, failure)
         }
+    }
+
+    /**
+     * Asks who is logged in after a deletion that was not confirmed.
+     *
+     * @param token the token of this session.
+     * @param failure why the deletion was not confirmed.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    private suspend fun askWhetherDeleted(token: String, failure: ApiFailure) {
+        val account = accounts.me()
+        if (auth.token() != token) return startAgain()
+        // An answer with a code of the server's own, not one from in front of it or none.
+        val answered = failure != ApiFailure.NoConnection && failure != ApiFailure.Other(null)
+        when {
+            account == ApiResult.Failure(ApiFailure.Unauthenticated) ->
+                leave(ApiFailure.Unauthenticated)
+            answered && account is ApiResult.Success -> {
+                drafts.remove<Boolean>(DELETION_KEY)
+                mutableDeletion.value = Deletion.NOT_DELETED
+            }
+            failure == ApiFailure.NoConnection -> mutableDeletion.value = Deletion.NO_ANSWER
+            else -> mutableDeletion.value = Deletion.FAILED
+        }
+    }
+
+    /**
+     * Says whether a deletion was sent whose outcome is not known.
+     *
+     * Throws no exceptions.
+     *
+     * @return whether the account may be deleted.
+     */
+    private fun deletionUnknown(): Boolean = drafts.get<Boolean>(DELETION_KEY) == true
+
+    /**
+     * Drops the session of this ViewModel without touching the stored token, which belongs to
+     * another one by now, and starts from that token.
+     *
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    private suspend fun startAgain() {
+        current = SessionState.Loading
+        forgetWhatWasKept()
+        start()
+    }
+
+    /**
+     * Removes what was typed or chosen in a session, so that it never reaches the next one.
+     *
+     * Throws no exceptions.
+     */
+    private fun forgetWhatWasKept() {
+        drafts.keys().toList().forEach { drafts.remove<Any>(it) }
+        paymentModes.forget()
+    }
+
+    /**
+     * Leaves the signed-in screens for the screen that belongs to a failure.
+     *
+     * @param failure why the user is no longer in.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    private suspend fun leave(failure: ApiFailure) {
+        current = SessionState.Loading
+        show(failure)
     }
 
     /**
@@ -203,6 +359,7 @@ class SessionViewModel(
             showLogin()
             return
         }
+        sessionToken = auth.token()
         when (val answer = accounts.me()) {
             is ApiResult.Success -> enter(answer.value)
             is ApiResult.Failure -> show(answer.failure)
@@ -245,15 +402,18 @@ class SessionViewModel(
      */
     private suspend fun showLogin() {
         // The session is gone, so nothing that was typed or chosen in it may reach the next one.
-        drafts.keys().toList().forEach { drafts.remove<Any>(it) }
-        paymentModes.forget()
-        when (val answer = loadNotice()) {
-            is ApiResult.Success -> current = SessionState.LoggedOut(answer.value)
+        sessionToken = null
+        forgetWhatWasKept()
+        val notice = when (val answer = loadNotice()) {
+            is ApiResult.Success -> answer.value
             is ApiResult.Failure -> when (answer.failure) {
-                ApiFailure.NoConnection, is ApiFailure.UpdateRequired -> show(answer.failure)
-                else -> current = SessionState.LoggedOut(notice = null)
+                // The farewell is kept for the login screen that "Retry" leads to.
+                ApiFailure.NoConnection, is ApiFailure.UpdateRequired -> return show(answer.failure)
+                else -> null
             }
         }
+        current = SessionState.LoggedOut(notice, farewell = farewell)
+        farewell = null
     }
 
     /**
@@ -276,7 +436,8 @@ class SessionViewModel(
     }
 
     /**
-     * Shows the screen that belongs to a failure. A session that is over is deleted.
+     * Shows the screen that belongs to a failure. A session that is over is deleted, with the
+     * Google account choice.
      *
      * @param failure why a call did not succeed.
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
@@ -285,6 +446,8 @@ class SessionViewModel(
         when (failure) {
             ApiFailure.Unauthenticated -> {
                 auth.forgetSession()
+                credentials.clear()
+                if (deletionUnknown()) farewell = Farewell.CHECK_DELETED
                 showLogin()
             }
             ApiFailure.NoticeRequired -> showNotice()
@@ -321,7 +484,10 @@ class SessionViewModel(
             GoogleSignInResult.Failed ->
                 current = screen.copy(signingIn = false, problem = LoginProblem.Google)
             is GoogleSignInResult.IdToken -> when (val answer = auth.logIn(chosen.idToken)) {
-                is ApiResult.Success -> enterAfterLogin(screen.notice)
+                is ApiResult.Success -> {
+                    sessionToken = auth.token()
+                    enterAfterLogin(screen.notice)
+                }
                 is ApiResult.Failure -> loginFailed(screen, answer.failure)
             }
         }

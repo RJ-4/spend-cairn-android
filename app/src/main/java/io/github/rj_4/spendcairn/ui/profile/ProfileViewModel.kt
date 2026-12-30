@@ -16,26 +16,36 @@ import kotlinx.coroutines.launch
 /** Key of the typed display name in the saved state. It is there while its screen is open. */
 internal const val NAME_KEY = "profileName"
 
+/** Key in the saved state that is there while the screen that deletes the account is open. */
+internal const val DELETE_KEY = "profileDelete"
+
 /** The most characters of a display name, counted as code points (PROF-1). */
 private const val LONGEST_NAME = 50
 
 /**
- * The logic of Profile and of the two screens that it opens. Each opening of Profile has its own
+ * The logic of Profile and of the screens that it opens. Each opening of Profile has its own
  * one, which asks for the profile at once.
+ *
+ * The deletion itself is not sent here: it ends the session, so the session does it.
  *
  * The display name itself is not held here: the session has it, and learns a new one from
  * [ProfileRepository.names].
  *
  * @property profiles reads and changes the profile.
  * @property saved saved state that logout empties. It keeps the typed name when Android ends the
- *   process.
+ *   process, and that the screen that deletes the account is open.
  */
 class ProfileViewModel(
     private val profiles: ProfileRepository,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
     /** What to show. */
-    var state by mutableStateOf(ProfileState(edit = saved.get<String>(NAME_KEY)?.let { NameEdit(it) }))
+    var state by mutableStateOf(
+        ProfileState(
+            edit = saved.get<String>(NAME_KEY)?.let { NameEdit(it) },
+            delete = if (saved.get<Boolean>(DELETE_KEY) == true) "" else null,
+        ),
+    )
         private set
 
     private var loading: Job? = null
@@ -59,12 +69,51 @@ class ProfileViewModel(
             when (val answer = profiles.profile()) {
                 is ApiResult.Success -> {
                     loaded = true
-                    state = state.copy(email = answer.value.email, loading = false)
+                    state = state.copy(
+                        email = answer.value.email,
+                        expenseCount = answer.value.expenseCount,
+                        loading = false,
+                    )
                 }
                 is ApiResult.Failure ->
                     state = state.copy(loading = false, loadFailure = answer.failure)
             }
         }
+    }
+
+    /**
+     * Opens the screen that deletes the account, and asks for the profile again, so that the
+     * number of expenses on it is the current one (PROF-3).
+     *
+     * Throws no exceptions.
+     */
+    fun openDelete() {
+        saved[DELETE_KEY] = true
+        loading?.cancel()
+        state = state.copy(delete = "", expenseCount = null)
+        load()
+    }
+
+    /**
+     * Takes what the user typed to delete the account.
+     *
+     * Throws no exceptions.
+     *
+     * @param text the whole text of the field.
+     */
+    fun typeDelete(text: String) {
+        if (state.delete == null) return
+        state = state.copy(delete = text)
+    }
+
+    /**
+     * Closes the screen that deletes the account and forgets what was typed there.
+     *
+     * Throws no exceptions.
+     */
+    fun closeDelete() {
+        saved.remove<Boolean>(DELETE_KEY)
+        state = state.copy(delete = null)
     }
 
     /**

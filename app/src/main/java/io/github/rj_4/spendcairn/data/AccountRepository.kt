@@ -29,6 +29,16 @@ interface AccountRepository {
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      */
     suspend fun acceptNotice(version: Int): ApiResult<Unit>
+
+    /**
+     * Deletes the account with all its data (PROF-3). A failure without an answer, such as
+     * [ApiFailure.NoConnection], does not say that nothing was deleted.
+     *
+     * @param token the session token of the account to delete.
+     * @return success, or why the server did not confirm the deletion.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    suspend fun delete(token: String): ApiResult<Unit>
 }
 
 /**
@@ -62,4 +72,14 @@ class HttpAccountRepository(private val api: AccountApi) : AccountRepository {
      */
     override suspend fun acceptNotice(version: Int): ApiResult<Unit> =
         apiCommand { api.acceptNotice(NoticeAcceptance(version, adult = true)) }
+
+    /**
+     * Asks the server to delete the account.
+     *
+     * @param token the session token of the account to delete.
+     * @return success, or why the server did not confirm the deletion.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    override suspend fun delete(token: String): ApiResult<Unit> =
+        apiCommand { api.delete("Bearer $token") }
 }

@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.rj_4.spendcairn.data.Account
@@ -22,6 +23,7 @@ import io.github.rj_4.spendcairn.data.PaymentMode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -59,6 +61,9 @@ private class FakeAuth : AuthRepository {
     var logouts = 0
     var forgotten = 0
 
+    /** The token that is stored while [token] says that one is. */
+    var stored = "made-up-token"
+
     /**
      * Says whether there is a token.
      *
@@ -67,6 +72,15 @@ private class FakeAuth : AuthRepository {
      * @return [token].
      */
     override suspend fun hasSession() = token
+
+    /**
+     * Gives the stored token.
+     *
+     * Throws no exceptions.
+     *
+     * @return [stored], or `null` without a token.
+     */
+    override suspend fun token() = stored.takeIf { token }
 
     /**
      * Gives the nonce that the test set.
@@ -114,6 +128,15 @@ private class FakeAccounts : AccountRepository {
     /** While set, an acceptance stays unanswered until the test completes it. */
     var saving: CompletableDeferred<Unit>? = null
 
+    /** What [delete] answers. */
+    var deletion: ApiResult<Unit> = ApiResult.Success(Unit)
+
+    /** While set, a deletion stays unanswered until the test completes it. */
+    var deleting: CompletableDeferred<Unit>? = null
+
+    /** The tokens that the deletion was sent with. */
+    val deletedWith = mutableListOf<String>()
+
     /**
      * Gives the account that the test set.
      *
@@ -122,6 +145,19 @@ private class FakeAccounts : AccountRepository {
      * @return [account].
      */
     override suspend fun me() = account
+
+    /**
+     * Records the deletion and gives the answer that the test set.
+     *
+     * @param token the token that it was sent with.
+     * @return [deletion].
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    override suspend fun delete(token: String): ApiResult<Unit> {
+        deletedWith += token
+        deleting?.await()
+        return deletion
+    }
 
     /**
      * Gives the notice that the test set.
@@ -1089,5 +1125,394 @@ class SessionViewModelTest {
 
         assertEquals(SessionState.LoggedOut(NOTICE), viewModel.state.value)
         assertEquals(1, auth.forgotten)
+    }
+
+    /**
+     * Opens the app for a user who is in, with a payment mode and typed text kept on the phone.
+     *
+     * Throws no exceptions.
+     *
+     * @return the ViewModel.
+     */
+    private fun TestScope.signedIn(): SessionViewModel {
+        auth.token = true
+        modes.remember(PaymentMode.CASH)
+        val viewModel = open()
+        viewModel.drafts["made-up"] = "typed text"
+        return viewModel
+    }
+
+    /**
+     * Checks that the user is on the login screen and that nothing of the account is kept.
+     *
+     * @param viewModel the ViewModel.
+     * @param probe a ViewModel of the signed-in screens from before.
+     * @param farewell what the login screen must say.
+     * @throws AssertionError if something is left.
+     */
+    private fun assertForgotten(
+        viewModel: SessionViewModel,
+        probe: Probe,
+        farewell: Farewell = Farewell.CHECK_DELETED,
+    ) {
+        assertEquals(SessionState.LoggedOut(NOTICE, farewell = farewell), viewModel.state.value)
+        assertFalse(auth.token)
+        assertTrue(probe.cleared)
+        assertTrue(viewModel.drafts.keys().isEmpty())
+        assertEquals(PaymentMode.UPI, modes.lastUsed())
+        assertEquals(1, cleared)
+        assertEquals(Deletion.IDLE, viewModel.deletion.value)
+    }
+
+    /**
+     * After the deletion nothing of the account stays on the phone, and the login screen shows.
+     *
+     * @throws AssertionError if something is left.
+     */
+    @Test
+    fun `PROF-3 after the deletion nothing of the user is kept`() = runTest {
+        val viewModel = signedIn()
+        val probe = probeOf(viewModel)
+
+        viewModel.deleteAccount()
+        advanceUntilIdle()
+
+        assertEquals(listOf("made-up-token"), accounts.deletedWith)
+        // The server has ended the session, so it is not asked to.
+        assertEquals(0, auth.logouts)
+        assertForgotten(viewModel, probe, Farewell.DELETED)
+    }
+
+    /**
+     * While the deletion is sent the screen is told so, and neither a second tap, a logout nor a
+     * dismissal does anything.
+     *
+     * @throws AssertionError if it is sent twice or forgotten too early.
+     */
+    @Test
+    fun `PROF-3 a deletion is sent only once at a time`() = runTest {
+        val viewModel = signedIn()
+        accounts.deleting = CompletableDeferred()
+
+        viewModel.deleteAccount()
+        advanceUntilIdle()
+        viewModel.deleteAccount()
+        viewModel.logOut()
+        viewModel.dismissDeletion()
+        advanceUntilIdle()
+        assertEquals(Deletion.SENDING, viewModel.deletion.value)
+        assertEquals(SessionState.LoggedIn("Asha"), viewModel.state.value)
+        accounts.deleting?.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf("made-up-token"), accounts.deletedWith)
+        assertEquals(0, auth.logouts)
+        assertEquals(
+            SessionState.LoggedOut(NOTICE, farewell = Farewell.DELETED),
+            viewModel.state.value,
+        )
+    }
+
+    /**
+     * A deletion that was sent is finished, and the user is forgotten, even when the ViewModel is
+     * gone by then, as after the activity was closed.
+     *
+     * @throws AssertionError if the answer is not acted on.
+     */
+    @Test
+    fun `PROF-3 a sent deletion is finished when the app is closed`() = runTest {
+        val viewModel = signedIn()
+        accounts.deleting = CompletableDeferred()
+        viewModel.deleteAccount()
+        advanceUntilIdle()
+
+        viewModel.viewModelScope.cancel()
+        accounts.deleting?.complete(Unit)
+        advanceUntilIdle()
+
+        assertFalse(auth.token)
+        assertEquals(PaymentMode.UPI, modes.lastUsed())
+        assertEquals(1, cleared)
+    }
+
+    /**
+     * A 401 for the deletion, such as for a retry after a lost answer, ends as a success does.
+     *
+     * @throws AssertionError if something is left or an error is shown.
+     */
+    @Test
+    fun `PROF-3 a 401 for the deletion ends like a success`() = runTest {
+        val viewModel = signedIn()
+        val probe = probeOf(viewModel)
+        accounts.deletion = ApiResult.Failure(ApiFailure.Unauthenticated)
+
+        viewModel.deleteAccount()
+        advanceUntilIdle()
+
+        assertForgotten(viewModel, probe)
+    }
+
+    /**
+     * When the answer is lost or the server fails after it deleted the account, the next question
+     * gets a 401, and the app ends as after a success.
+     *
+     * @throws AssertionError if the user stays in.
+     */
+    @Test
+    fun `PROF-3 a deleted account is noticed right after a lost answer or an error`() = runTest {
+        for (failure in listOf(ApiFailure.NoConnection, ApiFailure.Other(null))) {
+            cleared = 0
+            accounts.account = ApiResult.Success(ACCEPTED)
+            accounts.deletion = ApiResult.Failure(failure)
+            val viewModel = signedIn()
+            val probe = probeOf(viewModel)
+            accounts.account = ApiResult.Failure(ApiFailure.Unauthenticated)
+
+            viewModel.deleteAccount()
+            advanceUntilIdle()
+
+            assertForgotten(viewModel, probe)
+        }
+    }
+
+    /**
+     * Without an answer the screen says that the account may be deleted, and the user stays in. A
+     * retry that gets a 401 then ends cleanly.
+     *
+     * @throws AssertionError if the outcome is said wrongly or the retry does not end it.
+     */
+    @Test
+    fun `PROF-3 an unknown outcome is said and can be retried`() = runTest {
+        val viewModel = signedIn()
+        val probe = probeOf(viewModel)
+        accounts.account = ApiResult.Failure(ApiFailure.NoConnection)
+        accounts.deletion = ApiResult.Failure(ApiFailure.NoConnection)
+        viewModel.deleteAccount()
+        advanceUntilIdle()
+        assertEquals(Deletion.NO_ANSWER, viewModel.deletion.value)
+        assertEquals(SessionState.LoggedIn("Asha"), viewModel.state.value)
+        assertTrue(auth.token)
+
+        accounts.account = ApiResult.Success(ACCEPTED)
+        accounts.deletion = ApiResult.Failure(ApiFailure.Other(null))
+        viewModel.deleteAccount()
+        advanceUntilIdle()
+        assertEquals(Deletion.FAILED, viewModel.deletion.value)
+        assertFalse(probe.cleared)
+
+        accounts.deletion = ApiResult.Failure(ApiFailure.Unauthenticated)
+        viewModel.deleteAccount()
+        advanceUntilIdle()
+
+        assertForgotten(viewModel, probe)
+    }
+
+    /**
+     * A 401 that another call gets after an unknown outcome also clears the Google account choice.
+     *
+     * @throws AssertionError if something of the user is left.
+     */
+    @Test
+    fun `PROF-3 a later 401 after an unknown outcome ends cleanly`() = runTest {
+        val viewModel = signedIn()
+        val probe = probeOf(viewModel)
+        accounts.account = ApiResult.Failure(ApiFailure.NoConnection)
+        accounts.deletion = ApiResult.Failure(ApiFailure.NoConnection)
+        viewModel.deleteAccount()
+        advanceUntilIdle()
+        viewModel.dismissDeletion()
+        assertEquals(Deletion.IDLE, viewModel.deletion.value)
+
+        profiles.failures.emit(ApiFailure.Unauthenticated)
+        advanceUntilIdle()
+
+        assertForgotten(viewModel, probe)
+    }
+
+    /**
+     * A refusal for too many requests says that nothing was deleted. An old app sees the update
+     * screen and keeps its session.
+     *
+     * @throws AssertionError if the wrong screen or words follow.
+     */
+    @Test
+    fun `PROF-3 a refused deletion deletes nothing on the phone`() = runTest {
+        val viewModel = signedIn()
+        accounts.deletion = ApiResult.Failure(ApiFailure.RateLimited(30))
+        viewModel.deleteAccount()
+        advanceUntilIdle()
+        assertEquals(Deletion.TOO_MANY_TRIES, viewModel.deletion.value)
+        assertTrue(auth.token)
+
+        accounts.deletion = ApiResult.Failure(ApiFailure.UpdateRequired("9.0.0"))
+        viewModel.deleteAccount()
+        advanceUntilIdle()
+
+        assertEquals(SessionState.UpdateRequired("9.0.0"), viewModel.state.value)
+        assertEquals(Deletion.IDLE, viewModel.deletion.value)
+        assertTrue(auth.token)
+        assertEquals(PaymentMode.CASH, modes.lastUsed())
+    }
+
+    /**
+     * Without a user who is in, nothing is sent.
+     *
+     * @throws AssertionError if it is.
+     */
+    @Test
+    fun `PROF-3 nothing is deleted when nobody is in`() = runTest {
+        val viewModel = open()
+
+        viewModel.deleteAccount()
+        advanceUntilIdle()
+
+        assertEquals(emptyList<String>(), accounts.deletedWith)
+    }
+
+    /**
+     * An error with the server's own code while the account is still there means that nothing was
+     * deleted. Without that code, or without an answer to who is logged in, it stays unknown.
+     *
+     * @throws AssertionError if the wrong thing is said.
+     */
+    @Test
+    fun `PROF-3 it is said that nothing was deleted only when that is known`() = runTest {
+        val viewModel = signedIn()
+        val cases = listOf(
+            Triple(ApiFailure.Other("INTERNAL_SERVER_ERROR"), true, Deletion.NOT_DELETED),
+            Triple(ApiFailure.NotFound, true, Deletion.NOT_DELETED),
+            Triple(ApiFailure.Other(null), true, Deletion.FAILED),
+            Triple(ApiFailure.NoConnection, true, Deletion.NO_ANSWER),
+            Triple(ApiFailure.Other("INTERNAL_SERVER_ERROR"), false, Deletion.FAILED),
+        )
+
+        for ((failure, stillThere, expected) in cases) {
+            accounts.deletion = ApiResult.Failure(failure)
+            accounts.account = if (stillThere) {
+                ApiResult.Success(ACCEPTED)
+            } else {
+                ApiResult.Failure(ApiFailure.NoConnection)
+            }
+            viewModel.deleteAccount()
+            advanceUntilIdle()
+
+            assertEquals(expected, viewModel.deletion.value)
+        }
+    }
+
+    /**
+     * After an unknown outcome a refusal for too many requests does not say that nothing was
+     * deleted.
+     *
+     * @throws AssertionError if it does.
+     */
+    @Test
+    fun `PROF-3 too many tries after an unknown outcome stays unknown`() = runTest {
+        val viewModel = signedIn()
+        accounts.deletion = ApiResult.Failure(ApiFailure.NoConnection)
+        viewModel.deleteAccount()
+        advanceUntilIdle()
+        accounts.deletion = ApiResult.Failure(ApiFailure.RateLimited(30))
+
+        viewModel.deleteAccount()
+        advanceUntilIdle()
+
+        assertEquals(Deletion.FAILED, viewModel.deletion.value)
+    }
+
+    /**
+     * After Android ended the process during a deletion, the next start still says that the
+     * account may be deleted, and a session that is over by then says that it may be.
+     *
+     * @throws AssertionError if the unknown outcome is forgotten.
+     */
+    @Test
+    fun `PROF-3 an unknown outcome survives the end of the process`() = runTest {
+        val first = signedIn()
+        accounts.deleting = CompletableDeferred()
+        first.deleteAccount()
+        advanceUntilIdle()
+        /** The saved state as Android gives it back. */
+        fun copy() = SavedStateHandle(first.drafts.keys().associateWith { first.drafts.get<Any>(it) })
+        fun restart(drafts: SavedStateHandle) = SessionViewModel(
+            auth, accounts, expenses, profiles, drafts, modes, CredentialState {},
+        )
+
+        val stillThere = restart(copy())
+        advanceUntilIdle()
+        assertEquals(Deletion.NO_ANSWER, stillThere.deletion.value)
+
+        accounts.account = ApiResult.Failure(ApiFailure.Unauthenticated)
+        val gone = restart(copy())
+        advanceUntilIdle()
+        assertEquals(
+            SessionState.LoggedOut(NOTICE, farewell = Farewell.CHECK_DELETED),
+            gone.state.value,
+        )
+        first.viewModelScope.cancel()
+    }
+
+    /**
+     * A session that simply ended, and a logout after it, say nothing about a deletion. The
+     * farewell of one is gone with the next login.
+     *
+     * @throws AssertionError if a line stays or appears.
+     */
+    @Test
+    fun `PROF-3 the farewell does not stay for a later logout`() = runTest {
+        val viewModel = signedIn()
+        viewModel.deleteAccount()
+        advanceUntilIdle()
+        tapGoogle(viewModel)
+
+        viewModel.logOut()
+        advanceUntilIdle()
+        assertEquals(SessionState.LoggedOut(NOTICE), viewModel.state.value)
+
+        tapGoogle(viewModel)
+        profiles.failures.emit(ApiFailure.Unauthenticated)
+        advanceUntilIdle()
+        assertEquals(SessionState.LoggedOut(NOTICE), viewModel.state.value)
+    }
+
+    /**
+     * When the phone holds another session's token, nothing is sent and the token stays.
+     *
+     * @throws AssertionError if the other account is touched.
+     */
+    @Test
+    fun `PROF-3 another session's account is never deleted`() = runTest {
+        val viewModel = signedIn()
+        auth.stored = "another-made-up-token"
+
+        viewModel.deleteAccount()
+        advanceUntilIdle()
+
+        assertEquals(emptyList<String>(), accounts.deletedWith)
+        assertTrue(auth.token)
+        assertEquals(0, auth.forgotten)
+        assertEquals(SessionState.LoggedIn("Asha"), viewModel.state.value)
+        assertTrue(viewModel.drafts.keys().isEmpty())
+    }
+
+    /**
+     * A late answer to a deletion does not remove the token of a newer session.
+     *
+     * @throws AssertionError if it is removed.
+     */
+    @Test
+    fun `PROF-3 a late answer keeps a newer session's token`() = runTest {
+        val viewModel = signedIn()
+        accounts.deleting = CompletableDeferred()
+        viewModel.deleteAccount()
+        advanceUntilIdle()
+
+        auth.stored = "another-made-up-token"
+        accounts.deleting?.complete(Unit)
+        advanceUntilIdle()
+
+        assertTrue(auth.token)
+        assertEquals(0, auth.forgotten)
+        assertEquals(SessionState.LoggedIn("Asha"), viewModel.state.value)
     }
 }

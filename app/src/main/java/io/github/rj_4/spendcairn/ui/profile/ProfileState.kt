@@ -4,6 +4,9 @@ import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.Notice
 import io.github.rj_4.spendcairn.ui.expenseform.SaveProblem
 
+/** What has to be typed to delete the account (PROF-3). */
+internal const val DELETE_WORD = "DELETE"
+
 /**
  * What Profile shows, apart from the display name, which the session holds.
  *
@@ -12,6 +15,9 @@ import io.github.rj_4.spendcairn.ui.expenseform.SaveProblem
  * @property loadFailure why it could not be loaded, or `null`.
  * @property edit the screen that changes the display name, or `null` while it is closed.
  * @property notice the privacy notice, or `null` while it is closed.
+ * @property expenseCount how many expenses the user has, or `null` while it is not known.
+ * @property delete what is typed on the screen that deletes the account (PROF-3), or `null` while
+ *   it is closed. It is not saved, so that the screen never comes back ready to delete.
  */
 data class ProfileState(
     val email: String? = null,
@@ -19,7 +25,15 @@ data class ProfileState(
     val loadFailure: ApiFailure? = null,
     val edit: NameEdit? = null,
     val notice: NoticeView? = null,
-)
+    val expenseCount: Int? = null,
+    val delete: String? = null,
+) {
+    /**
+     * Whether [DELETE_WORD] is typed, in capital letters. Spaces around it are ignored, because a
+     * keyboard adds one when its suggestion is tapped.
+     */
+    val deleteConfirmed: Boolean get() = delete?.trim() == DELETE_WORD
+}
 
 /**
  * The display name that is being changed.

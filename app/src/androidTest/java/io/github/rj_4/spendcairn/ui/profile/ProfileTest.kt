@@ -16,7 +16,9 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.assertTouchWidthIsEqualTo
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -31,8 +33,10 @@ import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.FakeProfileRepository
 import io.github.rj_4.spendcairn.ui.WithoutKeyboard
+import io.github.rj_4.spendcairn.ui.session.Deletion
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -45,6 +49,7 @@ class ProfileTest {
 
     private val profiles = FakeProfileRepository()
     private val tapped = mutableListOf<String>()
+    private val deletion = MutableStateFlow(Deletion.IDLE)
 
     /**
      * Shows Profile on a small phone. No keyboard opens (see [WithoutKeyboard]).
@@ -67,6 +72,14 @@ class ProfileTest {
                                 profiles = profiles,
                                 drafts = drafts,
                                 installedVersion = "1.0.0",
+                                deletion = AccountDeletion(
+                                    state = deletion,
+                                    delete = {
+                                        tapped += "delete"
+                                        deletion.value = Deletion.SENDING
+                                    },
+                                    dismiss = { deletion.value = Deletion.IDLE },
+                                ),
                                 onLogOut = { tapped += "logOut" },
                                 onClose = { tapped += "close" },
                             )
@@ -90,8 +103,8 @@ class ProfileTest {
     }
 
     /**
-     * Profile shows who the user is, the rows of the design without those of the admin and of the
-     * account's deletion, and everything that is tapped is large enough.
+     * Profile shows who the user is, the rows of the design without that of the admin, and
+     * everything that is tapped is large enough.
      *
      * @throws AssertionError if something is missing, small or too much.
      */
@@ -104,7 +117,7 @@ class ProfileTest {
         rule.onNodeWithText("Privacy notice").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         rule.onNodeWithText("App version").assertTextContains("1.0.0")
         rule.onNodeWithText("Admin").assertDoesNotExist()
-        rule.onNodeWithText("Delete account").assertDoesNotExist()
+        rule.onNodeWithText("Delete account").assertHeightIsAtLeast(48.dp)
         rule.onNodeWithContentDescription("Back")
             .assertTouchWidthIsEqualTo(48.dp).assertTouchHeightIsEqualTo(48.dp).performClick()
         rule.onNodeWithText("Log out").assertHeightIsAtLeast(48.dp).performClick()
@@ -260,5 +273,126 @@ class ProfileTest {
         rule.onNodeWithText("Display name").performScrollTo().performClick()
         rule.onNode(hasSetTextAction()).assertIsDisplayed()
         rule.onNodeWithText("Save name").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+    }
+
+    /**
+     * Opens the screen that deletes the account.
+     *
+     * @throws AssertionError if the link is not there.
+     */
+    private fun openDelete() {
+        rule.onNodeWithText("Delete account").performScrollTo().performClick()
+        rule.onNodeWithText("Delete everything?").assertIsDisplayed()
+    }
+
+    /**
+     * The button of the screen, which has the same words as the link that opened it.
+     *
+     * Throws no exceptions.
+     *
+     * @return the node.
+     */
+    private fun deleteButton() = rule.onNode(hasText("Delete account") and hasClickAction())
+
+    /**
+     * The screen says how many expenses go, and the button works only when exactly DELETE is
+     * typed. While it is sent nothing can be tapped, typed or left.
+     *
+     * @throws AssertionError if the button works too early or twice.
+     */
+    @Test
+    fun prof3_theButtonDeletesOnlyAfterTypingDeleteAndOnce() {
+        show()
+        openDelete()
+
+        rule.onNodeWithText("as***@example.com").assertIsDisplayed()
+        rule.onNodeWithText("Your account and 3 expenses are deleted", substring = true)
+            .assertIsDisplayed()
+        deleteButton().assertIsNotEnabled().assertHeightIsAtLeast(48.dp)
+        rule.onNode(hasSetTextAction()).performTextReplacement("delete")
+        deleteButton().assertIsNotEnabled()
+        rule.onNode(hasSetTextAction()).performTextReplacement("DELETE")
+        deleteButton().assertIsEnabled().performClick()
+
+        rule.onNodeWithText("Deleting").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Back").assertIsNotEnabled()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.onNodeWithText("Delete everything?").assertIsDisplayed()
+        assertEquals(listOf("delete"), tapped)
+    }
+
+    /**
+     * After an unknown outcome the screen says that the account may be deleted and offers
+     * "Retry". Leaving it forgets the typed word and the message.
+     *
+     * @throws AssertionError if it is not said, or something is kept.
+     */
+    @Test
+    fun prof3_app3_anUnknownOutcomeIsSaidAndForgottenWhenLeft() {
+        show()
+        openDelete()
+        rule.onNode(hasSetTextAction()).performTextReplacement("DELETE")
+
+        rule.runOnUiThread { deletion.value = Deletion.NO_ANSWER }
+        rule.onNodeWithText("No answer from the server.", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Retry").assertIsDisplayed().assertIsEnabled()
+        rule.runOnUiThread { deletion.value = Deletion.FAILED }
+        rule.onNodeWithText("Your account may already be deleted.", substring = true)
+            .assertIsDisplayed()
+        rule.runOnUiThread { deletion.value = Deletion.NOT_DELETED }
+        rule.onNodeWithText("Not deleted. Something went wrong", substring = true)
+            .assertIsDisplayed()
+        rule.onNodeWithText("Retry").assertIsDisplayed()
+        rule.runOnUiThread { deletion.value = Deletion.TOO_MANY_TRIES }
+        rule.onNodeWithText("Not deleted.", substring = true).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Back").performClick()
+
+        openDelete()
+        rule.onNodeWithText("Not deleted.", substring = true).assertDoesNotExist()
+        deleteButton().assertIsNotEnabled()
+    }
+
+    /**
+     * One expense, none and a number that could not be loaded each get a right sentence.
+     *
+     * @throws AssertionError if the words are wrong.
+     */
+    @Test
+    fun prof3_theSentenceFitsTheNumberOfExpenses() {
+        val cases = listOf(
+            ApiResult.Success(Account("Asha", expenseCount = 1)) to
+                "Your account and 1 expense are deleted",
+            ApiResult.Success(Account("Asha", expenseCount = 0)) to "Your account is deleted",
+            ApiResult.Failure(ApiFailure.NoConnection) to
+                "Your account and all your expenses are deleted",
+        )
+        show()
+
+        cases.forEach { (answer, words) ->
+            profiles.onProfile = { answer }
+            openDelete()
+            rule.onNodeWithText(words, substring = true).assertIsDisplayed()
+            rule.onNodeWithContentDescription("Back").performClick()
+        }
+    }
+
+    /**
+     * With the largest text, in dark mode, the field, the message and the button can be reached,
+     * and the message is brought into view by itself.
+     *
+     * @throws AssertionError if something cannot be reached.
+     */
+    @Test
+    fun prof3_ux2_deletionCanBeReachedWithTheLargestText() {
+        show(dark = true, fontScale = 2f)
+        openDelete()
+
+        rule.onNode(hasSetTextAction()).performScrollTo().performTextReplacement("DELETE")
+        deleteButton().performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Delete everything?").performScrollTo().assertIsDisplayed()
+        rule.runOnUiThread { deletion.value = Deletion.NO_ANSWER }
+
+        rule.onNodeWithText("No answer from the server.", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Retry").assertIsDisplayed()
     }
 }

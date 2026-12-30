@@ -26,6 +26,7 @@ import io.github.rj_4.spendcairn.data.madeUpPage
 import io.github.rj_4.spendcairn.data.madeUpSummary
 import io.github.rj_4.spendcairn.ui.WithoutKeyboard
 import io.github.rj_4.spendcairn.ui.listTitle
+import io.github.rj_4.spendcairn.ui.noDeletion
 import io.github.rj_4.spendcairn.ui.openExpenses
 import io.github.rj_4.spendcairn.ui.tab
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
@@ -55,7 +56,7 @@ class HomeAndListTest {
     private val screen: @Composable () -> Unit = {
         WithoutKeyboard {
             TaxiTheme {
-                SignedInScreen("Asha", expenses, FakeProfileRepository(), drafts, "1.0.0", {})
+                SignedInScreen("Asha", expenses, FakeProfileRepository(), drafts, "1.0.0", {}, noDeletion())
             }
         }
     }
