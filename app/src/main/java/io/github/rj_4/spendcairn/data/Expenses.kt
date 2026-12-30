@@ -227,12 +227,14 @@ data class ExpensePage(
 )
 
 /**
- * Which expenses the list shows (LIST-1, LIST-2).
+ * Which expenses the list shows (LIST-1, LIST-2, LIST-6).
  *
  * @property period the period. The server works out its days.
  * @property categories any of these matches. Empty means all.
  * @property from first day, only with [ListPeriod.CUSTOM]. It must not be after [to].
  * @property to last day, only with [ListPeriod.CUSTOM].
+ * @property search words that the description must hold, without spaces around them. Empty means no
+ *   search. The server does the matching.
  * @throws IllegalArgumentException if a custom period lacks a date, or another period has one.
  */
 data class ExpenseFilter(
@@ -240,6 +242,7 @@ data class ExpenseFilter(
     val categories: Set<Category> = emptySet(),
     val from: LocalDate? = null,
     val to: LocalDate? = null,
+    val search: String = "",
 ) {
     init {
         val custom = period == ListPeriod.CUSTOM

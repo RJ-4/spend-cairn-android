@@ -6,7 +6,7 @@ Instructions for coding agents working on `spend-cairn-android`, the Android app
 
 ## Status and layout
 
-The theme, login, the data layer for expenses, Home, which is the first screen after login, the expense list with its filters, and the expense form. A bottom bar switches between Home and the list. Its add button opens the form for a new expense, and a tap on a row of the list the form of that expense, which can be edited and deleted there.
+The theme, login, the data layer for expenses, Home, which is the first screen after login, the expense list with its search and filters, and the expense form. A bottom bar switches between Home and the list. Its add button opens the form for a new expense, and a tap on a row of the list the form of that expense, which can be edited and deleted there.
 
 All code is in `app/`, package `io.github.rj_4.spendcairn`:
 
@@ -81,6 +81,8 @@ Section 9 of the design explains these.
 - **A save whose answer was lost** may be stored, and the user may type more before "Retry". Compare the stored expense with every value that was sent, not only with what the form holds now, or the own save looks like a change elsewhere and the new typing is dropped (see `compare` in `EditExpenseViewModel`).
 - **What the phone keeps about a user,** such as typed text or the last payment mode, is forgotten in `SessionViewModel.showLogin`, so that the next account never gets it.
 - **Days such as "Yesterday"** are worked out from the ViewModel's clock when they are chosen, because a screen can stay open past midnight.
+- **The search field** stays outside what scrolls in `ExpenseListScreen`: an open keyboard can make the screen low, and a field that moves into the list loses the cursor.
+- **A screen with a text field applies the keyboard inset,** such as with `imePadding()`: the app draws edge to edge, so the window does not shrink by itself and the keyboard covers the end of the screen.
 - **Scroll to a message only after a refused "Save"** (`ExpenseFormState.refusals`), not when a message appears, or typing moves the form.
 - **Before a sheet or dialog opens over the form, clear the focus.** A field that keeps the cursor brings the keyboard back when the window above it closes, and "Save" moves up under the user's finger.
 - **KDoc:** every class, object, interface, function and composable has it, private and test ones too. Say the purpose and use `@param`, `@property`, `@return` and `@throws`. If nothing is thrown, write "Throws no exceptions."
@@ -115,6 +117,7 @@ Section 9 of the design explains these.
 - A UI test that types into a field shows its screen in `WithoutKeyboard`. The keyboard moves "Save" in its own time, which the tests do not wait for, so a tap missed the button now and then.
 - Android's Keystore, Credential Manager and the Google ID library do not run in unit tests. Instrumented tests check them. Google ID tokens in tests are put together at run time, because the library refuses other texts and a written one could look like a leaked secret.
 - In Compose UI tests, delays of the screen run on the test clock. Move it with `rule.mainClock.advanceTimeBy`. `Thread.sleep` does not move it, so a test that sleeps and then expects nothing to happen cannot fail.
+- A ViewModel's own delay, such as before a search, is not on the Compose test clock: wait for its effect with `rule.waitUntil`.
 - A UI test reads a text field as it is shown, so an amount field holds "₹3,000". `StoredExpenses` stores as the server does, raises `changes`, can lose answers and can change an expense as another phone would. Change it only after `waitForIdle()`, or the form has not read it yet.
 - To check that something is seen when it appears, such as a problem, use `assertIsDisplayed()` without `performScrollTo()` first. Scrolling to it hid a message that was off the screen.
 - Before a test calls the activity directly, such as for the back button, assert on what the last tap should show. Only the test's own finders wait for the screen to be drawn again.

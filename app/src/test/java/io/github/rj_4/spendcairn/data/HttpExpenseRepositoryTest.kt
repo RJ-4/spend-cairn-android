@@ -318,6 +318,22 @@ class HttpExpenseRepositoryTest : FakeServerTest() {
     }
 
     /**
+     * The search is sent as it is, encoded, and left out when there is none.
+     *
+     * @throws AssertionError if the query is wrong.
+     * @throws InterruptedException if interrupted while reading the request.
+     */
+    @Test
+    fun `LIST-6 the search is sent with the list`() {
+        val filter = ExpenseFilter(search = "a&b 50%")
+
+        val request = requestOf(500, "") { expenses.list(filter) }
+
+        assertEquals("a&b 50%", request.url.queryParameter("search"))
+        assertEquals("CURRENT_MONTH", request.url.queryParameter("period"))
+    }
+
+    /**
      * A custom period sends both days.
      *
      * @throws AssertionError if the query is wrong.

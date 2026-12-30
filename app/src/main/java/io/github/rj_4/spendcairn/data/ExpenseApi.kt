@@ -69,6 +69,7 @@ interface ExpenseApi {
      * @param from first day of a custom period.
      * @param to last day of a custom period.
      * @param categories any of these matches.
+     * @param search words that the description must hold.
      * @param cursor where a further page starts.
      * @return the whole response, so that errors can be read.
      * @throws java.io.IOException if the server cannot be reached or does not answer in time.
@@ -81,6 +82,7 @@ interface ExpenseApi {
         @Query("from") from: LocalDate?,
         @Query("to") to: LocalDate?,
         @Query("category") categories: @JvmSuppressWildcards List<Category>,
+        @Query("search") search: String?,
         @Query("cursor") cursor: String?,
     ): Response<ExpensePage>
 

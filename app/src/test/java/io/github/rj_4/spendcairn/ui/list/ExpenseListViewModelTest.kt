@@ -10,15 +10,15 @@ import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.data.madeUpDayTotal
 import io.github.rj_4.spendcairn.data.madeUpExpense
 import io.github.rj_4.spendcairn.data.madeUpPage
-import java.math.BigDecimal
-import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -28,10 +28,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.math.BigDecimal
+import java.time.LocalDate
 
 /** Two made-up expenses of different days. */
 private val LUNCH = madeUpExpense("lunch")
 private val RENT = madeUpExpense("rent").copy(date = LocalDate.of(2026, 12, 1))
+
+/** The list as it opens, searched for one word. */
+private val SWIGGY = ExpenseFilter(search = "swiggy")
 
 /** Tests what the expense list asks the server for and what it then shows. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -587,5 +592,190 @@ class ExpenseListViewModelTest {
         assertEquals(dining, viewModel.state.value.filter)
         assertNull(viewModel.state.value.draft)
         assertEquals(dining to null, asked.last())
+    }
+
+    /**
+     * A search starts half a second after the last typed character, once, without spaces around
+     * it, and with the period and categories of the list (LIST-6).
+     *
+     * @throws AssertionError if it starts earlier, more than once or with something else.
+     */
+    @Test
+    fun list6_searchesHalfASecondAfterTypingStops() = runTest {
+        val viewModel = open()
+        asked.clear()
+
+        viewModel.type("swi")
+        advanceTimeBy(SEARCH_DELAY_MILLIS - 1)
+        viewModel.type(" swiggy ")
+        advanceTimeBy(SEARCH_DELAY_MILLIS)
+
+        assertTrue(asked.isEmpty())
+        assertEquals(" swiggy ", viewModel.state.value.typed)
+        advanceUntilIdle()
+        assertEquals(listOf<Pair<ExpenseFilter, ExpensePage?>>(SWIGGY to null), asked)
+        assertEquals(SWIGGY, viewModel.state.value.filter)
+        assertEquals(" swiggy ", viewModel.state.value.typed)
+    }
+
+    /**
+     * The keyboard's Search key searches at once. The wait does not search again, and neither
+     * does a second tap or a space more.
+     *
+     * @throws AssertionError if it waits or asks twice.
+     */
+    @Test
+    fun list6_theSearchKeySearchesAtOnce() = runTest {
+        val viewModel = open()
+        asked.clear()
+
+        viewModel.type("swiggy")
+        viewModel.search()
+        runCurrent()
+
+        assertEquals(listOf<Pair<ExpenseFilter, ExpensePage?>>(SWIGGY to null), asked)
+        viewModel.search()
+        viewModel.type("swiggy ")
+        advanceUntilIdle()
+        assertEquals(1, asked.size)
+    }
+
+    /**
+     * A new search cancels the one before, so that its late answer never shows.
+     *
+     * @throws AssertionError if the old answer replaces the new one.
+     */
+    @Test
+    fun list6_aNewSearchCancelsTheOlderOne() = runTest {
+        val viewModel = open()
+        val old = CompletableDeferred<ApiResult<ExpensePage>>()
+        expenses.onList = { filter, _ ->
+            if (filter.search == "old") old.await() else ApiResult.Success(madeUpPage(RENT))
+        }
+
+        viewModel.type("old")
+        advanceUntilIdle()
+        viewModel.type("new")
+        advanceUntilIdle()
+        old.complete(ApiResult.Success(madeUpPage(LUNCH)))
+        advanceUntilIdle()
+
+        assertEquals(listOf(RENT), viewModel.loaded().expenses)
+    }
+
+    /**
+     * The next page is asked for with the search.
+     *
+     * @throws AssertionError if the search is lost.
+     */
+    @Test
+    fun list6_theNextPageKeepsTheSearch() = runTest {
+        val first = madeUpPage(LUNCH, nextCursor = "made-up-cursor")
+        answer = { _, after ->
+            ApiResult.Success(if (after == null) first else madeUpPage(RENT))
+        }
+        val viewModel = open()
+        viewModel.type("swiggy")
+        advanceUntilIdle()
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+
+        assertEquals(SWIGGY to first, asked.last())
+    }
+
+    /**
+     * The cross empties the field and loads the list without a search, at once.
+     *
+     * @throws AssertionError if the search stays or the list waits.
+     */
+    @Test
+    fun list6_clearingTheSearchLoadsAtOnce() = runTest {
+        val viewModel = open()
+        viewModel.type("swiggy")
+        advanceUntilIdle()
+        asked.clear()
+
+        viewModel.clearSearch()
+        runCurrent()
+
+        assertEquals("", viewModel.state.value.typed)
+        assertEquals(listOf<Pair<ExpenseFilter, ExpensePage?>>(ExpenseFilter() to null), asked)
+    }
+
+    /**
+     * "Search all time" keeps the words and the categories, also words typed just before.
+     *
+     * @throws AssertionError if another filter is asked for.
+     */
+    @Test
+    fun list6_searchAllTimeKeepsTheWordsAndCategories() = runTest {
+        val viewModel = open()
+        val dining = setOf(Category.DINING)
+        show(viewModel, ExpenseFilter(categories = dining))
+        asked.clear()
+
+        viewModel.type("swiggy")
+        viewModel.searchAllTime()
+        advanceUntilIdle()
+
+        val wanted = ExpenseFilter(ListPeriod.ALL_TIME, dining, search = "swiggy")
+        assertEquals(listOf<Pair<ExpenseFilter, ExpensePage?>>(wanted to null), asked)
+        assertEquals("swiggy", viewModel.state.value.typed)
+    }
+
+    /**
+     * The filter screen gets what was just typed, and the chosen period keeps it.
+     *
+     * @throws AssertionError if the search is lost.
+     */
+    @Test
+    fun list6_theFilterScreenKeepsTheSearch() = runTest {
+        val viewModel = open()
+
+        viewModel.type("swiggy")
+        viewModel.openFilter()
+
+        assertEquals(SWIGGY, viewModel.state.value.draft)
+        viewModel.applyFilter()
+        advanceUntilIdle()
+        assertEquals(SWIGGY, viewModel.state.value.filter)
+        assertEquals("swiggy", viewModel.state.value.typed)
+    }
+
+    /**
+     * A filter from Home has no search, and words that were being typed do not come back.
+     *
+     * @throws AssertionError if the old search stays or returns.
+     */
+    @Test
+    fun list6_home5_aFilterFromHomeClearsTheSearch() = runTest {
+        val viewModel = open()
+        viewModel.type("swiggy")
+        advanceUntilIdle()
+        viewModel.type("swiggy dinner")
+        val dining = ExpenseFilter(categories = setOf(Category.DINING))
+
+        viewModel.show(dining)
+        advanceUntilIdle()
+
+        assertEquals("", viewModel.state.value.typed)
+        assertEquals(dining, viewModel.state.value.filter)
+        assertEquals(dining to null, asked.last())
+    }
+
+    /**
+     * Only 200 characters are kept, counted as the server counts them.
+     *
+     * @throws AssertionError if more stay, or a character is cut in two.
+     */
+    @Test
+    fun list6_mon8_aSearchHasAtMost200Characters() = runTest {
+        val viewModel = open()
+
+        viewModel.type("😀".repeat(201))
+        advanceUntilIdle()
+
+        assertEquals("😀".repeat(200), viewModel.state.value.filter.search)
     }
 }
