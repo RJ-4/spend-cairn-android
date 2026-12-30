@@ -713,7 +713,7 @@ private fun MoreRow(@StringRes text: Int, enabled: Boolean, onClick: () -> Unit)
  * @param problem why the save did not work.
  */
 @Composable
-private fun ProblemBanner(problem: SaveProblem) {
+internal fun ProblemBanner(problem: SaveProblem) {
     val colors = TaxiTheme.colors
     val offline = problem == SaveProblem.NO_CONNECTION
     Row(

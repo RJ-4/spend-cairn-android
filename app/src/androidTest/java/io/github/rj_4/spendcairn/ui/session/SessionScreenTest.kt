@@ -43,6 +43,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
+import io.github.rj_4.spendcairn.data.FakeProfileRepository
 import io.github.rj_4.spendcairn.data.Notice
 import io.github.rj_4.spendcairn.ui.listTitle
 import io.github.rj_4.spendcairn.ui.openExpenses
@@ -119,7 +120,15 @@ class SessionScreenTest {
                             onLogOut = { tapped += "logOut" },
                             onUseAnotherAccount = { tapped += "anotherAccount" },
                             signedIn = { name, modifier ->
-                                SignedInScreen(name, expenses, drafts, { tapped += "logOut" }, modifier)
+                                SignedInScreen(
+                                    name,
+                                    expenses,
+                                    FakeProfileRepository(),
+                                    drafts,
+                                    "1.0.0",
+                                    { tapped += "logOut" },
+                                    modifier,
+                                )
                             },
                         )
                     }
@@ -410,21 +419,22 @@ class SessionScreenTest {
     }
 
     /**
-     * Checks that Home comes first after login, and that the avatar's menu logs out there and on
-     * the expense list.
+     * Checks that Home comes first after login, and that the avatar opens Profile there and on
+     * the expense list, where "Log out" is.
      *
      * @throws AssertionError if Home or the list is missing or "Log out" does nothing.
      */
     @Test
-    fun home1_auth6_afterLoginHomeIsShownAndBothMenusLogOut() {
+    fun home1_auth6_afterLoginHomeIsShownAndBothAvatarsLeadToLogOut() {
         show(SessionState.LoggedIn("Asha"))
 
         rule.onNode(tab("Home")).assertIsSelected()
-        rule.onNodeWithContentDescription("Account menu").performClick()
+        rule.onNodeWithContentDescription("Profile").performClick()
         text("Log out").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
         rule.openExpenses()
         rule.onNode(listTitle).assertIsDisplayed()
-        rule.onNodeWithContentDescription("Account menu").performClick()
+        rule.onNodeWithContentDescription("Profile").performClick()
         text("Log out").performClick()
 
         assertEquals(listOf("logOut", "logOut"), tapped)

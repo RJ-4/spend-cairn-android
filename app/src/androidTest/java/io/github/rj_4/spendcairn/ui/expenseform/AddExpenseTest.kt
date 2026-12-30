@@ -49,6 +49,7 @@ import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.Category
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.FakePaymentModeStore
+import io.github.rj_4.spendcairn.data.FakeProfileRepository
 import io.github.rj_4.spendcairn.data.MovableClock
 import io.github.rj_4.spendcairn.data.PaymentMode
 import io.github.rj_4.spendcairn.data.RepaymentStatus
@@ -91,7 +92,11 @@ class AddExpenseTest {
     private val drafts = SavedStateHandle()
 
     private val screen: @Composable () -> Unit = {
-        WithoutKeyboard { TaxiTheme { SignedInScreen("Asha", expenses, drafts, {}) } }
+        WithoutKeyboard {
+            TaxiTheme {
+                SignedInScreen("Asha", expenses, FakeProfileRepository(), drafts, "1.0.0", {})
+            }
+        }
     }
 
     /** Forgets the payment mode that an earlier test saved. Throws no exceptions. */

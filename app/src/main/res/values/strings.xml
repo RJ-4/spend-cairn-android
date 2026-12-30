@@ -45,9 +45,6 @@
         <item quantity="other">Wait %d seconds, then try again.</item>
     </plurals>
 
-    <!-- In the menu of the avatar, until Profile exists -->
-    <string name="log_out">Log out</string>
-
     <!-- The expense form -->
     <string name="add_expense">Add expense</string>
     <string name="close">Close</string>

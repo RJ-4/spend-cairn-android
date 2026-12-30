@@ -74,7 +74,7 @@ import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.ExpenseTotals
 import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.data.formatAmount
-import io.github.rj_4.spendcairn.ui.expense.AccountMenu
+import io.github.rj_4.spendcairn.ui.expense.ProfileButton
 import io.github.rj_4.spendcairn.ui.expense.CategoryBadge
 import io.github.rj_4.spendcairn.ui.expense.LoadFailed
 import io.github.rj_4.spendcairn.ui.expense.Message
@@ -111,7 +111,7 @@ private val LOW_SCREEN = 560.dp
  * @param onLoadMore called when the end of the loaded expenses comes into view.
  * @param onRetryMore called to ask for a next page again.
  * @param onOpen called with the ID of the expense that the user taps.
- * @param onLogOut called when the user chooses "Log out".
+ * @param onProfile called when the user taps the avatar.
  * @param bottomBar the bar under the list. It is left out while the keyboard is open.
  * @param modifier changes the size or place of the screen.
  */
@@ -130,7 +130,7 @@ internal fun ExpenseListScreen(
     onLoadMore: () -> Unit,
     onRetryMore: () -> Unit,
     onOpen: (id: String) -> Unit,
-    onLogOut: () -> Unit,
+    onProfile: () -> Unit,
     bottomBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -152,7 +152,7 @@ internal fun ExpenseListScreen(
             )
             .imePadding(),
     ) {
-        Header(initial, onLogOut)
+        Header(initial, onProfile)
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val topScrolls = largeText || maxHeight < LOW_SCREEN
             Column {
@@ -193,10 +193,10 @@ internal fun ExpenseListScreen(
  * Throws no exceptions.
  *
  * @param initial letter of the avatar.
- * @param onLogOut called when the user chooses "Log out".
+ * @param onProfile called when the user taps the avatar.
  */
 @Composable
-private fun Header(initial: String, onLogOut: () -> Unit) {
+private fun Header(initial: String, onProfile: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 6.dp),
@@ -207,7 +207,7 @@ private fun Header(initial: String, onLogOut: () -> Unit) {
             color = TaxiTheme.colors.ink,
             modifier = Modifier.weight(1f).padding(start = 12.dp).semantics { heading() },
         )
-        AccountMenu(initial, onLogOut, Modifier.padding(end = 6.dp))
+        ProfileButton(initial, onProfile, Modifier.padding(end = 6.dp))
     }
 }
 

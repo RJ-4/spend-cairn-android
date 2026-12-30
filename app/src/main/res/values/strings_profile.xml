@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile">Profile</string>
+    <string name="profile_display_name">Display name</string>
+    <string name="profile_change_name">Change display name</string>
+    <string name="profile_privacy_notice">Privacy notice</string>
+    <string name="profile_app_version">App version</string>
+    <string name="log_out">Log out</string>
+    <string name="profile_email_failed_offline">Your email address could not be loaded. There is no connection.</string>
+    <string name="profile_email_failed">Your email address could not be loaded.</string>
+    <string name="profile_save_name">Save name</string>
+    <string name="profile_name_hint">1 to 50 characters.</string>
+    <string name="profile_name_missing">Enter a name.</string>
+    <string name="profile_name_too_long">Use at most 50 characters.</string>
+    <string name="profile_notice_failed">The privacy notice could not be loaded.</string>
+</resources>

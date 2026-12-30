@@ -26,8 +26,10 @@ import io.github.rj_4.spendcairn.data.GoogleSignInResult
 import io.github.rj_4.spendcairn.data.HttpAccountRepository
 import io.github.rj_4.spendcairn.data.HttpAuthRepository
 import io.github.rj_4.spendcairn.data.HttpExpenseRepository
+import io.github.rj_4.spendcairn.data.HttpProfileRepository
 import io.github.rj_4.spendcairn.data.Notice
 import io.github.rj_4.spendcairn.data.PaymentModeStore
+import io.github.rj_4.spendcairn.data.ProfileRepository
 import io.github.rj_4.spendcairn.data.apiClient
 import io.github.rj_4.spendcairn.data.keystoreTokenStore
 import io.github.rj_4.spendcairn.data.paymentModeStore
@@ -35,6 +37,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
 /**
@@ -45,6 +48,8 @@ import kotlinx.coroutines.launch
  * @property accounts reads the account and the privacy notice.
  * @property expenses the expenses, for the signed-in screens. Its session failures leave those
  *   screens.
+ * @property profiles the profile, for the signed-in screens. A new display name is shown at once,
+ *   and its session failures leave those screens.
  * @property drafts saved state of the signed-in screens, such as typed text and the chosen tab,
  *   which is there again if Android ends the process. It is emptied when the session ends, so that
  *   another account never sees it.
@@ -56,6 +61,7 @@ class SessionViewModel(
     private val auth: AuthRepository,
     private val accounts: AccountRepository,
     val expenses: ExpenseRepository,
+    val profiles: ProfileRepository,
     val drafts: SavedStateHandle,
     private val paymentModes: PaymentModeStore,
     private val credentials: CredentialState,
@@ -84,7 +90,10 @@ class SessionViewModel(
     private var action: Job? = null
 
     init {
-        viewModelScope.launch { expenses.sessionFailures.collect { sessionFailed(it) } }
+        viewModelScope.launch {
+            merge(expenses.sessionFailures, profiles.sessionFailures).collect { sessionFailed(it) }
+        }
+        viewModelScope.launch { profiles.names.collect { renamed(it) } }
         retry()
     }
 
@@ -159,6 +168,17 @@ class SessionViewModel(
             current = SessionState.Loading
             show(failure)
         }
+    }
+
+    /**
+     * Shows a new display name everywhere (PROF-1). It does nothing when the user is not in.
+     *
+     * Throws no exceptions.
+     *
+     * @param displayName the name that the server has now.
+     */
+    private fun renamed(displayName: String) {
+        if (current is SessionState.LoggedIn) current = SessionState.LoggedIn(displayName)
     }
 
     /**
@@ -277,6 +297,7 @@ class SessionViewModel(
             // The expense failures are for the screen of the expense, not for the session.
             is ApiFailure.RateLimited, is ApiFailure.Other, is ApiFailure.InvalidExpense,
             ApiFailure.ExpenseChanged, ApiFailure.ExpenseIdConflict, ApiFailure.NotFound,
+            is ApiFailure.InvalidName,
             -> current = SessionState.Unavailable(failure)
         }
     }
@@ -402,6 +423,7 @@ class SessionViewModel(
                         HttpAuthRepository(client.create(AuthApi::class.java), tokens),
                         HttpAccountRepository(client.create(AccountApi::class.java)),
                         HttpExpenseRepository(client.create(ExpenseApi::class.java)),
+                        HttpProfileRepository(client.create(AccountApi::class.java)),
                         createSavedStateHandle(),
                         paymentModeStore(app),
                         CredentialManagerState(app),

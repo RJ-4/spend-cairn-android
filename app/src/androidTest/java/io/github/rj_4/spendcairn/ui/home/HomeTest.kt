@@ -138,7 +138,7 @@ class HomeTest {
                             expenses = expenses,
                             onAdd = { tapped += "add" },
                             onCategory = { listed += it },
-                            onLogOut = { tapped += "logOut" },
+                            onProfile = { tapped += "profile" },
                             bottomBar = { BottomBar(Tab.HOME, {}) { tapped += "plus" } },
                             today = today,
                         )
@@ -612,7 +612,7 @@ class HomeTest {
         view("Total paid").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("December 2026").assertIsDisplayed()
         rule.onNodeWithContentDescription("Next period").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Account menu").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Profile").assertIsDisplayed()
         rule.onNodeWithContentDescription("Add expense").assertIsDisplayed()
     }
 

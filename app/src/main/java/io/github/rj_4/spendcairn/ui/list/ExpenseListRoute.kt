@@ -23,7 +23,7 @@ import java.time.LocalDate
  * @param displayName the user's name, for the avatar.
  * @param expenses the user's expenses.
  * @param onOpen called with the ID of the expense that the user taps.
- * @param onLogOut called when the user chooses "Log out".
+ * @param onProfile called when the user taps the avatar.
  * @param bottomBar the bar under the list. The filter screen and the date picker have none.
  * @param modifier changes the size or place of the screen.
  * @param today gives the current date in India. Tests replace it.
@@ -33,7 +33,7 @@ fun ExpenseListRoute(
     displayName: String,
     expenses: ExpenseRepository,
     onOpen: (id: String) -> Unit,
-    onLogOut: () -> Unit,
+    onProfile: () -> Unit,
     bottomBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     today: () -> LocalDate = { todayInIndia() },
@@ -60,7 +60,7 @@ fun ExpenseListRoute(
             onLoadMore = viewModel::loadMore,
             onRetryMore = viewModel::retryMore,
             onOpen = onOpen,
-            onLogOut = onLogOut,
+            onProfile = onProfile,
             bottomBar = bottomBar,
             modifier = modifier,
         )

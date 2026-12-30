@@ -172,7 +172,7 @@ class ExpenseListTest {
                                 displayName = "Asha",
                                 expenses = expenses,
                                 onOpen = { tapped += "open $it" },
-                                onLogOut = { tapped += "logOut" },
+                                onProfile = { tapped += "profile" },
                                 bottomBar = { BottomBar(Tab.EXPENSES, {}) { tapped += "add" } },
                                 today = today,
                             )

@@ -17,6 +17,7 @@ import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.Category
 import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
+import io.github.rj_4.spendcairn.data.FakeProfileRepository
 import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.data.SummaryFilter
 import io.github.rj_4.spendcairn.data.SummaryPeriod
@@ -52,7 +53,11 @@ class HomeAndListTest {
     private val summaries = mutableListOf<SummaryFilter>()
 
     private val screen: @Composable () -> Unit = {
-        WithoutKeyboard { TaxiTheme { SignedInScreen("Asha", expenses, drafts, {}) } }
+        WithoutKeyboard {
+            TaxiTheme {
+                SignedInScreen("Asha", expenses, FakeProfileRepository(), drafts, "1.0.0", {})
+            }
+        }
     }
 
     /** Lets the server answer both screens. Throws no exceptions. */
