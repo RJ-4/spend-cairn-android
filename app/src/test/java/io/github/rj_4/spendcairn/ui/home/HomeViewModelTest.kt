@@ -194,6 +194,24 @@ class HomeViewModelTest {
     }
 
     /**
+     * "All time" has no earlier or later period, so the arrows ask for nothing.
+     *
+     * @throws AssertionError if something is asked.
+     */
+    @Test
+    fun home1_allTimeHasNoArrows() = runTest {
+        val viewModel = open()
+
+        viewModel.choose(SummaryFilter(SummaryPeriod.ALL_TIME))
+        advanceUntilIdle()
+        viewModel.earlier()
+        viewModel.later()
+        advanceUntilIdle()
+
+        assertEquals(listOf(SummaryFilter(), SummaryFilter(SummaryPeriod.ALL_TIME)), asked)
+    }
+
+    /**
      * The panel opens and closes without asking for anything.
      *
      * @throws AssertionError if it asks or stays open.
@@ -363,6 +381,24 @@ class HomeViewModelTest {
             ),
             viewModel.listFilter(Category.DINING),
         )
+    }
+
+    /**
+     * "All time" opens the list as "All time", also after midnight, and never as custom dates from
+     * the first day of the answer.
+     *
+     * @throws AssertionError if the list gets another period.
+     */
+    @Test
+    fun home5_allTimeAlwaysOpensTheListAsAllTime() = runTest {
+        val viewModel = open()
+        viewModel.choose(SummaryFilter(SummaryPeriod.ALL_TIME))
+        advanceUntilIdle()
+        val expected = ExpenseFilter(ListPeriod.ALL_TIME, setOf(Category.DINING))
+
+        assertEquals(expected, viewModel.listFilter(Category.DINING))
+        today = today.plusDays(3)
+        assertEquals(expected, viewModel.listFilter(Category.DINING))
     }
 
     /**

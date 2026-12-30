@@ -369,8 +369,8 @@ class HomeTest {
     }
 
     /**
-     * The title opens a panel with the current and previous week, month and year and a custom
-     * range. The current month is the chosen one.
+     * The title opens a panel with the current and previous week, month and year, "All time" and a
+     * custom range. The current month is the chosen one.
      *
      * @throws AssertionError if a choice is missing or another one is chosen.
      */
@@ -387,6 +387,7 @@ class HomeTest {
             "Previous month",
             "Current year",
             "Previous year",
+            "All time",
             "Custom date range",
         ).forEach { rule.onNodeWithText(it).assertIsNotSelected().assertHasClickAction() }
         assertEquals(1, asked.size)
@@ -452,6 +453,26 @@ class HomeTest {
         rule.onNodeWithText("December 2026").assertIsDisplayed()
         next.assertIsNotEnabled()
         assertEquals(listOf(0, 1, 2, 1, 0), asked.map { it.back })
+    }
+
+    /**
+     * "All time" is titled with its name, not with the answer's days, and has no arrows.
+     *
+     * @throws AssertionError if another period is asked for, the title differs or an arrow shows.
+     */
+    @Test
+    fun home1_allTimeIsTitledByItsNameAndHasNoArrows() {
+        val all = ANSWER.copy(from = LocalDate.of(1900, 1, 1))
+        show { filter ->
+            ApiResult.Success(if (filter.period == SummaryPeriod.ALL_TIME) all else ANSWER)
+        }
+
+        choose("December 2026", "All time")
+
+        rule.onNodeWithText("All time").assertIsDisplayed()
+        rule.onAllNodesWithContentDescription("Previous period").assertCountEquals(0)
+        rule.onAllNodesWithContentDescription("Next period").assertCountEquals(0)
+        assertEquals(SummaryFilter(SummaryPeriod.ALL_TIME), asked.last())
     }
 
     /**

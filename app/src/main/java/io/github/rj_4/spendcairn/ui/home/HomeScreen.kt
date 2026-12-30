@@ -164,7 +164,7 @@ private fun PeriodHeader(
     onLogOut: () -> Unit,
 ) {
     val large = LocalDensity.current.fontScale >= LARGE_TEXT
-    val arrows = state.filter.period != SummaryPeriod.CUSTOM
+    val arrows = state.filter.period.hasEarlier
     val period: @Composable (Modifier) -> Unit = { modifier ->
         Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
             if (arrows) Arrow(R.drawable.ic_back, R.string.home_previous, true, onEarlier)
@@ -195,8 +195,9 @@ private fun PeriodHeader(
 }
 
 /**
- * The title of the period. With the answer it says which days the server took. Before that, and
- * after a failure, it names the choice, because the app works out no dates.
+ * The title of the period. With the answer it says which days the server took, but "All time" keeps
+ * its name. Before that, and after a failure, it names the choice, because the app works out no
+ * dates.
  *
  * Throws no exceptions.
  *
@@ -207,12 +208,12 @@ private fun PeriodHeader(
 private fun periodTitle(state: HomeState): String {
     val filter = state.filter
     val summary = (state.content as? HomeContent.Loaded)?.summary
-    if (summary != null) return periodText(filter.period, summary.from, summary.to)
+    summary?.let { periodText(filter.period, it.from, it.to) }?.let { return it }
     PeriodOption.entries.firstOrNull { it.filter == filter }?.let { return stringResource(it.label) }
-    // Further back than "previous", or the days that the user chose. SummaryFilter refuses a
-    // custom period without both.
+    // Further back than "previous", or the days that the user chose: "All time" is one of the
+    // named options above. SummaryFilter refuses a custom period without both days.
     val ago = agoText(filter.period)
-        ?: return periodText(filter.period, filter.from!!, filter.to!!)
+        ?: return checkNotNull(periodText(filter.period, filter.from!!, filter.to!!))
     return pluralStringResource(ago, filter.back, filter.back)
 }
 

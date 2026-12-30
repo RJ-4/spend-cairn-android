@@ -116,14 +116,14 @@ class HomeViewModel(
         choose(SummaryFilter(SummaryPeriod.CUSTOM, from = from, to = to))
 
     /**
-     * Shows the week, month or year before the one shown, for the arrow back. A custom period has
-     * none. On another day than the one that was asked on, it only loads again (see [step]).
+     * Shows the week, month or year before the one shown, for the arrow back. "All time" and a
+     * custom period have none. On another day than the one that was asked on, it only loads again (see [step]).
      *
      * Throws no exceptions.
      */
     fun earlier() {
         val filter = state.value.filter
-        if (filter.period != SummaryPeriod.CUSTOM) step(filter.copy(back = filter.back + 1))
+        if (filter.period.hasEarlier) step(filter.copy(back = filter.back + 1))
     }
 
     /**
@@ -154,9 +154,10 @@ class HomeViewModel(
 
     /**
      * The filter that makes the expense list show what a stone stands for: the same days and that
-     * category (HOME-5). The list has its own current month and year. Every other period, and also
-     * those two after midnight, goes to it as the days of the answer, so that its totals are of the
-     * days that Home shows.
+     * category (HOME-5). The list has its own "All time", current month and current year. Every
+     * other period, and also the current month and year after midnight, goes to it as the days of
+     * the answer, so that its totals are of the days that Home shows. "All time" stays "All time"
+     * also then, and takes in the new day.
      *
      * Throws no exceptions.
      *
@@ -166,11 +167,13 @@ class HomeViewModel(
     fun listFilter(category: Category): ExpenseFilter? {
         val now = state.value
         val summary = (now.content as? HomeContent.Loaded)?.summary ?: return null
+        val current = now.filter.back == 0 && today() == now.today
         val named = when (now.filter.period) {
-            SummaryPeriod.CURRENT_MONTH -> ListPeriod.CURRENT_MONTH
-            SummaryPeriod.CURRENT_YEAR -> ListPeriod.CURRENT_YEAR
+            SummaryPeriod.ALL_TIME -> ListPeriod.ALL_TIME
+            SummaryPeriod.CURRENT_MONTH -> ListPeriod.CURRENT_MONTH.takeIf { current }
+            SummaryPeriod.CURRENT_YEAR -> ListPeriod.CURRENT_YEAR.takeIf { current }
             SummaryPeriod.WEEK, SummaryPeriod.CUSTOM -> null
-        }?.takeIf { now.filter.back == 0 && today() == now.today }
+        }
         return if (named != null) {
             ExpenseFilter(named, setOf(category))
         } else {

@@ -216,6 +216,26 @@ class HomeAndListTest {
     }
 
     /**
+     * From "All time" the list opens on "All time" with that category.
+     *
+     * @throws AssertionError if the list gets another period.
+     */
+    @Test
+    fun home5_allTimeOpensTheListOnAllTime() {
+        rule.setContent(screen)
+        rule.onNodeWithText("December 2026").performClick()
+        rule.onNodeWithText("All time").performClick()
+
+        tapStone("Groceries")
+
+        assertEquals(
+            listOf(ExpenseFilter(ListPeriod.ALL_TIME, setOf(Category.GROCERIES))),
+            listed,
+        )
+        rule.onNodeWithText("All time").assertIsDisplayed()
+    }
+
+    /**
      * The chosen screen stays when the screen is made again, as when the phone is turned.
      *
      * @throws AssertionError if Home comes back.

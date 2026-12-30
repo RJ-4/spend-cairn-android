@@ -11,7 +11,7 @@ class ListWordsTest {
     private val today = LocalDate.of(2026, 12, 23)
 
     /**
-     * The list offers these five periods in this order, each with its own name (LIST-1).
+     * The list offers these six periods in this order, each with its own name (LIST-1).
      *
      * @throws AssertionError if a period or a name differs.
      */
@@ -23,6 +23,7 @@ class ListWordsTest {
                 R.string.period_previous_month,
                 R.string.period_current_year,
                 R.string.period_previous_year,
+                R.string.period_all_time,
                 R.string.period_custom,
             ),
             ListPeriod.entries.map { it.label },
