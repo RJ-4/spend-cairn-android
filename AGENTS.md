@@ -17,7 +17,7 @@ All code is in `app/`, package `io.github.rj_4.spendcairn`:
 | `java/.../ui/signedin/` | What a user who is in sees. `MainTabs` switches between Home and the list, with the `BottomBar`, `ExpenseScreens` between them and the expense form, and `ProfileOver` between all of those and Profile. |
 | `java/.../ui/home/` | Home: its stones (`CategoryPile`), the panel of periods (`PeriodSheet`) and `HomeViewModel`. It reuses the list's date picker. Its texts are in `res/values/strings_home.xml`. |
 | `java/.../ui/list/` | The expense list, its filter screen and date picker, and `ExpenseListViewModel`. Its texts are in `res/values/strings_list.xml`. |
-| `java/.../ui/expense/` | What the expense screens share: names, icons and stone colours of categories and payment modes, the category badge, the top of a screen (`ScreenHeader`), the avatar that opens Profile (`ProfileButton`), what is shown while expenses are not there (`LoadingScreen.kt`) and the days of the date pickers (`DayWords.kt`) |
+| `java/.../ui/expense/` | What the expense screens share: names, icons and stone colours of categories and payment modes, the category badge, the top of a screen (`ScreenHeader`), the avatar that opens Profile (`ProfileButton`), what is shown while expenses are not there (`LoadingScreen.kt`) the days of the date pickers (`DayWords.kt`) and what makes them fit a narrow screen (`FitWidth.kt`) |
 | `java/.../ui/expenseform/` | The form for an expense: what was typed and its rules (`ExpenseDraft`), what it shows (`ExpenseFormState`), and for a new and for a stored expense a ViewModel. `EditExpenseScreen` puts the delete and "changed elsewhere" dialogs over the shared `ExpenseFormScreen`. |
 | `java/.../ui/profile/` | Profile, the screen that changes the display name, the privacy notice from there and the screen that deletes the account, with `ProfileViewModel`. `SessionViewModel` sends the deletion, because it ends the session. Its texts are in `res/values/strings_profile.xml`. |
 | `java/.../ui/theme/` | Taxi colours and fonts |
@@ -90,6 +90,9 @@ Section 9 of the design explains these.
 - **A screen with a text field applies the keyboard inset,** such as with `imePadding()`: the app draws edge to edge, so the window does not shrink by itself and the keyboard covers the end of the screen.
 - **Scroll to a message only after a refused "Save"** (`ExpenseFormState.refusals`), not when a message appears, or typing moves the form.
 - **Before a sheet or dialog opens over the form, clear the focus.** A field that keeps the cursor brings the keyboard back when the window above it closes, and "Save" moves up under the user's finger.
+- **Controls are at least 48 dp** high and wide, also where the design has less.
+- **A text field keeps its name when it has text.** A hint that goes away takes the name with it, so then give it to something in the field (see `SearchField`).
+- **Material's date pickers need 360 dp.** With the largest display size a phone has 320 dp, so put `shrunkToFit(PICKER_WIDTH)` on them.
 - **KDoc:** every class, object, interface, function and composable has it, private and test ones too. Say the purpose and use `@param`, `@property`, `@return` and `@throws`. If nothing is thrown, write "Throws no exceptions."
 
 ## Design
@@ -115,6 +118,8 @@ Section 9 of the design explains these.
 - Right after the emulator had started, the first 57 Compose tests failed with "No compose hierarchies found", and all passed in a second run. Run them again before you look for a fault in the code.
 - UI tests for adding, editing and filtering expenses, and for Home.
 - The app opens on Home. A UI test of the list in the signed-in screens goes there with `openExpenses()`, and finds its title with `listTitle`, because the bar says "Expenses" too (`androidTest/.../ui/Tabs.kt`).
+- The managed device's image draws nothing, so its screenshots are black until `adb shell setprop debug.hwui.drawing_enabled true`.
+- To read what TalkBack says on an emulator with a Play Store image, turn on "Display speech output" in TalkBack's settings. An instrumented test that holds a screen open must get `uiAutomation` with `FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES`, or TalkBack stops.
 - UI tests run with animations off (`animationsDisabled` in `app/build.gradle.kts`). With them on, most changes of screen cost a test about 7 s on the API 34 emulator. When you run tests with `adb shell am instrument`, pass `--no-window-animation`.
 - To test what comes back after Android ended the process, give a new ViewModel a copy of the `SavedStateHandle` and recreate the activity (see `SessionRouteTest`).
 - ViewModel tests use a fake repository (`FakeExpenseRepository` for expenses) and `runTest`, so delays take no real time. A ViewModel that uses `viewModelScope` also needs `Dispatchers.setMain`. Repository tests use `mockwebserver3`, and API tests extend `FakeServerTest`. Its server holds a request until an answer is queued, so a test can check what has happened while the app still waits.

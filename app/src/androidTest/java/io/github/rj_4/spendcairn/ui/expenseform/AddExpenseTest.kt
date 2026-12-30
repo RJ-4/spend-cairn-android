@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -529,6 +530,20 @@ class AddExpenseTest {
      * @return the matcher.
      */
     private fun isSelectableWithText(text: String) = isSelectable() and hasText(text)
+
+    /**
+     * The choices side by side are high enough to tap (UX-1).
+     *
+     * @throws AssertionError if one is lower than 48 dp.
+     */
+    @Test
+    fun ux1_theChoicesAreHighEnoughToTap() {
+        openForm()
+
+        listOf("Today", "Yesterday", "UPI", "Prepaid card").forEach { choice ->
+            rule.onNode(isSelectableWithText(choice)).assertHeightIsAtLeast(48.dp)
+        }
+    }
 
     /**
      * Choosing a category takes the cursor out of its field, so that the keyboard does not come

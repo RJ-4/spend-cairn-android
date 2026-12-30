@@ -24,6 +24,8 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -512,6 +514,49 @@ class ExpenseListTest {
         rule.onNodeWithContentDescription("Clear search").performClick()
         awaitSearch("")
         rule.onNodeWithText("Search descriptions").assertIsDisplayed()
+    }
+
+    /**
+     * The hint goes away when something is typed, so the field needs another name for TalkBack
+     * (UX-2).
+     *
+     * @throws AssertionError if the field with text has no name.
+     */
+    @Test
+    fun ux2_theSearchFieldKeepsItsNameWithText() {
+        show { _, _ -> ApiResult.Success(madeUpPage(madeUpExpense())) }
+
+        rule.onNode(hasSetTextAction()).performTextInput("swiggy")
+
+        rule.onNode(hasSetTextAction()).assert(hasContentDescription("Search descriptions"))
+    }
+
+    /**
+     * On a phone with the largest display size the screen is 320 dp wide, less than Material's
+     * date picker needs. All its days must still be on the screen (UX-1).
+     *
+     * @throws AssertionError if a Saturday, the last day of a row, is cut off.
+     */
+    @Test
+    fun ux1_theDatePickerFitsANarrowPhone() {
+        rule.setContent {
+            TaxiTheme {
+                Box(Modifier.size(320.dp, 640.dp)) {
+                    DatesScreen(null, null, onChosen = { _, _ -> }, onClose = {})
+                }
+            }
+        }
+
+        // A day is a circle. One that the edge of the picker cuts is narrower than it is high.
+        val saturdays = rule.onAllNodes(hasText("Saturday", substring = true) and hasClickAction())
+        val days = saturdays.fetchSemanticsNodes()
+        assertTrue("No Saturdays found", days.isNotEmpty())
+        days.forEach {
+            val bounds = it.boundsInRoot
+            assertTrue("$bounds", bounds.width >= bounds.height - 1)
+        }
+        // A tap still reaches the day where it is now drawn.
+        saturdays[0].performClick().assertIsSelected()
     }
 
     /**
