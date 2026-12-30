@@ -520,17 +520,48 @@ class SessionRouteTest {
     @Test
     fun app3_app4_theChosenScreenIsKeptForTheSameUserOnly() {
         server.token = true
-        var drafts = SavedStateHandle()
-        var viewModel = session(drafts)
-        val screens: @Composable () -> Unit = {
+        val app = RestartableApp()
+        openList()
+
+        app.restartProcess()
+        waitFor("Expenses")
+        rule.onNode(tab("Expenses")).assertIsSelected()
+
+        server.token = false
+        app.restartProcess()
+        tap("Continue with Google")
+
+        waitFor("Expenses")
+        rule.onNode(tab("Home")).assertIsSelected()
+    }
+
+    /**
+     * The app in the activity, which the test can end and start again as Android does with a
+     * process. No keyboard opens (see [WithoutKeyboard]).
+     *
+     * Creating it shows the screens.
+     */
+    private inner class RestartableApp {
+        private var drafts = SavedStateHandle()
+        private var viewModel = session(drafts)
+        private val screens: @Composable () -> Unit = {
             WithoutKeyboard {
                 TaxiTheme {
                     SessionRoute(viewModel, { GoogleSignInResult.IdToken("made-up") }, "0.1.0")
                 }
             }
         }
-        // What is left when Android ends the process: a new ViewModel with a copy of the saved
-        // state, and the activity's own saved state.
+
+        init {
+            rule.setContent(screens)
+        }
+
+        /**
+         * Leaves what is left when Android ends the process: a new ViewModel with a copy of the
+         * saved state, and the activity's own saved state.
+         *
+         * Throws no exceptions.
+         */
         fun restartProcess() {
             rule.waitForIdle()
             drafts = SavedStateHandle(drafts.keys().associateWith { drafts.get<Any>(it) })
@@ -538,19 +569,107 @@ class SessionRouteTest {
             rule.activityRule.scenario.recreate()
             rule.activityRule.scenario.onActivity { it.setContent(content = screens) }
         }
-        rule.setContent(screens)
-        openList()
+    }
 
-        restartProcess()
-        waitFor("Expenses")
-        rule.onNode(tab("Expenses")).assertIsSelected()
-
-        server.token = false
-        restartProcess()
+    /**
+     * Ends the process of a user whose session is over by the time the app starts again, and logs
+     * in another account.
+     *
+     * @param app the running app.
+     * @throws androidx.compose.ui.test.ComposeTimeoutException if the login or the bar after it
+     *   does not appear in time.
+     */
+    private fun continueAsAnotherAccount(app: RestartableApp) {
+        server.account = ApiResult.Failure(ApiFailure.Unauthenticated)
+        app.restartProcess()
+        waitFor("Continue with Google")
+        server.account =
+            ApiResult.Success(Account("Ravi", noticeVersion = 1, acceptedNoticeVersion = 1))
         tap("Continue with Google")
+        rule.waitUntil("Ravi is in", 5_000) {
+            rule.onAllNodesWithText("Continue with Google").fetchSemanticsNodes().isEmpty()
+        }
+        rule.waitForIdle()
+    }
 
-        waitFor("Expenses")
+    /**
+     * The form that one account left open is not there for the next one, also when Android ended
+     * the process in between (APP-4).
+     *
+     * @throws AssertionError if the next account starts in the form.
+     */
+    @Test
+    fun app4_theNextAccountNeverGetsTheFormThatWasLeftOpen() {
+        server.token = true
+        val app = RestartableApp()
+        openForm()
+
+        continueAsAnotherAccount(app)
+
+        rule.onNodeWithText("Save expense").assertDoesNotExist()
         rule.onNode(tab("Home")).assertIsSelected()
+    }
+
+    /**
+     * The same for the form of a stored expense, which belongs to the earlier account (APP-4).
+     *
+     * @throws AssertionError if the next account starts in the form of that expense.
+     */
+    @Test
+    fun app4_theNextAccountNeverGetsTheExpenseThatWasBeingEdited() {
+        server.token = true
+        StoredExpenses(expenses).put()
+        val app = RestartableApp()
+        openList()
+        tap("Made-up lunch")
+        waitFor("Save changes")
+
+        continueAsAnotherAccount(app)
+
+        rule.onNodeWithText("Save changes").assertDoesNotExist()
+        rule.onNode(tab("Home")).assertIsSelected()
+    }
+
+    /**
+     * A date picker that one account left open is not there when the next one opens the form
+     * (APP-4).
+     *
+     * @throws AssertionError if the next account's form opens with the date picker.
+     */
+    @Test
+    fun app4_theNextAccountNeverGetsTheDatePickerThatWasLeftOpen() {
+        server.token = true
+        val app = RestartableApp()
+        openForm()
+        rule.onNodeWithText("Other date").performClick()
+        waitFor("OK")
+
+        continueAsAnotherAccount(app)
+        rule.onNodeWithText("OK").assertDoesNotExist()
+        openForm()
+
+        rule.onNodeWithText("OK").assertDoesNotExist()
+    }
+
+    /**
+     * The user who is still in gets the open form back after Android ended the process (APP-3).
+     *
+     * @throws AssertionError if the form or what was typed is lost.
+     */
+    @Test
+    fun app3_theSameUserGetsTheOpenFormBack() {
+        server.token = true
+        val app = RestartableApp()
+        openForm()
+        rule.onNodeWithText("Description").performTextInput("Made-up auto ride")
+        rule.onNodeWithText("Other date").performClick()
+        waitFor("OK")
+
+        app.restartProcess()
+
+        waitFor("OK")
+        rule.onNodeWithText("Save expense").assertExists()
+        rule.onNodeWithText("Description").assertTextContains("Made-up auto ride")
     }
 
     /**

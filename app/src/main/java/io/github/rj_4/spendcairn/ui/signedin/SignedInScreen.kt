@@ -27,9 +27,13 @@ import io.github.rj_4.spendcairn.ui.expenseform.EditExpenseRoute
 import io.github.rj_4.spendcairn.ui.home.HomeRoute
 import io.github.rj_4.spendcairn.ui.list.ExpenseListRoute
 import io.github.rj_4.spendcairn.ui.list.ExpenseListViewModel
+import java.util.UUID
 
 /** Key of the shown screen, Home or the list, in the saved state. */
 private const val TAB_KEY = "tab"
+
+/** Key of the session's ID in the saved state, see [SavedForThisSession]. */
+private const val SESSION_KEY = "session"
 
 /**
  * Everything a user who is in sees. The screens of the expenses plug in here: Home and the list in
@@ -44,7 +48,8 @@ private const val TAB_KEY = "tab"
  * @param displayName the user's name.
  * @param expenses the user's expenses, for the screens.
  * @param drafts saved state that keeps what is typed, and whether Home or the list is shown, when
- *   Android ends the process. Logout empties it.
+ *   Android ends the process. Logout empties it, so the next session also gets nothing that the
+ *   screens kept with `rememberSaveable`, such as the open form.
  * @param onLogOut called when the user chooses "Log out".
  * @param modifier changes the size or place of the screen.
  */
@@ -60,45 +65,67 @@ fun SignedInScreen(
     val paymentModes = remember(context) { paymentModeStore(context) }
     // Where the ViewModels of Home and of the list live.
     val owner = checkNotNull(LocalViewModelStoreOwner.current)
-    ExpenseScreens(
-        main = { onAdd, onOpen ->
-            MainTabs(
-                saved = drafts,
-                onAdd = onAdd,
-                home = { bottomBar, showExpenses ->
-                    HomeRoute(
-                        displayName = displayName,
-                        expenses = expenses,
-                        onAdd = onAdd,
-                        onCategory = { filter ->
-                            filterList(owner, expenses, filter)
-                            showExpenses()
-                        },
-                        onLogOut = onLogOut,
-                        bottomBar = bottomBar,
-                        modifier = modifier,
-                    )
-                },
-                list = { bottomBar ->
-                    ExpenseListRoute(
-                        displayName = displayName,
-                        expenses = expenses,
-                        onOpen = onOpen,
-                        onLogOut = onLogOut,
-                        bottomBar = bottomBar,
-                        modifier = modifier,
-                    )
-                },
-            )
-        },
-        form = { id, onClose ->
-            if (id == null) {
-                AddExpenseRoute(expenses, drafts, paymentModes, onClose, modifier)
-            } else {
-                EditExpenseRoute(id, expenses, drafts, onClose, modifier)
-            }
-        },
-    )
+    SavedForThisSession(drafts) {
+        ExpenseScreens(
+            main = { onAdd, onOpen ->
+                MainTabs(
+                    saved = drafts,
+                    onAdd = onAdd,
+                    home = { bottomBar, showExpenses ->
+                        HomeRoute(
+                            displayName = displayName,
+                            expenses = expenses,
+                            onAdd = onAdd,
+                            onCategory = { filter ->
+                                filterList(owner, expenses, filter)
+                                showExpenses()
+                            },
+                            onLogOut = onLogOut,
+                            bottomBar = bottomBar,
+                            modifier = modifier,
+                        )
+                    },
+                    list = { bottomBar ->
+                        ExpenseListRoute(
+                            displayName = displayName,
+                            expenses = expenses,
+                            onOpen = onOpen,
+                            onLogOut = onLogOut,
+                            bottomBar = bottomBar,
+                            modifier = modifier,
+                        )
+                    },
+                )
+            },
+            form = { id, onClose ->
+                if (id == null) {
+                    AddExpenseRoute(expenses, drafts, paymentModes, onClose, modifier)
+                } else {
+                    EditExpenseRoute(id, expenses, drafts, onClose, modifier)
+                }
+            },
+        )
+    }
+}
+
+/**
+ * Gives [content] what it kept with `rememberSaveable` only in the session that kept it. Android
+ * gives that state back after it ended the process, also when the session is over by then and
+ * another account logs in. So it is filed under a random ID of the session, which [drafts] holds:
+ * logout empties [drafts], and the next session gets a new ID.
+ *
+ * Throws no exceptions.
+ *
+ * @param drafts saved state that logout empties.
+ * @param content the screens of the session.
+ */
+@Composable
+private fun SavedForThisSession(drafts: SavedStateHandle, content: @Composable () -> Unit) {
+    val session = remember(drafts) {
+        drafts.get<String>(SESSION_KEY)
+            ?: UUID.randomUUID().toString().also { drafts[SESSION_KEY] = it }
+    }
+    rememberSaveableStateHolder().SaveableStateProvider(session, content)
 }
 
 /**
@@ -135,8 +162,8 @@ private fun filterList(
  *
  * Each keeps its saved state, such as the scroll position, while the other is shown.
  *
- * Which of them is shown is kept in [saved] and not with `rememberSaveable`: after Android ended
- * the process, that would also come back for another account that logs in.
+ * Which of them is shown is kept in [saved], which survives the end of the process and which
+ * logout empties.
  *
  * Throws no exceptions.
  *

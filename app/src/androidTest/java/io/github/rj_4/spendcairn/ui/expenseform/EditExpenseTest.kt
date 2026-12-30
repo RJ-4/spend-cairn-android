@@ -631,8 +631,8 @@ class EditExpenseTest {
         assertListShows()
         node("Made-up dinner").assertIsDisplayed()
         assertEquals(0, server.edits.size)
-        // Nothing that was typed is left, only which screen is shown.
-        assertEquals(setOf("tab"), drafts.keys())
+        // Nothing that was typed is left, only which screen is shown and the session's ID.
+        assertEquals(setOf("tab", "session"), drafts.keys())
     }
 
     /**

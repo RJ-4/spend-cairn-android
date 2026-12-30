@@ -651,8 +651,8 @@ class AddExpenseTest {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         assertFormClosed()
 
-        // Nothing that was typed is left, only which screen is shown.
-        assertEquals(setOf("tab"), drafts.keys())
+        // Nothing that was typed is left, only which screen is shown and the session's ID.
+        assertEquals(setOf("tab", "session"), drafts.keys())
         assertEquals(0, server.added.size)
     }
 
