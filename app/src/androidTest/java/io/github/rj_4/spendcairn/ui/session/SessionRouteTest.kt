@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
@@ -136,6 +137,18 @@ private class FakeSession : AuthRepository, AccountRepository {
      * @return [account].
      */
     override suspend fun me() = account
+
+    /**
+     * Records the deletion and succeeds.
+     *
+     * Throws no exceptions.
+     *
+     * @return success.
+     */
+    override suspend fun delete(): ApiResult<Unit> {
+        asked += "delete"
+        return ApiResult.Success(Unit)
+    }
 
     /**
      * Gives the notice that the test set.
@@ -795,5 +808,31 @@ class SessionRouteTest {
         waitFor("Save name")
         rule.onNode(hasSetTextAction()).assertTextContains("Made-up Name")
         assertEquals(listOf("accept 1"), server.asked)
+    }
+
+    /**
+     * Deleting the account from Profile leads to the login screen, and forgets the Google account
+     * choice. The next account does not find the screen or what was typed (PROF-3, APP-4).
+     *
+     * @throws AssertionError if a button does not reach the ViewModel, or something is left.
+     */
+    @Test
+    fun prof3_deletingTheAccountEndsOnTheLoginScreen() {
+        server.token = true
+        open()
+        waitFor("Expenses")
+        rule.onNodeWithContentDescription("Profile").performClick()
+        rule.onNodeWithText("Delete account").performScrollTo().performClick()
+        rule.onNode(hasSetTextAction()).performScrollTo().performTextInput("DELETE")
+
+        rule.onNode(hasText("Delete account") and hasClickAction()).performScrollTo()
+            .performClick()
+
+        waitFor("Continue with Google")
+        assertEquals(listOf("delete", "forgetSession", "clearGoogle"), server.asked)
+        tap("Continue with Google")
+        waitFor("Expenses")
+        rule.onNodeWithText("Delete everything?").assertDoesNotExist()
+        rule.onNode(tab("Home")).assertIsSelected()
     }
 }

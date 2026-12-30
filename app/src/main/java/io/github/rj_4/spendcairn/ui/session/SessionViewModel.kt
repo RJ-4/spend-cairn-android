@@ -34,18 +34,23 @@ import io.github.rj_4.spendcairn.data.apiClient
 import io.github.rj_4.spendcairn.data.keystoreTokenStore
 import io.github.rj_4.spendcairn.data.paymentModeStore
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Key of whether a deletion of the account was sent, in the saved state of the session. */
+private const val DELETION_KEY = "deletionSent"
 
 /**
  * Holds the session: whether the user is in, and if not, what stands in the way. It starts by
  * itself. While one action runs, further ones are ignored, so a double tap does nothing twice.
  *
  * @property auth logs in and out.
- * @property accounts reads the account and the privacy notice.
+ * @property accounts reads and deletes the account, and reads the privacy notice.
  * @property expenses the expenses, for the signed-in screens. Its session failures leave those
  *   screens.
  * @property profiles the profile, for the signed-in screens. A new display name is shown at once,
@@ -71,6 +76,11 @@ class SessionViewModel(
     /** Where the user is now. */
     val state: StateFlow<SessionState> = mutableState.asStateFlow()
 
+    private val mutableDeletion = MutableStateFlow(Deletion.IDLE)
+
+    /** How far the deletion of the account is (PROF-3). */
+    val deletion: StateFlow<Deletion> = mutableDeletion.asStateFlow()
+
     /**
      * Holds the ViewModels of the signed-in screens. They are cleared as soon as the user is no
      * longer in, so that another account on the same phone never sees what they held.
@@ -84,7 +94,10 @@ class SessionViewModel(
         get() = mutableState.value
         set(next) {
             mutableState.value = next
-            if (next !is SessionState.LoggedIn) signedIn.viewModelStore.clear()
+            if (next !is SessionState.LoggedIn) {
+                signedIn.viewModelStore.clear()
+                mutableDeletion.value = Deletion.IDLE
+            }
         }
 
     private var action: Job? = null
@@ -142,6 +155,36 @@ class SessionViewModel(
     }
 
     /**
+     * Deletes the account with all its data, and then forgets the user on the phone as a logout
+     * does (PROF-3). [deletion] says how far it is. Nothing happens when the user is not in, or
+     * while another action runs, so it is never sent twice at once.
+     *
+     * The call is finished also when the activity is closed, so that a deleted account does not
+     * stay on the phone.
+     *
+     * Throws no exceptions.
+     */
+    fun deleteAccount() {
+        if (current !is SessionState.LoggedIn) return
+        act {
+            mutableDeletion.value = Deletion.SENDING
+            // Kept until the user is out, for a 401 that only comes later.
+            drafts[DELETION_KEY] = true
+            withContext(NonCancellable) { sendDeletion() }
+        }
+    }
+
+    /**
+     * Forgets why the last deletion did not work, when its screen is closed. It does nothing while
+     * one is being sent.
+     *
+     * Throws no exceptions.
+     */
+    fun dismissDeletion() {
+        if (mutableDeletion.value != Deletion.SENDING) mutableDeletion.value = Deletion.IDLE
+    }
+
+    /**
      * Goes back to the login screen from "not open", for another Google account.
      *
      * Throws no exceptions.
@@ -164,10 +207,48 @@ class SessionViewModel(
      */
     private fun sessionFailed(failure: ApiFailure) {
         if (current !is SessionState.LoggedIn) return
-        act {
-            current = SessionState.Loading
-            show(failure)
+        act { leave(failure) }
+    }
+
+    /**
+     * Sends the deletion and acts on the answer. A 401 means that the account is gone or the
+     * session is over, and both end the same way. Without a clear answer the server may have
+     * deleted the account, so it is asked who is logged in: a 401 then ends the session too.
+     *
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    private suspend fun sendDeletion() {
+        val answer = accounts.delete()
+        val failure = (answer as? ApiResult.Failure)?.failure
+            ?: return leave(ApiFailure.Unauthenticated)
+        when (failure) {
+            ApiFailure.Unauthenticated, ApiFailure.NoticeRequired, is ApiFailure.UpdateRequired ->
+                leave(failure)
+            is ApiFailure.RateLimited -> mutableDeletion.value = Deletion.TOO_MANY_TRIES
+            else -> {
+                val account = accounts.me()
+                if (account == ApiResult.Failure(ApiFailure.Unauthenticated)) {
+                    leave(ApiFailure.Unauthenticated)
+                } else {
+                    mutableDeletion.value = if (failure == ApiFailure.NoConnection) {
+                        Deletion.NO_ANSWER
+                    } else {
+                        Deletion.FAILED
+                    }
+                }
+            }
         }
+    }
+
+    /**
+     * Leaves the signed-in screens for the screen that belongs to a failure.
+     *
+     * @param failure why the user is no longer in.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    private suspend fun leave(failure: ApiFailure) {
+        current = SessionState.Loading
+        show(failure)
     }
 
     /**
@@ -276,7 +357,8 @@ class SessionViewModel(
     }
 
     /**
-     * Shows the screen that belongs to a failure. A session that is over is deleted.
+     * Shows the screen that belongs to a failure. A session that is over is deleted. After a
+     * deletion of the account was sent, that also clears the Google account choice.
      *
      * @param failure why a call did not succeed.
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
@@ -285,6 +367,7 @@ class SessionViewModel(
         when (failure) {
             ApiFailure.Unauthenticated -> {
                 auth.forgetSession()
+                if (drafts.get<Boolean>(DELETION_KEY) == true) credentials.clear()
                 showLogin()
             }
             ApiFailure.NoticeRequired -> showNotice()

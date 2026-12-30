@@ -13,4 +13,17 @@
     <string name="profile_name_missing">Enter a name.</string>
     <string name="profile_name_too_long">Use at most 50 characters.</string>
     <string name="profile_notice_failed">The privacy notice could not be loaded.</string>
+    <string name="wipe_account">Delete account</string>
+    <string name="wipe_title">Delete everything?</string>
+    <plurals name="wipe_text_count">
+        <item quantity="one">Your account and %d expense are deleted and you are logged out. This cannot be undone. Backups may keep copies for a while.</item>
+        <item quantity="other">Your account and %d expenses are deleted and you are logged out. This cannot be undone. Backups may keep copies for a while.</item>
+    </plurals>
+    <string name="wipe_text_none">Your account is deleted and you are logged out. This cannot be undone. Backups may keep copies for a while.</string>
+    <string name="wipe_text_unknown">Your account and all your expenses are deleted and you are logged out. This cannot be undone. Backups may keep copies for a while.</string>
+    <string name="wipe_type">Type DELETE to confirm</string>
+    <string name="wipe_deleting">Deleting</string>
+    <string name="wipe_no_answer">No answer from the server. Your account may already be deleted. Tap Retry to make sure.</string>
+    <string name="wipe_failed">Something went wrong. Your account may already be deleted. Tap Retry to make sure.</string>
+    <string name="wipe_too_many">Not deleted. There were too many tries. Wait a minute and try again.</string>
 </resources>

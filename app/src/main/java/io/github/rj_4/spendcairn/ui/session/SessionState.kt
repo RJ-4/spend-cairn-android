@@ -77,3 +77,21 @@ sealed interface LoginProblem {
      */
     data class Server(val failure: ApiFailure) : LoginProblem
 }
+
+/** How far the deletion of the account is (PROF-3). */
+enum class Deletion {
+    /** Nothing was asked for. */
+    IDLE,
+
+    /** It is being sent, and nothing else can be done until the answer. */
+    SENDING,
+
+    /** No answer came, so the account may or may not be deleted. */
+    NO_ANSWER,
+
+    /** The server failed, so the account may or may not be deleted. */
+    FAILED,
+
+    /** The server refused because of too many requests, so nothing was deleted. */
+    TOO_MANY_TRIES,
+}

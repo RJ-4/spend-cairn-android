@@ -23,10 +23,10 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -46,6 +46,7 @@ import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.FakeProfileRepository
 import io.github.rj_4.spendcairn.data.Notice
 import io.github.rj_4.spendcairn.ui.listTitle
+import io.github.rj_4.spendcairn.ui.noDeletion
 import io.github.rj_4.spendcairn.ui.openExpenses
 import io.github.rj_4.spendcairn.ui.signedin.SignedInScreen
 import io.github.rj_4.spendcairn.ui.tab
@@ -127,6 +128,7 @@ class SessionScreenTest {
                                     drafts,
                                     "1.0.0",
                                     { tapped += "logOut" },
+                                    noDeletion(),
                                     modifier,
                                 )
                             },

@@ -19,7 +19,7 @@ All code is in `app/`, package `io.github.rj_4.spendcairn`:
 | `java/.../ui/list/` | The expense list, its filter screen and date picker, and `ExpenseListViewModel`. Its texts are in `res/values/strings_list.xml`. |
 | `java/.../ui/expense/` | What the expense screens share: names, icons and stone colours of categories and payment modes, the category badge, the top of a screen (`ScreenHeader`), the avatar that opens Profile (`ProfileButton`), what is shown while expenses are not there (`LoadingScreen.kt`) and the days of the date pickers (`DayWords.kt`) |
 | `java/.../ui/expenseform/` | The form for an expense: what was typed and its rules (`ExpenseDraft`), what it shows (`ExpenseFormState`), and for a new and for a stored expense a ViewModel. `EditExpenseScreen` puts the delete and "changed elsewhere" dialogs over the shared `ExpenseFormScreen`. |
-| `java/.../ui/profile/` | Profile, the screen that changes the display name and the privacy notice from there, with `ProfileViewModel`. Its texts are in `res/values/strings_profile.xml`. |
+| `java/.../ui/profile/` | Profile, the screen that changes the display name, the privacy notice from there and the screen that deletes the account, with `ProfileViewModel`. `SessionViewModel` sends the deletion, because it ends the session. Its texts are in `res/values/strings_profile.xml`. |
 | `java/.../ui/theme/` | Taxi colours and fonts |
 | `res/xml/network_security_config.xml` | HTTPS only. `app/src/debug/` replaces it so the test version can reach the PC. |
 
@@ -82,6 +82,8 @@ Section 9 of the design explains these.
 - **A chain of calls stops with its screen,** such as add, view and edit after a lost answer: only each write by itself is finished. So a form cannot be closed while it saves.
 - **A save whose answer was lost** may be stored, and the user may type more before "Retry". Compare the stored expense with every value that was sent, not only with what the form holds now, or the own save looks like a change elsewhere and the new typing is dropped (see `compare` in `EditExpenseViewModel`).
 - **What the phone keeps about a user,** such as typed text or the last payment mode, is forgotten in `SessionViewModel.showLogin`, so that the next account never gets it.
+- **A sent deletion of the account** may have happened although no answer came. So it is finished even when the app closes, the screen says that the account may be deleted, and a 401 afterwards also clears the Google account choice (`SessionViewModel.deleteAccount`).
+- **A screen whose colour does not follow light and dark,** such as the yellow one that deletes the account, sets the signs of the system bars itself and puts them back (`DarkSystemBarIcons`).
 - **Days such as "Yesterday"** are worked out from the ViewModel's clock when they are chosen, because a screen can stay open past midnight.
 - **The search field** stays outside what scrolls in `ExpenseListScreen`: an open keyboard can make the screen low, and a field that moves into the list loses the cursor.
 - **A screen with a text field applies the keyboard inset,** such as with `imePadding()`: the app draws edge to edge, so the window does not shrink by itself and the keyboard covers the end of the screen.

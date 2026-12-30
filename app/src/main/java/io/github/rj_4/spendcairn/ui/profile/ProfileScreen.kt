@@ -52,7 +52,7 @@ import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 
 /**
  * Who the user is and what belongs to the account, as `profile.png` in the design. It has no row
- * for the admin screens, and no "Delete account" yet. All of it scrolls.
+ * for the admin screens. All of it scrolls.
  *
  * Throws no exceptions.
  *
@@ -64,6 +64,7 @@ import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
  * @param onNotice called when the user taps "Privacy notice".
  * @param onRetry called when the user asks again for what could not be loaded.
  * @param onLogOut called when the user taps "Log out".
+ * @param onDelete called when the user taps "Delete account".
  * @param onClose called when the user taps the arrow back.
  * @param modifier changes the size or place of the screen.
  */
@@ -77,6 +78,7 @@ internal fun ProfileScreen(
     onNotice: () -> Unit,
     onRetry: () -> Unit,
     onLogOut: () -> Unit,
+    onDelete: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -116,6 +118,22 @@ internal fun ProfileScreen(
                 outlined = true,
                 icon = R.drawable.ic_logout,
             )
+            TextButton(
+                onClick = onDelete,
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(bottom = 12.dp)
+                    .heightIn(min = 48.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.wipe_account),
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        textDecoration = TextDecoration.Underline,
+                    ),
+                    color = TaxiTheme.colors.red,
+                )
+            }
         }
     }
 }

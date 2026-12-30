@@ -57,6 +57,7 @@ import io.github.rj_4.spendcairn.data.StoredExpenses
 import io.github.rj_4.spendcairn.data.todayInIndia
 import io.github.rj_4.spendcairn.ui.WithoutKeyboard
 import io.github.rj_4.spendcairn.ui.listTitle
+import io.github.rj_4.spendcairn.ui.noDeletion
 import io.github.rj_4.spendcairn.ui.openExpenses
 import io.github.rj_4.spendcairn.ui.signedin.SignedInScreen
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
@@ -94,7 +95,7 @@ class AddExpenseTest {
     private val screen: @Composable () -> Unit = {
         WithoutKeyboard {
             TaxiTheme {
-                SignedInScreen("Asha", expenses, FakeProfileRepository(), drafts, "1.0.0", {})
+                SignedInScreen("Asha", expenses, FakeProfileRepository(), drafts, "1.0.0", {}, noDeletion())
             }
         }
     }

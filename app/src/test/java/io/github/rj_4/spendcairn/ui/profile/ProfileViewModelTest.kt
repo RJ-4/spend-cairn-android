@@ -20,7 +20,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -80,7 +82,7 @@ class ProfileViewModelTest {
 
         advanceUntilIdle()
 
-        assertEquals(ProfileState(email = "as***@example.com"), viewModel.state)
+        assertEquals(ProfileState(email = "as***@example.com", expenseCount = 3), viewModel.state)
     }
 
     /**
@@ -101,7 +103,7 @@ class ProfileViewModelTest {
         viewModel.load()
         advanceUntilIdle()
 
-        assertEquals(ProfileState(email = "as***@example.com"), viewModel.state)
+        assertEquals(ProfileState(email = "as***@example.com", expenseCount = 3), viewModel.state)
         assertEquals(2, profiles.asked)
     }
 
@@ -376,5 +378,87 @@ class ProfileViewModelTest {
         advanceUntilIdle()
 
         assertNull(viewModel.state.notice)
+    }
+
+    /**
+     * Opening the screen that deletes the account asks for the number of expenses again, so that
+     * it is the current one, and shows none until the answer.
+     *
+     * @throws AssertionError if the old number is shown.
+     */
+    @Test
+    fun `PROF-3 the number of expenses is asked for again when the screen opens`() = runTest {
+        val viewModel = open()
+        profiles.onProfile = { ApiResult.Success(Account("Asha", expenseCount = 4)) }
+
+        viewModel.openDelete()
+        assertEquals("", viewModel.state.delete)
+        assertNull(viewModel.state.expenseCount)
+        advanceUntilIdle()
+
+        assertEquals(4, viewModel.state.expenseCount)
+        assertEquals(2, profiles.asked)
+    }
+
+    /**
+     * A number that was asked for before the screen opened does not arrive on it.
+     *
+     * @throws AssertionError if the older answer wins.
+     */
+    @Test
+    fun `PROF-3 an older answer does not replace the current number`() = runTest {
+        val old = CompletableDeferred<ApiResult<Account>>()
+        profiles.onProfile = { old.await() }
+        val viewModel = open()
+        profiles.onProfile = { ApiResult.Success(Account("Asha", expenseCount = 4)) }
+
+        viewModel.openDelete()
+        old.complete(ApiResult.Success(Account("Asha", expenseCount = 1)))
+        advanceUntilIdle()
+
+        assertEquals(4, viewModel.state.expenseCount)
+    }
+
+    /**
+     * Only the word DELETE in capitals confirms, not a part of it or more than it. Spaces around
+     * it do not matter.
+     *
+     * @throws AssertionError if another text confirms.
+     */
+    @Test
+    fun `PROF-3 only the word DELETE in capitals confirms`() = runTest {
+        val viewModel = open()
+        viewModel.openDelete()
+
+        listOf("", "DELET", "delete", "Delete", "DEL ETE", "DELETED", "DELETE DELETE").forEach {
+            viewModel.typeDelete(it)
+            assertFalse(it, viewModel.state.deleteConfirmed)
+        }
+        listOf("DELETE", "DELETE ", " DELETE ").forEach {
+            viewModel.typeDelete(it)
+            assertTrue(it, viewModel.state.deleteConfirmed)
+        }
+    }
+
+    /**
+     * What is typed is in the saved state while the screen is open, and closing it forgets it.
+     *
+     * @throws AssertionError if it is lost too early or kept too long.
+     */
+    @Test
+    fun `PROF-3 the typed word is kept until the screen is closed`() = runTest {
+        open().apply {
+            openDelete()
+            typeDelete("DEL")
+        }
+
+        val again = open()
+        assertEquals("DEL", again.state.delete)
+        again.closeDelete()
+
+        assertNull(again.state.delete)
+        assertNull(saved.get<String>(DELETE_KEY))
+        again.typeDelete("DELETE")
+        assertNull(again.state.delete)
     }
 }
