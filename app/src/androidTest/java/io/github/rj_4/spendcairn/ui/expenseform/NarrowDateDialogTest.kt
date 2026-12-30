@@ -22,12 +22,21 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.rules.TestRule
 import org.junit.runners.model.Statement
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 
 /** The width in dp of a phone with the largest display size. */
 private const val NARROW = 320
 
 /** How long the screen may take to get a new density. */
 private const val DENSITY_WAIT_MILLIS = 10_000L
+
+/**
+ * The moment the form takes for now, late in a month. Before the first Saturday of a month every
+ * Saturday would be in the future, and so not to be chosen.
+ */
+private val NOW = Clock.fixed(Instant.parse("2026-12-28T06:00:00Z"), ZoneOffset.UTC)
 
 /**
  * Tests the form's date dialog on a narrow phone. A dialog is a window of its own, which a narrow
@@ -48,13 +57,17 @@ class NarrowDateDialogTest {
              */
             override fun evaluate() {
                 val before = Regex("Override density: (\\d+)").find(shell("wm density"))
+                val earlier = seenDensity()
                 val density = Resources.getSystem().displayMetrics.widthPixels * 160 / NARROW
                 try {
                     shell("wm density $density")
-                    awaitDensity(density)
+                    assertTrue("The density did not change", awaitDensity(density))
                     test.evaluate()
                 } finally {
                     shell("wm density ${before?.groupValues?.get(1) ?: "reset"}")
+                    // The next test must not start on the narrow screen. No assertion here,
+                    // which would hide why the test failed.
+                    awaitDensity(earlier)
                 }
             }
         }
@@ -81,18 +94,30 @@ class NarrowDateDialogTest {
     }
 
     /**
-     * Waits until the app sees the new density.
+     * Reads the density that the app sees now.
+     *
+     * Throws no exceptions.
+     *
+     * @return the density in dots per inch.
+     */
+    private fun seenDensity(): Int = InstrumentationRegistry.getInstrumentation()
+        .targetContext.resources.configuration.densityDpi
+
+    /**
+     * Waits until the app sees a density, for [DENSITY_WAIT_MILLIS] at most.
+     *
+     * Throws no exceptions.
      *
      * @param density the density in dots per inch.
-     * @throws AssertionError if it does not come.
+     * @return whether it came.
      */
-    private fun awaitDensity(density: Int) {
-        val resources = InstrumentationRegistry.getInstrumentation().targetContext.resources
+    private fun awaitDensity(density: Int): Boolean {
         val end = System.currentTimeMillis() + DENSITY_WAIT_MILLIS
-        while (resources.configuration.densityDpi != density) {
-            assertTrue("The density did not change", System.currentTimeMillis() < end)
+        while (seenDensity() != density) {
+            if (System.currentTimeMillis() >= end) return false
             Thread.sleep(50)
         }
+        return true
     }
 
     /**
@@ -110,6 +135,7 @@ class NarrowDateDialogTest {
                         SavedStateHandle(),
                         FakePaymentModeStore(),
                         onClose = {},
+                        clock = NOW,
                     )
                 }
             }
