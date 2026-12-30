@@ -697,7 +697,8 @@ class SessionScreenTest {
         )
 
         rule.onNodeWithText(
-            "You were logged out. Log in again to check that your account is deleted.",
+            "You were logged out. Your account may already be deleted. If you log in " +
+                "again after that, a new, empty account is made.",
         ).performScrollTo().assertIsDisplayed()
     }
 }

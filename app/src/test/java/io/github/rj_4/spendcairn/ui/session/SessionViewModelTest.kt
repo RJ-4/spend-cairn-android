@@ -1422,7 +1422,7 @@ class SessionViewModelTest {
 
     /**
      * After Android ended the process during a deletion, the next start still says that the
-     * account may be deleted, and a session that is over by then says to check.
+     * account may be deleted, and a session that is over by then says that it may be.
      *
      * @throws AssertionError if the unknown outcome is forgotten.
      */
