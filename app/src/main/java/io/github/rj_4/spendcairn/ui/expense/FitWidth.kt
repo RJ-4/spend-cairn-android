@@ -34,9 +34,9 @@ internal fun Modifier.shrunkToFit(width: Dp): Modifier = layout { measurable, co
         } else {
             Constraints.Infinity
         }
-        val placeable = measurable.measure(
-            Constraints(minWidth = needed, maxWidth = needed, maxHeight = height),
-        )
+        // The minimum too, or content that is lower than a fixed height is centred in it.
+        val minHeight = (constraints.minHeight / scale).toInt().coerceAtMost(height)
+        val placeable = measurable.measure(Constraints(needed, needed, minHeight, height))
         layout(constraints.maxWidth, (placeable.height * scale).roundToInt()) {
             placeable.placeWithLayer(0, 0) {
                 scaleX = scale

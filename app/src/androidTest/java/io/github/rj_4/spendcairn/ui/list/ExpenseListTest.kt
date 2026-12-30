@@ -560,6 +560,32 @@ class ExpenseListTest {
     }
 
     /**
+     * The range picker keeps its fixed height when it is shrunk, so the calendar and the lower
+     * text input both start at the top, and the switch between them stays where it is (UX-1).
+     *
+     * @throws AssertionError if the switch moves.
+     */
+    @Test
+    fun ux1_theNarrowDatePickerStaysAtTheTopForTextInput() {
+        rule.setContent {
+            WithoutKeyboard {
+                TaxiTheme {
+                    Box(Modifier.size(320.dp, 640.dp)) {
+                        DatesScreen(null, null, onChosen = { _, _ -> }, onClose = {})
+                    }
+                }
+            }
+        }
+        fun top(name: String) =
+            rule.onNodeWithContentDescription(name).fetchSemanticsNode().boundsInRoot.top
+        val before = top("Switch to text input mode")
+
+        rule.onNodeWithContentDescription("Switch to text input mode").performClick()
+
+        assertEquals(before, top("Switch to calendar input mode"), 1f)
+    }
+
+    /**
      * The keyboard's Search key searches without waiting.
      *
      * @throws AssertionError if the words are not searched for.
