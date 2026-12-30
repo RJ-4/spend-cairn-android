@@ -67,6 +67,13 @@ sealed interface ApiFailure {
      */
     data class InvalidExpense(val errors: Map<String, String>) : ApiFailure
 
+    /**
+     * The server refused a new display name (PROF-1).
+     *
+     * @property message why, in words that can be shown to the user.
+     */
+    data class InvalidName(val message: String) : ApiFailure
+
     /** The expense was changed elsewhere since the version that the edit started from (EXP-7). */
     data object ExpenseChanged : ApiFailure
 
@@ -92,7 +99,7 @@ internal val apiJson = Json { ignoreUnknownKeys = true }
  *
  * @property code stable name of the error.
  * @property minimumVersion oldest accepted app version, only with `UPDATE_REQUIRED`.
- * @property errors message for each refused field, only with `INVALID_EXPENSE`.
+ * @property errors message for each refused field, with `INVALID_EXPENSE` and `INVALID_REQUEST`.
  */
 @Serializable
 private data class Problem(
@@ -172,6 +179,8 @@ private fun failureOf(response: Response<*>): ApiFailure {
         problem.code == "NOT_OPEN" -> ApiFailure.NotOpen
         problem.code == "NOTICE_REQUIRED" -> ApiFailure.NoticeRequired
         problem.code == "NOTICE_OUTDATED" -> ApiFailure.NoticeOutdated
+        problem.code == "INVALID_REQUEST" && "displayName" in problem.errors ->
+            ApiFailure.InvalidName(problem.errors.getValue("displayName"))
         problem.code == "INVALID_EXPENSE" -> ApiFailure.InvalidExpense(problem.errors)
         problem.code == "EXPENSE_CHANGED" -> ApiFailure.ExpenseChanged
         problem.code == "EXPENSE_ID_CONFLICT" -> ApiFailure.ExpenseIdConflict

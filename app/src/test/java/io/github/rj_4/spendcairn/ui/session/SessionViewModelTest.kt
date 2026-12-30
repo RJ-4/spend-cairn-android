@@ -14,6 +14,7 @@ import io.github.rj_4.spendcairn.data.AuthRepository
 import io.github.rj_4.spendcairn.data.CredentialState
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.FakePaymentModeStore
+import io.github.rj_4.spendcairn.data.FakeProfileRepository
 import io.github.rj_4.spendcairn.data.GoogleSignIn
 import io.github.rj_4.spendcairn.data.GoogleSignInResult
 import io.github.rj_4.spendcairn.data.Notice
@@ -202,6 +203,7 @@ class SessionViewModelTest {
     private val accounts = FakeAccounts()
     private val google = FakeGoogle()
     private val expenses = FakeExpenseRepository()
+    private val profiles = FakeProfileRepository()
     private val modes = FakePaymentModeStore()
     private var cleared = 0
 
@@ -222,7 +224,7 @@ class SessionViewModelTest {
      */
     private fun TestScope.open(): SessionViewModel {
         val viewModel = SessionViewModel(
-            auth, accounts, expenses, SavedStateHandle(), modes, CredentialState { cleared++ },
+            auth, accounts, expenses, profiles, SavedStateHandle(), modes, CredentialState { cleared++ },
         )
         advanceUntilIdle()
         return viewModel
@@ -249,7 +251,7 @@ class SessionViewModelTest {
      */
     @Test
     fun `AUTH-5 without a token the login screen links to the notice`() = runTest {
-        val viewModel = SessionViewModel(auth, accounts, expenses, SavedStateHandle(), modes, CredentialState {})
+        val viewModel = SessionViewModel(auth, accounts, expenses, profiles, SavedStateHandle(), modes, CredentialState {})
         assertEquals(SessionState.Loading, viewModel.state.value)
 
         advanceUntilIdle()
@@ -961,7 +963,7 @@ class SessionViewModelTest {
             activity,
             viewModelFactory {
                 initializer {
-                    SessionViewModel(auth, accounts, expenses, SavedStateHandle(), modes, CredentialState {})
+                    SessionViewModel(auth, accounts, expenses, profiles, SavedStateHandle(), modes, CredentialState {})
                 }
             },
         )[SessionViewModel::class]
@@ -1031,10 +1033,61 @@ class SessionViewModelTest {
         accounts.account = ApiResult.Failure(ApiFailure.NoConnection)
         val saved = SavedStateHandle(mapOf("made-up" to "typed text"))
 
-        val viewModel = SessionViewModel(auth, accounts, expenses, saved, modes, CredentialState {})
+        val viewModel = SessionViewModel(auth, accounts, expenses, profiles, saved, modes, CredentialState {})
         advanceUntilIdle()
 
         assertEquals(SessionState.NoConnection, viewModel.state.value)
         assertEquals("typed text", viewModel.drafts.get<String>("made-up"))
+    }
+
+    /**
+     * A new display name from the profile shows at once.
+     *
+     * @throws AssertionError if the old name stays.
+     */
+    @Test
+    fun `PROF-1 a new display name is shown at once`() = runTest {
+        auth.token = true
+        val viewModel = open()
+
+        profiles.names.tryEmit("Asha Rao")
+        advanceUntilIdle()
+
+        assertEquals(SessionState.LoggedIn("Asha Rao"), viewModel.state.value)
+    }
+
+    /**
+     * A name that arrives after the logout does not let anyone in.
+     *
+     * @throws AssertionError if the login screen is left.
+     */
+    @Test
+    fun `PROF-1 a late name does nothing after the logout`() = runTest {
+        auth.token = true
+        val viewModel = open()
+        viewModel.logOut()
+        advanceUntilIdle()
+
+        profiles.names.tryEmit("Asha Rao")
+        advanceUntilIdle()
+
+        assertEquals(SessionState.LoggedOut(NOTICE), viewModel.state.value)
+    }
+
+    /**
+     * A session that ended while Profile asked for something leads to the login screen.
+     *
+     * @throws AssertionError if the user stays in.
+     */
+    @Test
+    fun `AUTH-6 a session that ended on Profile leads to the login screen`() = runTest {
+        auth.token = true
+        val viewModel = open()
+
+        profiles.failures.tryEmit(ApiFailure.Unauthenticated)
+        advanceUntilIdle()
+
+        assertEquals(SessionState.LoggedOut(NOTICE), viewModel.state.value)
+        assertEquals(1, auth.forgotten)
     }
 }

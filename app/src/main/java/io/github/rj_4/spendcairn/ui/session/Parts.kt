@@ -1,5 +1,6 @@
 package io.github.rj_4.spendcairn.ui.session
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +42,7 @@ internal val Corners = RoundedCornerShape(8.dp)
  * @param enabled whether it can be tapped. The text of the screen's main button must then say why
  *   not.
  * @param outlined whether it is the second button.
+ * @param icon a sign before the text, or `null` for none.
  */
 @Composable
 internal fun FootButton(
@@ -48,6 +50,7 @@ internal fun FootButton(
     onClick: () -> Unit,
     enabled: Boolean = true,
     outlined: Boolean = false,
+    @DrawableRes icon: Int? = null,
 ) {
     Button(
         onClick = onClick,
@@ -69,6 +72,13 @@ internal fun FootButton(
             .fillMaxWidth()
             .heightIn(min = 50.dp),
     ) {
+        if (icon != null) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                modifier = Modifier.padding(end = 8.dp).size(20.dp),
+            )
+        }
         Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
     }
 }

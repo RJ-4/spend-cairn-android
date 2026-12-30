@@ -2,7 +2,7 @@
 
 The Android app of [SpendCairn](https://github.com/RJ-4/spend-cairn), a personal expense tracker for users in India. A user logs in, records expenses, and sees what they really spent, separately from money they paid for others and expect back.
 
-**Status:** expenses are being built. The app has the login screen, the privacy notice and the screens for "not open yet", "update required" and "no connection". After login it shows **Home**: the totals of a week, month, year or chosen days, and one stone for each category. A bar at the bottom leads to the expense list, with totals and filters, and its add button opens the form for a new expense. A tap on an expense in the list opens it, to edit or delete. **Log out** is in the menu of your avatar.
+**Status:** expenses are being built. The app has the login screen, the privacy notice and the screens for "not open yet", "update required" and "no connection". After login it shows **Home**: the totals of a week, month, year or chosen days, and one stone for each category. A bar at the bottom leads to the expense list, with totals and filters, and its add button opens the form for a new expense. A tap on an expense in the list opens it, to edit or delete. Your avatar opens **Profile**, to change your name, read the privacy notice, see the app version and log out.
 
 ## What it will do
 
