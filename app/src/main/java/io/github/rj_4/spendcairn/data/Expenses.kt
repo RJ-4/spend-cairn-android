@@ -53,6 +53,9 @@ enum class ListPeriod {
     /** The whole calendar year before the current one, which the app calls "Previous year". */
     LAST_YEAR,
 
+    /** Every expense up to today. */
+    ALL_TIME,
+
     /** Two dates that the user chooses, both included. */
     CUSTOM,
 }

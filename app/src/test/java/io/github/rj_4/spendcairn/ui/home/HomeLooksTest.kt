@@ -11,7 +11,8 @@ import org.junit.Test
 /** Tests the titles of the periods and the widths of the stones. */
 class HomeLooksTest {
     /**
-     * A month and a year are named, and a week and a custom period show their dates.
+     * A month and a year are named, a week and a custom period show their dates, and "All time"
+     * is not titled by its days.
      *
      * @throws AssertionError if a title differs.
      */
@@ -28,10 +29,12 @@ class HomeLooksTest {
         )
         assertEquals("1 Dec - 29 Dec 2026", periodText(SummaryPeriod.CUSTOM, first, today))
         assertEquals("1 Dec 2026", periodText(SummaryPeriod.CUSTOM, first, first))
+        assertNull(periodText(SummaryPeriod.ALL_TIME, LocalDate.of(1900, 1, 1), today))
     }
 
     /**
-     * Each kind of period can be named by how far back it is. A custom one cannot.
+     * Each kind of period that has an earlier one can be named by how far back it is. "All time"
+     * and a custom period have none.
      *
      * @throws AssertionError if a name is missing or two are the same.
      */
@@ -41,10 +44,12 @@ class HomeLooksTest {
 
         assertEquals(3, names.toSet().size)
         assertNull(agoText(SummaryPeriod.CUSTOM))
+        assertNull(agoText(SummaryPeriod.ALL_TIME))
+        SummaryPeriod.entries.forEach { assertEquals(it.hasEarlier, agoText(it) != null) }
     }
 
     /**
-     * The panel offers the current and the previous week, month and year.
+     * The panel offers the current and the previous week, month and year, and then "All time".
      *
      * @throws AssertionError if one is missing or counts wrongly.
      */
@@ -58,6 +63,7 @@ class HomeLooksTest {
                 SummaryPeriod.CURRENT_MONTH to 1,
                 SummaryPeriod.CURRENT_YEAR to 0,
                 SummaryPeriod.CURRENT_YEAR to 1,
+                SummaryPeriod.ALL_TIME to 0,
             ),
             PeriodOption.entries.map { it.filter.period to it.filter.back },
         )

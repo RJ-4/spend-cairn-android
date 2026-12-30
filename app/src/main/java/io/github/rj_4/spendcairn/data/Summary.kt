@@ -13,8 +13,16 @@ enum class SummaryPeriod {
     CURRENT_MONTH,
     CURRENT_YEAR,
 
+    /** Every expense up to today. */
+    ALL_TIME,
+
     /** Two dates that the user chooses, both included. */
     CUSTOM,
+    ;
+
+    /** Whether there is a period of the same kind before this one. Throws no exceptions. */
+    val hasEarlier: Boolean
+        get() = this == WEEK || this == CURRENT_MONTH || this == CURRENT_YEAR
 }
 
 /**
@@ -24,8 +32,8 @@ enum class SummaryPeriod {
  * @property back how many weeks, months or years before the current one. 0 is the current one.
  * @property from first day, only with [SummaryPeriod.CUSTOM]. It must not be after [to].
  * @property to last day, only with [SummaryPeriod.CUSTOM].
- * @throws IllegalArgumentException if a custom period lacks a date or counts back, or another
- *   period has a date or counts forward.
+ * @throws IllegalArgumentException if a custom period lacks a date, another period has one, a
+ *   period without an earlier one counts back, or any counts forward.
  */
 data class SummaryFilter(
     val period: SummaryPeriod = SummaryPeriod.CURRENT_MONTH,
@@ -38,7 +46,9 @@ data class SummaryFilter(
         require((from != null) == custom && (to != null) == custom) {
             "A custom period, and only that, has both dates"
         }
-        require(back >= 0 && (!custom || back == 0)) { "Only a named period counts back" }
+        require(back >= 0 && (period.hasEarlier || back == 0)) {
+            "Only a week, a month or a year counts back"
+        }
     }
 }
 

@@ -12,7 +12,7 @@
     <string name="home_empty_title">No expenses in this period</string>
     <string name="home_empty_text">Add one and it becomes the first stone.</string>
 
-    <!-- Panel of periods. "Current month" and "Current year" are those of the list's filter. -->
+    <!-- Panel of periods. "Current month", "Current year" and "All time" are those of the list's filter. -->
     <string name="home_current_week">Current week</string>
     <string name="home_previous_week">Previous week</string>
     <string name="home_previous_month">Previous month</string>

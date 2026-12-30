@@ -298,16 +298,18 @@ class HttpExpenseRepositoryTest : FakeServerTest() {
     }
 
     /**
-     * The previous month and year are sent by the server's names, the year as `LAST_YEAR`.
+     * The previous month, the previous year and "All time" are sent by the server's names, the year
+     * as `LAST_YEAR`.
      *
      * @throws AssertionError if another value is sent.
      * @throws InterruptedException if interrupted while reading the request.
      */
     @Test
-    fun `LIST-1 the previous month and year are sent by the server's names`() {
+    fun `LIST-1 the periods without dates are sent by the server's names`() {
         for ((period, sent) in listOf(
             ListPeriod.PREVIOUS_MONTH to "PREVIOUS_MONTH",
             ListPeriod.LAST_YEAR to "LAST_YEAR",
+            ListPeriod.ALL_TIME to "ALL_TIME",
         )) {
             val request = requestOf(500, "") { expenses.list(ExpenseFilter(period)) }
 

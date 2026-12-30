@@ -57,6 +57,7 @@ class HttpSummaryTest : FakeServerTest() {
     fun `HOME-1 each period is asked for in the form of the API`() {
         assertEquals("period=CURRENT_MONTH", urlOf(SummaryFilter()).query)
         assertEquals("period=WEEK", urlOf(SummaryFilter(SummaryPeriod.WEEK)).query)
+        assertEquals("period=ALL_TIME", urlOf(SummaryFilter(SummaryPeriod.ALL_TIME)).query)
         assertEquals(
             "period=CURRENT_MONTH&back=1",
             urlOf(SummaryFilter(back = 1)).query,
@@ -83,11 +84,14 @@ class HttpSummaryTest : FakeServerTest() {
      * @throws AssertionError if one can.
      */
     @Test
-    fun `HOME-1 only a custom period has dates and only a named one counts back`() {
+    fun `HOME-1 only a custom period has dates and only a week, month or year counts back`() {
         val day = LocalDate.of(2026, 12, 1)
         assertThrows(IllegalArgumentException::class.java) { SummaryFilter(SummaryPeriod.CUSTOM) }
         assertThrows(IllegalArgumentException::class.java) { SummaryFilter(from = day, to = day) }
         assertThrows(IllegalArgumentException::class.java) { SummaryFilter(back = -1) }
+        assertThrows(IllegalArgumentException::class.java) {
+            SummaryFilter(SummaryPeriod.ALL_TIME, back = 1)
+        }
         assertThrows(IllegalArgumentException::class.java) {
             SummaryFilter(SummaryPeriod.CUSTOM, back = 1, from = day, to = day)
         }

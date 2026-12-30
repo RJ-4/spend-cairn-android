@@ -38,6 +38,7 @@
     <string name="period_previous_month">Previous month</string>
     <string name="period_current_year">Current year</string>
     <string name="period_previous_year">Previous year</string>
+    <string name="period_all_time">All time</string>
     <string name="period_custom">Custom dates</string>
     <string name="dates_none">No days chosen yet</string>
     <!-- %1$s is the first day. -->

@@ -23,6 +23,7 @@ internal val ListPeriod.label: Int
         ListPeriod.PREVIOUS_MONTH -> R.string.period_previous_month
         ListPeriod.CURRENT_YEAR -> R.string.period_current_year
         ListPeriod.LAST_YEAR -> R.string.period_previous_year
+        ListPeriod.ALL_TIME -> R.string.period_all_time
         ListPeriod.CUSTOM -> R.string.period_custom
     }
 

@@ -486,13 +486,13 @@ class ExpenseListTest {
     }
 
     /**
-     * The filter offers these five periods, from top to bottom, and the list opens on the current
+     * The filter offers these six periods, from top to bottom, and the list opens on the current
      * month (LIST-1).
      *
      * @throws AssertionError if a period is missing, extra or out of order.
      */
     @Test
-    fun list1_offersTheFivePeriodsInOrder() {
+    fun list1_offersTheSixPeriodsInOrder() {
         show { _, _ -> ApiResult.Success(madeUpPage()) }
 
         tap("Current month")
@@ -502,6 +502,7 @@ class ExpenseListTest {
             "Previous month",
             "Current year",
             "Previous year",
+            "All time",
             "Custom dates",
         )
         val radios = rule.onAllNodes(
