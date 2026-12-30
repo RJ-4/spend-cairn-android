@@ -305,6 +305,7 @@ class ProfileTest {
         show()
         openDelete()
 
+        rule.onNodeWithText("as***@example.com").assertIsDisplayed()
         rule.onNodeWithText("Your account and 3 expenses are deleted", substring = true)
             .assertIsDisplayed()
         deleteButton().assertIsNotEnabled().assertHeightIsAtLeast(48.dp)
@@ -338,6 +339,10 @@ class ProfileTest {
         rule.runOnUiThread { deletion.value = Deletion.FAILED }
         rule.onNodeWithText("Your account may already be deleted.", substring = true)
             .assertIsDisplayed()
+        rule.runOnUiThread { deletion.value = Deletion.NOT_DELETED }
+        rule.onNodeWithText("Not deleted. Something went wrong", substring = true)
+            .assertIsDisplayed()
+        rule.onNodeWithText("Retry").assertIsDisplayed()
         rule.runOnUiThread { deletion.value = Deletion.TOO_MANY_TRIES }
         rule.onNodeWithText("Not deleted.", substring = true).assertIsDisplayed()
         rule.onNodeWithContentDescription("Back").performClick()

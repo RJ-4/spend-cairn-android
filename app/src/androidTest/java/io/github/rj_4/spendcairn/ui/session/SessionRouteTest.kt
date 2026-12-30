@@ -95,6 +95,15 @@ private class FakeSession : AuthRepository, AccountRepository {
     override suspend fun hasSession() = token
 
     /**
+     * Gives a made-up token while there is one.
+     *
+     * Throws no exceptions.
+     *
+     * @return the token, or `null`.
+     */
+    override suspend fun token() = "made-up-token".takeIf { token }
+
+    /**
      * Gives a made-up one-time value.
      *
      * Throws no exceptions.
@@ -143,9 +152,10 @@ private class FakeSession : AuthRepository, AccountRepository {
      *
      * Throws no exceptions.
      *
+     * @param token the token that it was sent with.
      * @return success.
      */
-    override suspend fun delete(): ApiResult<Unit> {
+    override suspend fun delete(token: String): ApiResult<Unit> {
         asked += "delete"
         return ApiResult.Success(Unit)
     }
@@ -829,6 +839,7 @@ class SessionRouteTest {
             .performClick()
 
         waitFor("Continue with Google")
+        rule.onNodeWithText("Your account is deleted.").assertExists()
         assertEquals(listOf("delete", "forgetSession", "clearGoogle"), server.asked)
         tap("Continue with Google")
         waitFor("Expenses")

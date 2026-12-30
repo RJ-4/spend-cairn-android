@@ -11,7 +11,7 @@ private val API_TIMEOUT: Duration = Duration.ofSeconds(15)
 
 /**
  * Builds the client of the server's API. Every request carries the app's version, and the session
- * token while one is stored.
+ * token while one is stored, unless the call names its own.
  *
  * Redirects are not followed, so that the token is never sent on to another address.
  *
@@ -34,7 +34,9 @@ fun apiClient(
         .followSslRedirects(false)
         .addInterceptor { chain ->
             val request = chain.request().newBuilder().header("X-App-Version", appVersion)
-            tokens.read()?.let { request.header("Authorization", "Bearer $it") }
+            if (chain.request().header("Authorization") == null) {
+                tokens.read()?.let { request.header("Authorization", "Bearer $it") }
+            }
             chain.proceed(request.build())
         }
         .build()

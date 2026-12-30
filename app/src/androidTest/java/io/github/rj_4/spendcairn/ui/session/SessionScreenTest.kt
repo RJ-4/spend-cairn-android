@@ -682,4 +682,22 @@ class SessionScreenTest {
 
         assertEquals(colors.bg, pixel)
     }
+
+    /**
+     * After a deletion of the account the login screen says what is known, also with the largest
+     * text.
+     *
+     * @throws AssertionError if the line is missing.
+     */
+    @Test
+    fun prof3_theLoginScreenSaysThatTheAccountWasDeleted() {
+        show(
+            SessionState.LoggedOut(NOTICE, farewell = Farewell.CHECK_DELETED),
+            fontScale = 2f,
+        )
+
+        rule.onNodeWithText(
+            "You were logged out. Log in again to check that your account is deleted.",
+        ).performScrollTo().assertIsDisplayed()
+    }
 }

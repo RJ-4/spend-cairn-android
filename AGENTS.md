@@ -82,7 +82,8 @@ Section 9 of the design explains these.
 - **A chain of calls stops with its screen,** such as add, view and edit after a lost answer: only each write by itself is finished. So a form cannot be closed while it saves.
 - **A save whose answer was lost** may be stored, and the user may type more before "Retry". Compare the stored expense with every value that was sent, not only with what the form holds now, or the own save looks like a change elsewhere and the new typing is dropped (see `compare` in `EditExpenseViewModel`).
 - **What the phone keeps about a user,** such as typed text or the last payment mode, is forgotten in `SessionViewModel.showLogin`, so that the next account never gets it.
-- **A sent deletion of the account** may have happened although no answer came. So it is finished even when the app closes, the screen says that the account may be deleted, and a 401 afterwards also clears the Google account choice (`SessionViewModel.deleteAccount`).
+- **A sent deletion of the account** may have happened although no answer came. So it is finished even when the app closes, its outcome is kept as unknown until the server says otherwise, and it is said that nothing was deleted only when that is known (`SessionViewModel.deleteAccount`).
+- **An old ViewModel can answer late,** such as after the activity was closed and opened again. The deletion is sent with the token of its own session, and changes nothing when the phone holds another one.
 - **A screen whose colour does not follow light and dark,** such as the yellow one that deletes the account, sets the signs of the system bars itself and puts them back (`DarkSystemBarIcons`).
 - **Days such as "Yesterday"** are worked out from the ViewModel's clock when they are chosen, because a screen can stay open past midnight.
 - **The search field** stays outside what scrolls in `ExpenseListScreen`: an open keyboard can make the screen low, and a field that moves into the list loses the cursor.

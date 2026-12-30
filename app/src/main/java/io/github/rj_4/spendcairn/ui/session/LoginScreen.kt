@@ -29,13 +29,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -110,6 +113,17 @@ internal fun LoginScreen(
                     color = colors.ink,
                     modifier = Modifier.padding(bottom = 24.dp),
                 )
+                state.farewell?.let {
+                    Text(
+                        text = stringResource(it.text),
+                        style = MaterialTheme.typography.bodyLarge
+                            .copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.ink,
+                        modifier = Modifier
+                            .padding(bottom = 12.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
                 state.problem?.let {
                     ErrorMessage(stringResource(it.text), Modifier.padding(bottom = 12.dp))
                 }
@@ -195,6 +209,13 @@ private fun consent(hasNotice: Boolean, onOpenNotice: () -> Unit): AnnotatedStri
         )
     }
 }
+
+/** The words about an account that was just deleted. */
+private val Farewell.text: Int
+    get() = when (this) {
+        Farewell.DELETED -> R.string.login_account_deleted
+        Farewell.CHECK_DELETED -> R.string.login_check_deleted
+    }
 
 /** The words for a login that did not work. */
 private val LoginProblem.text: Int

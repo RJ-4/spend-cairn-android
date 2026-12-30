@@ -72,6 +72,7 @@ class HttpAuthRepositoryTest : FakeServerTest() {
         assertEquals(ApiResult.Success(Unit), runBlocking { auth.logIn("made-up-id-token") })
 
         assertTrue(runBlocking { auth.hasSession() })
+        assertEquals(tokens.token, runBlocking { auth.token() })
         assertEquals("made-up-token", tokens.token)
         val request = server.takeRequest()
         assertEquals("/api/v1/auth/google", request.url.encodedPath)

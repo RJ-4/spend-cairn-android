@@ -17,7 +17,7 @@ internal const val DELETE_WORD = "DELETE"
  * @property notice the privacy notice, or `null` while it is closed.
  * @property expenseCount how many expenses the user has, or `null` while it is not known.
  * @property delete what is typed on the screen that deletes the account (PROF-3), or `null` while
- *   it is closed.
+ *   it is closed. It is not saved, so that the screen never comes back ready to delete.
  */
 data class ProfileState(
     val email: String? = null,

@@ -15,11 +15,13 @@ sealed interface SessionState {
      *   loaded. The user is then asked to accept it after the login.
      * @property signingIn whether a login is running, so that the button waits.
      * @property problem why the last attempt did not work, or `null`.
+     * @property farewell what to say about an account that was just deleted, or `null`.
      */
     data class LoggedOut(
         val notice: Notice?,
         val signingIn: Boolean = false,
         val problem: LoginProblem? = null,
+        val farewell: Farewell? = null,
     ) : SessionState
 
     /** The Google account may not use the app. The screen offers "Use another account". */
@@ -78,6 +80,15 @@ sealed interface LoginProblem {
     data class Server(val failure: ApiFailure) : LoginProblem
 }
 
+/** What the login screen says after a deletion of the account (PROF-3). */
+enum class Farewell {
+    /** The server confirmed the deletion. */
+    DELETED,
+
+    /** The session ended without that confirmation. */
+    CHECK_DELETED,
+}
+
 /** How far the deletion of the account is (PROF-3). */
 enum class Deletion {
     /** Nothing was asked for. */
@@ -91,6 +102,9 @@ enum class Deletion {
 
     /** The server failed, so the account may or may not be deleted. */
     FAILED,
+
+    /** The server refused or failed, and the account is still there. */
+    NOT_DELETED,
 
     /** The server refused because of too many requests, so nothing was deleted. */
     TOO_MANY_TRIES,

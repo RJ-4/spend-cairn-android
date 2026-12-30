@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 /** Key of the typed display name in the saved state. It is there while its screen is open. */
 internal const val NAME_KEY = "profileName"
 
-/** Key of what is typed to delete the account. It is there while that screen is open. */
+/** Key in the saved state that is there while the screen that deletes the account is open. */
 internal const val DELETE_KEY = "profileDelete"
 
 /** The most characters of a display name, counted as code points (PROF-1). */
@@ -33,7 +33,7 @@ private const val LONGEST_NAME = 50
  *
  * @property profiles reads and changes the profile.
  * @property saved saved state that logout empties. It keeps the typed name when Android ends the
- *   process, and what is typed to delete the account.
+ *   process, and that the screen that deletes the account is open.
  */
 class ProfileViewModel(
     private val profiles: ProfileRepository,
@@ -43,7 +43,7 @@ class ProfileViewModel(
     var state by mutableStateOf(
         ProfileState(
             edit = saved.get<String>(NAME_KEY)?.let { NameEdit(it) },
-            delete = saved.get<String>(DELETE_KEY),
+            delete = if (saved.get<Boolean>(DELETE_KEY) == true) "" else null,
         ),
     )
         private set
@@ -88,7 +88,7 @@ class ProfileViewModel(
      * Throws no exceptions.
      */
     fun openDelete() {
-        saved[DELETE_KEY] = ""
+        saved[DELETE_KEY] = true
         loading?.cancel()
         state = state.copy(delete = "", expenseCount = null)
         load()
@@ -103,17 +103,16 @@ class ProfileViewModel(
      */
     fun typeDelete(text: String) {
         if (state.delete == null) return
-        saved[DELETE_KEY] = text
         state = state.copy(delete = text)
     }
 
     /**
-     * Closes the screen that deletes the account and forgets what was typed.
+     * Closes the screen that deletes the account and forgets what was typed there.
      *
      * Throws no exceptions.
      */
     fun closeDelete() {
-        saved.remove<String>(DELETE_KEY)
+        saved.remove<Boolean>(DELETE_KEY)
         state = state.copy(delete = null)
     }
 

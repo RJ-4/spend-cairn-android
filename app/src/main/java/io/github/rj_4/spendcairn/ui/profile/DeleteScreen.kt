@@ -78,6 +78,7 @@ private const val LARGEST_TITLE_SCALE = 1.15f
  *
  * @param typed what the field holds.
  * @param confirmed whether that allows the deletion.
+ * @param email the masked email address of the account, or `null` while it is not known.
  * @param expenseCount how many expenses the user has, or `null` while it is not known.
  * @param deletion how far the deletion is.
  * @param onType called when the user types.
@@ -89,6 +90,7 @@ private const val LARGEST_TITLE_SCALE = 1.15f
 internal fun DeleteScreen(
     typed: String,
     confirmed: Boolean,
+    email: String?,
     expenseCount: Int?,
     deletion: Deletion,
     onType: (String) -> Unit,
@@ -137,7 +139,7 @@ internal fun DeleteScreen(
                         ground = colors.ondg.copy(alpha = 0.25f),
                     ),
                 )
-                Confirmation(typed, confirmed, expenseCount, deletion, onType, onDelete)
+                Confirmation(typed, confirmed, email, expenseCount, deletion, onType, onDelete)
             }
         }
     }
@@ -157,13 +159,14 @@ private fun Title() {
 }
 
 /**
- * What is lost, the field for the word, what became of the last try and the button. The last two
+ * Whose account goes and what is lost, the field for the word, what became of the last try and the button. The last two
  * are scrolled into view when there is something to say.
  *
  * Throws no exceptions.
  *
  * @param typed what the field holds.
  * @param confirmed whether that allows the deletion.
+ * @param email the masked email address of the account, or `null` while it is not known.
  * @param expenseCount how many expenses the user has, or `null` while it is not known.
  * @param deletion how far the deletion is.
  * @param onType called when the user types.
@@ -173,6 +176,7 @@ private fun Title() {
 private fun Confirmation(
     typed: String,
     confirmed: Boolean,
+    email: String?,
     expenseCount: Int?,
     deletion: Deletion,
     onType: (String) -> Unit,
@@ -185,12 +189,21 @@ private fun Confirmation(
     val problem = when (deletion) {
         Deletion.NO_ANSWER -> R.string.wipe_no_answer
         Deletion.FAILED -> R.string.wipe_failed
+        Deletion.NOT_DELETED -> R.string.wipe_not_deleted
         Deletion.TOO_MANY_TRIES -> R.string.wipe_too_many
         Deletion.IDLE, Deletion.SENDING -> null
     }
     val result = remember { BringIntoViewRequester() }
     LaunchedEffect(problem) { if (problem != null) result.bringIntoView() }
     Column(Modifier.padding(horizontal = 18.dp)) {
+        if (email != null) {
+            Text(
+                text = email,
+                style = body.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.ondg,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+        }
         Text(
             text = when (expenseCount) {
                 null -> stringResource(R.string.wipe_text_unknown)
@@ -263,8 +276,8 @@ private fun Confirmation(
                     text = stringResource(
                         when {
                             sending -> R.string.wipe_deleting
-                            deletion == Deletion.NO_ANSWER || deletion == Deletion.FAILED ->
-                                R.string.retry
+                            deletion == Deletion.NO_ANSWER || deletion == Deletion.FAILED ||
+                                deletion == Deletion.NOT_DELETED -> R.string.retry
                             else -> R.string.wipe_account
                         },
                     ),

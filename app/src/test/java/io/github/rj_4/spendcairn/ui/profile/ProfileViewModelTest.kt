@@ -441,23 +441,24 @@ class ProfileViewModelTest {
     }
 
     /**
-     * What is typed is in the saved state while the screen is open, and closing it forgets it.
+     * The saved state keeps that the screen is open, never what was typed, so it does not come
+     * back ready to delete after Android ended the process.
      *
-     * @throws AssertionError if it is lost too early or kept too long.
+     * @throws AssertionError if the word is kept, or the screen is not.
      */
     @Test
-    fun `PROF-3 the typed word is kept until the screen is closed`() = runTest {
+    fun `PROF-3 the typed word is not saved`() = runTest {
         open().apply {
             openDelete()
-            typeDelete("DEL")
+            typeDelete("DELETE")
         }
 
         val again = open()
-        assertEquals("DEL", again.state.delete)
+        assertEquals("", again.state.delete)
         again.closeDelete()
 
         assertNull(again.state.delete)
-        assertNull(saved.get<String>(DELETE_KEY))
+        assertNull(saved.get<Boolean>(DELETE_KEY))
         again.typeDelete("DELETE")
         assertNull(again.state.delete)
     }

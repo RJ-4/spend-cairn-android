@@ -42,8 +42,11 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Key of whether a deletion of the account was sent, in the saved state of the session. */
-private const val DELETION_KEY = "deletionSent"
+/**
+ * Key in the saved state of the session. It is there while a deletion of the account was sent and
+ * its outcome is not known.
+ */
+private const val DELETION_KEY = "deletionUnknown"
 
 /**
  * Holds the session: whether the user is in, and if not, what stands in the way. It starts by
@@ -93,14 +96,24 @@ class SessionViewModel(
     private var current: SessionState
         get() = mutableState.value
         set(next) {
+            val entering = mutableState.value !is SessionState.LoggedIn
             mutableState.value = next
             if (next !is SessionState.LoggedIn) {
                 signedIn.viewModelStore.clear()
                 mutableDeletion.value = Deletion.IDLE
+            } else if (entering && deletionUnknown()) {
+                // Such as after Android ended the process while the deletion was sent.
+                mutableDeletion.value = Deletion.NO_ANSWER
             }
         }
 
     private var action: Job? = null
+
+    /** The token that was stored when this session started. */
+    private var sessionToken: String? = null
+
+    /** What the next login screen says about a deleted account. */
+    private var farewell: Farewell? = null
 
     init {
         viewModelScope.launch {
@@ -168,8 +181,6 @@ class SessionViewModel(
         if (current !is SessionState.LoggedIn) return
         act {
             mutableDeletion.value = Deletion.SENDING
-            // Kept until the user is out, for a 401 that only comes later.
-            drafts[DELETION_KEY] = true
             withContext(NonCancellable) { sendDeletion() }
         }
     }
@@ -211,33 +222,97 @@ class SessionViewModel(
     }
 
     /**
-     * Sends the deletion and acts on the answer. A 401 means that the account is gone or the
-     * session is over, and both end the same way. Without a clear answer the server may have
-     * deleted the account, so it is asked who is logged in: a 401 then ends the session too.
+     * Sends the deletion with the token of this session and acts on the answer. Nothing is sent,
+     * and no token removed, when the phone holds another one by now.
+     *
+     * A 401 means that the account is gone or the session is over. Without a 204 the server may
+     * have deleted the account all the same, so it is asked who is logged in: a 401 then ends the
+     * session. It is said that nothing was deleted only when that is known.
      *
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      */
     private suspend fun sendDeletion() {
-        val answer = accounts.delete()
-        val failure = (answer as? ApiResult.Failure)?.failure
-            ?: return leave(ApiFailure.Unauthenticated)
+        val token = sessionToken
+        if (token == null || auth.token() != token) return startAgain()
+        val unknownBefore = deletionUnknown()
+        drafts[DELETION_KEY] = true
+        val failure = (accounts.delete(token) as? ApiResult.Failure)?.failure
+        if (auth.token() != token) return startAgain()
         when (failure) {
-            ApiFailure.Unauthenticated, ApiFailure.NoticeRequired, is ApiFailure.UpdateRequired ->
-                leave(failure)
-            is ApiFailure.RateLimited -> mutableDeletion.value = Deletion.TOO_MANY_TRIES
-            else -> {
-                val account = accounts.me()
-                if (account == ApiResult.Failure(ApiFailure.Unauthenticated)) {
-                    leave(ApiFailure.Unauthenticated)
-                } else {
-                    mutableDeletion.value = if (failure == ApiFailure.NoConnection) {
-                        Deletion.NO_ANSWER
-                    } else {
-                        Deletion.FAILED
-                    }
-                }
+            null -> {
+                drafts.remove<Boolean>(DELETION_KEY)
+                farewell = Farewell.DELETED
+                leave(ApiFailure.Unauthenticated)
             }
+            ApiFailure.Unauthenticated -> leave(failure)
+            // Refused before anything was done, so only an earlier try can have deleted.
+            ApiFailure.NoticeRequired, is ApiFailure.UpdateRequired -> {
+                if (!unknownBefore) drafts.remove<Boolean>(DELETION_KEY)
+                leave(failure)
+            }
+            is ApiFailure.RateLimited -> if (unknownBefore) {
+                mutableDeletion.value = Deletion.FAILED
+            } else {
+                drafts.remove<Boolean>(DELETION_KEY)
+                mutableDeletion.value = Deletion.TOO_MANY_TRIES
+            }
+            else -> askWhetherDeleted(token, failure)
         }
+    }
+
+    /**
+     * Asks who is logged in after a deletion that was not confirmed.
+     *
+     * @param token the token of this session.
+     * @param failure why the deletion was not confirmed.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    private suspend fun askWhetherDeleted(token: String, failure: ApiFailure) {
+        val account = accounts.me()
+        if (auth.token() != token) return startAgain()
+        // An answer with a code of the server's own, not one from in front of it or none.
+        val answered = failure != ApiFailure.NoConnection && failure != ApiFailure.Other(null)
+        when {
+            account == ApiResult.Failure(ApiFailure.Unauthenticated) ->
+                leave(ApiFailure.Unauthenticated)
+            answered && account is ApiResult.Success -> {
+                drafts.remove<Boolean>(DELETION_KEY)
+                mutableDeletion.value = Deletion.NOT_DELETED
+            }
+            failure == ApiFailure.NoConnection -> mutableDeletion.value = Deletion.NO_ANSWER
+            else -> mutableDeletion.value = Deletion.FAILED
+        }
+    }
+
+    /**
+     * Says whether a deletion was sent whose outcome is not known.
+     *
+     * Throws no exceptions.
+     *
+     * @return whether the account may be deleted.
+     */
+    private fun deletionUnknown(): Boolean = drafts.get<Boolean>(DELETION_KEY) == true
+
+    /**
+     * Drops the session of this ViewModel without touching the stored token, which belongs to
+     * another one by now, and starts from that token.
+     *
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    private suspend fun startAgain() {
+        current = SessionState.Loading
+        forgetWhatWasKept()
+        start()
+    }
+
+    /**
+     * Removes what was typed or chosen in a session, so that it never reaches the next one.
+     *
+     * Throws no exceptions.
+     */
+    private fun forgetWhatWasKept() {
+        drafts.keys().toList().forEach { drafts.remove<Any>(it) }
+        paymentModes.forget()
     }
 
     /**
@@ -284,6 +359,7 @@ class SessionViewModel(
             showLogin()
             return
         }
+        sessionToken = auth.token()
         when (val answer = accounts.me()) {
             is ApiResult.Success -> enter(answer.value)
             is ApiResult.Failure -> show(answer.failure)
@@ -326,15 +402,18 @@ class SessionViewModel(
      */
     private suspend fun showLogin() {
         // The session is gone, so nothing that was typed or chosen in it may reach the next one.
-        drafts.keys().toList().forEach { drafts.remove<Any>(it) }
-        paymentModes.forget()
-        when (val answer = loadNotice()) {
-            is ApiResult.Success -> current = SessionState.LoggedOut(answer.value)
+        sessionToken = null
+        forgetWhatWasKept()
+        val notice = when (val answer = loadNotice()) {
+            is ApiResult.Success -> answer.value
             is ApiResult.Failure -> when (answer.failure) {
-                ApiFailure.NoConnection, is ApiFailure.UpdateRequired -> show(answer.failure)
-                else -> current = SessionState.LoggedOut(notice = null)
+                // The farewell is kept for the login screen that "Retry" leads to.
+                ApiFailure.NoConnection, is ApiFailure.UpdateRequired -> return show(answer.failure)
+                else -> null
             }
         }
+        current = SessionState.LoggedOut(notice, farewell = farewell)
+        farewell = null
     }
 
     /**
@@ -357,8 +436,8 @@ class SessionViewModel(
     }
 
     /**
-     * Shows the screen that belongs to a failure. A session that is over is deleted. After a
-     * deletion of the account was sent, that also clears the Google account choice.
+     * Shows the screen that belongs to a failure. A session that is over is deleted, with the
+     * Google account choice.
      *
      * @param failure why a call did not succeed.
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
@@ -367,7 +446,8 @@ class SessionViewModel(
         when (failure) {
             ApiFailure.Unauthenticated -> {
                 auth.forgetSession()
-                if (drafts.get<Boolean>(DELETION_KEY) == true) credentials.clear()
+                credentials.clear()
+                if (deletionUnknown()) farewell = Farewell.CHECK_DELETED
                 showLogin()
             }
             ApiFailure.NoticeRequired -> showNotice()
@@ -404,7 +484,10 @@ class SessionViewModel(
             GoogleSignInResult.Failed ->
                 current = screen.copy(signingIn = false, problem = LoginProblem.Google)
             is GoogleSignInResult.IdToken -> when (val answer = auth.logIn(chosen.idToken)) {
-                is ApiResult.Success -> enterAfterLogin(screen.notice)
+                is ApiResult.Success -> {
+                    sessionToken = auth.token()
+                    enterAfterLogin(screen.notice)
+                }
                 is ApiResult.Failure -> loginFailed(screen, answer.failure)
             }
         }

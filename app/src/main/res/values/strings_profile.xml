@@ -23,7 +23,10 @@
     <string name="wipe_text_unknown">Your account and all your expenses are deleted and you are logged out. This cannot be undone. Backups may keep copies for a while.</string>
     <string name="wipe_type">Type DELETE to confirm</string>
     <string name="wipe_deleting">Deleting</string>
-    <string name="wipe_no_answer">No answer from the server. Your account may already be deleted. Tap Retry to make sure.</string>
-    <string name="wipe_failed">Something went wrong. Your account may already be deleted. Tap Retry to make sure.</string>
+    <string name="wipe_no_answer">No answer from the server. Your account may already be deleted. Tap Retry to delete it.</string>
+    <string name="wipe_failed">Something went wrong. Your account may already be deleted. Tap Retry to delete it.</string>
+    <string name="wipe_not_deleted">Not deleted. Something went wrong on the server. Tap Retry to delete your account.</string>
     <string name="wipe_too_many">Not deleted. There were too many tries. Wait a minute and try again.</string>
+    <string name="login_account_deleted">Your account is deleted.</string>
+    <string name="login_check_deleted">You were logged out. Log in again to check that your account is deleted.</string>
 </resources>

@@ -217,19 +217,20 @@ class HttpAccountRepositoryTest : FakeServerTest() {
      */
     @Test
     fun `PROF-3 the account is deleted with a DELETE without a body`() {
-        tokens.token = "made-up-token"
+        // A newer token on the phone is not the one that is sent.
+        tokens.token = "a-newer-made-up-token"
         answer(204)
         answer(401, """{"code":"UNAUTHENTICATED"}""")
         answer(500, """{"code":"INTERNAL_SERVER_ERROR"}""")
 
-        assertEquals(ApiResult.Success(Unit), runBlocking { accounts().delete() })
+        assertEquals(ApiResult.Success(Unit), runBlocking { accounts().delete("made-up-token") })
         assertEquals(
             ApiResult.Failure(ApiFailure.Unauthenticated),
-            runBlocking { accounts().delete() },
+            runBlocking { accounts().delete("made-up-token") },
         )
         assertEquals(
             ApiResult.Failure(ApiFailure.Other("INTERNAL_SERVER_ERROR")),
-            runBlocking { accounts().delete() },
+            runBlocking { accounts().delete("made-up-token") },
         )
 
         val request = server.takeRequest()

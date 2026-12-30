@@ -72,6 +72,7 @@ internal fun ProfileRoute(
             DeleteScreen(
                 typed = delete,
                 confirmed = state.deleteConfirmed,
+                email = state.email,
                 expenseCount = state.expenseCount,
                 deletion = deleting,
                 onType = viewModel::typeDelete,
