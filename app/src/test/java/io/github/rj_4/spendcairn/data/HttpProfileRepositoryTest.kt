@@ -171,6 +171,25 @@ class HttpProfileRepositoryTest : FakeServerTest() {
     }
 
     /**
+     * A new name that needs a newer privacy notice is passed on as a failure of the session.
+     *
+     * @throws AssertionError if it is not.
+     */
+    @Test
+    fun `PRIV-2 a name that needs the notice accepted is passed on`() = runBlocking {
+        val repository = profiles()
+        answer(403, """{"code":"NOTICE_REQUIRED"}""")
+        val failure = async(start = CoroutineStart.UNDISPATCHED) {
+            repository.sessionFailures.first()
+        }
+
+        val result = repository.rename("Asha")
+
+        assertEquals(ApiResult.Failure(ApiFailure.NoticeRequired), result)
+        assertEquals(ApiFailure.NoticeRequired, withTimeout(5_000) { failure.await() })
+    }
+
+    /**
      * The notice is read for Profile.
      *
      * @throws AssertionError if it is not read.

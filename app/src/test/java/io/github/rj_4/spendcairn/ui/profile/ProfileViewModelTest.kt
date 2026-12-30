@@ -10,8 +10,10 @@ import io.github.rj_4.spendcairn.ui.expenseform.SaveProblem
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -212,6 +214,59 @@ class ProfileViewModelTest {
                 viewModel.state.edit,
             )
             assertEquals("Asha Rao", saved.get<String>(NAME_KEY))
+        }
+    }
+
+    /**
+     * After a save that the server may have done, leaving the name asks for the profile again,
+     * which passes on the name that the server has.
+     *
+     * @throws AssertionError if nothing is asked or the new name is not passed on.
+     */
+    @Test
+    fun `PROF-1 a save with an unknown outcome loads the profile again`() = runTest {
+        val cases = listOf(ApiFailure.NoConnection, ApiFailure.Other("INTERNAL_SERVER_ERROR"))
+
+        cases.forEach { failure ->
+            profiles.onProfile = { ApiResult.Success(Account("Asha", email = "as***@example.com")) }
+            profiles.onRename = { ApiResult.Failure(failure) }
+            val viewModel = save("Asha Rao")
+            val before = profiles.asked
+            profiles.onProfile = {
+                ApiResult.Success(Account("Asha Rao", email = "as***@example.com"))
+            }
+            val names = mutableListOf<String>()
+            val collecting = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                profiles.names.collect { names += it }
+            }
+
+            viewModel.closeName()
+            advanceUntilIdle()
+
+            assertEquals(before + 1, profiles.asked)
+            assertEquals(listOf("Asha Rao"), names)
+            collecting.cancel()
+        }
+    }
+
+    /**
+     * A refused name and a name that was one too many are not stored, so nothing is asked again.
+     *
+     * @throws AssertionError if the profile is asked for again.
+     */
+    @Test
+    fun `PROF-1 a save that was surely not done loads nothing again`() = runTest {
+        val cases = listOf(ApiFailure.InvalidName("Made-up reason."), ApiFailure.RateLimited(5))
+
+        cases.forEach { failure ->
+            profiles.onRename = { ApiResult.Failure(failure) }
+            val viewModel = save("Asha Rao")
+            val before = profiles.asked
+
+            viewModel.closeName()
+            advanceUntilIdle()
+
+            assertEquals(before, profiles.asked)
         }
     }
 

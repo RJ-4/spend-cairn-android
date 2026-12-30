@@ -95,7 +95,8 @@ class ProfileViewModel(
 
     /**
      * Closes the screen of the name and forgets what was typed. It cannot be closed while the
-     * name is being sent. A profile that never arrived is asked for again.
+     * name is being sent. The profile is asked for again when it never arrived, or when the
+     * server may have stored a name that it did not answer for.
      *
      * Throws no exceptions.
      */
@@ -138,9 +139,16 @@ class ProfileViewModel(
                     saved.remove<String>(NAME_KEY)
                     state = state.copy(email = answer.value.email, loadFailure = null, edit = null)
                 }
-                is ApiResult.Failure -> state = state.copy(
-                    edit = edit.copy(saving = false, problem = problemOf(answer.failure)),
-                )
+                is ApiResult.Failure -> {
+                    // The server may have stored the name, so what is shown may be old.
+                    val failure = answer.failure
+                    if (failure == ApiFailure.NoConnection || failure is ApiFailure.Other) {
+                        loaded = false
+                    }
+                    state = state.copy(
+                        edit = edit.copy(saving = false, problem = problemOf(failure)),
+                    )
+                }
             }
         }
     }

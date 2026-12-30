@@ -769,4 +769,31 @@ class SessionRouteTest {
         rule.onAllNodesWithText("Made-up Name").assertCountEquals(0)
         rule.onNodeWithText("Log out").assertExists()
     }
+
+    /**
+     * A save that needs a new privacy notice shows the notice. Accepting it returns to the name,
+     * with what was typed.
+     *
+     * @throws AssertionError if another screen is shown or the text is lost.
+     */
+    @Test
+    fun priv2_prof1_theTypedNameIsThereAfterANewNoticeIsAccepted() {
+        server.token = true
+        profiles.onRename = {
+            profiles.failures.tryEmit(ApiFailure.NoticeRequired)
+            ApiResult.Failure(ApiFailure.NoticeRequired)
+        }
+        open()
+        waitFor("Expenses")
+        rule.onNodeWithContentDescription("Profile").performClick()
+        rule.onNodeWithText("Display name").performClick()
+        rule.onNode(hasSetTextAction()).performTextReplacement("Made-up Name")
+        rule.onNodeWithText("Save name").performClick()
+
+        tap("I am 18 or older, and I accept")
+
+        waitFor("Save name")
+        rule.onNode(hasSetTextAction()).assertTextContains("Made-up Name")
+        assertEquals(listOf("accept 1"), server.asked)
+    }
 }

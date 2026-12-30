@@ -188,7 +188,7 @@ internal fun ExpenseListScreen(
 }
 
 /**
- * The title of the screen, and the avatar with its menu.
+ * The title of the screen, and the avatar that opens Profile.
  *
  * Throws no exceptions.
  *

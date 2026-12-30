@@ -176,7 +176,8 @@ private fun Who(displayName: String, state: ProfileState, onRetry: () -> Unit) {
             words()
         }
     }
-    state.loadFailure?.let { failure ->
+    // Not said while an address is shown: only asking again after a save failed then.
+    state.loadFailure?.takeIf { state.email == null }?.let { failure ->
         Column(Modifier.padding(horizontal = 18.dp)) {
             Text(
                 text = stringResource(

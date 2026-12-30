@@ -34,6 +34,9 @@ import java.util.UUID
 /** Key of the shown screen, Home or the list, in the saved state. */
 private const val TAB_KEY = "tab"
 
+/** Key of whether Profile is open, in the saved state. */
+private const val PROFILE_KEY = "profileOpen"
+
 /** Key of the session's ID in the saved state, see [SavedForThisSession]. */
 private const val SESSION_KEY = "session"
 
@@ -73,6 +76,7 @@ fun SignedInScreen(
     val owner = checkNotNull(LocalViewModelStoreOwner.current)
     SavedForThisSession(drafts) {
         ProfileOver(
+            saved = drafts,
             main = { onProfile ->
                 ExpenseScreens(
                     main = { onAdd, onOpen ->
@@ -184,27 +188,32 @@ private fun filterList(
  * Profile goes back to where the user was. Each opening of Profile gets new ViewModels, which are
  * gone when it closes. The back button closes Profile, unless Profile handles it itself.
  *
+ * Whether it is open is kept in [saved], as the typed name is. So both are there again after the
+ * user accepted a new privacy notice that a save asked for, and logout forgets both.
+ *
  * Throws no exceptions.
  *
+ * @param saved saved state that logout empties.
  * @param main the screens under Profile. It calls `onProfile` to open it.
  * @param profile the Profile screen. It calls `onClose` when the user goes back.
  */
 @Composable
 private fun ProfileOver(
+    saved: SavedStateHandle,
     main: @Composable (onProfile: () -> Unit) -> Unit,
     profile: @Composable (onClose: () -> Unit) -> Unit,
 ) {
-    // Survives a turned phone and the end of the process.
-    var open by rememberSaveable { mutableStateOf(false) }
+    val opened = remember(saved) { saved.getStateFlow(PROFILE_KEY, false) }
+    val open by opened.collectAsStateWithLifecycle()
     val kept = rememberSaveableStateHolder()
     if (open) {
-        val close = { open = false }
+        val close = { saved[PROFILE_KEY] = false }
         BackHandler(onBack = close)
         CompositionLocalProvider(LocalViewModelStoreOwner provides rememberViewModelStoreOwner()) {
             profile(close)
         }
     } else {
-        kept.SaveableStateProvider("under") { main { open = true } }
+        kept.SaveableStateProvider("under") { main { saved[PROFILE_KEY] = true } }
     }
 }
 
