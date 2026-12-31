@@ -6,19 +6,20 @@ Instructions for coding agents working on `spend-cairn-android`, the Android app
 
 ## Status and layout
 
-The theme, login, the data layer for expenses, Home, which is the first screen after login, the expense list with its search and filters, and the expense form. A bottom bar switches between Home and the list. Its add button opens the form for a new expense, and a tap on a row of the list the form of that expense, which can be edited and deleted there.
+The theme, login, the data layer for expenses, Home, which is the first screen after login, the expense list with its search and filters, and the expense form. A bottom bar switches between Home and the list. Its add button opens the form for a new expense, and a tap on a row of the list the form of that expense, which can be edited and deleted there. The avatar opens Profile.
 
 All code is in `app/`, package `io.github.rj_4.spendcairn`:
 
 | Path in `app/src/main/` | Contents |
 |---|---|
-| `java/.../data/` | Retrofit interfaces and repositories, the encrypted token store, Google sign-in, the expense models (`Expenses.kt`), amounts (`Amounts.kt`), the date in India (`Dates.kt`) and the last used payment mode (`PaymentModeStore.kt`) |
+| `java/.../data/` | Retrofit interfaces and repositories, the encrypted token store, Google sign-in, the profile (`ProfileRepository.kt`), the expense models (`Expenses.kt`), amounts (`Amounts.kt`), the date in India (`Dates.kt`) and the last used payment mode (`PaymentModeStore.kt`) |
 | `java/.../ui/session/` | `SessionViewModel` and `SessionState` (login, logout, the privacy notice and what blocks the app) and their screens |
-| `java/.../ui/signedin/` | What a user who is in sees. `MainTabs` switches between Home and the list, with the `BottomBar`, and `ExpenseScreens` between them and the expense form. |
+| `java/.../ui/signedin/` | What a user who is in sees. `MainTabs` switches between Home and the list, with the `BottomBar`, `ExpenseScreens` between them and the expense form, and `ProfileOver` between all of those and Profile. |
 | `java/.../ui/home/` | Home: its stones (`CategoryPile`), the panel of periods (`PeriodSheet`) and `HomeViewModel`. It reuses the list's date picker. Its texts are in `res/values/strings_home.xml`. |
 | `java/.../ui/list/` | The expense list, its filter screen and date picker, and `ExpenseListViewModel`. Its texts are in `res/values/strings_list.xml`. |
-| `java/.../ui/expense/` | What the expense screens share: names, icons and stone colours of categories and payment modes, the category badge, the top of a screen (`ScreenHeader`), the avatar with its menu (`AccountMenu`), what is shown while expenses are not there (`LoadingScreen.kt`) and the days of the date pickers (`DayWords.kt`) |
+| `java/.../ui/expense/` | What the expense screens share: names, icons and stone colours of categories and payment modes, the category badge, the top of a screen (`ScreenHeader`), the avatar that opens Profile (`ProfileButton`), what is shown while expenses are not there (`LoadingScreen.kt`), the days of the date pickers (`DayWords.kt`) and what makes them fit a narrow screen (`FitWidth.kt`) |
 | `java/.../ui/expenseform/` | The form for an expense: what was typed and its rules (`ExpenseDraft`), what it shows (`ExpenseFormState`), and for a new and for a stored expense a ViewModel. `EditExpenseScreen` puts the delete and "changed elsewhere" dialogs over the shared `ExpenseFormScreen`. |
+| `java/.../ui/profile/` | Profile, the screen that changes the display name, the privacy notice from there and the screen that deletes the account, with `ProfileViewModel`. `SessionViewModel` sends the deletion, because it ends the session. Its texts are in `res/values/strings_profile.xml`. |
 | `java/.../ui/theme/` | Taxi colours and fonts |
 | `res/xml/network_security_config.xml` | HTTPS only. `app/src/debug/` replaces it so the test version can reach the PC. |
 
@@ -66,9 +67,9 @@ Section 9 of the design explains these.
 - **The Google Web client ID** is the Gradle property `spendcairn.googleClientId`, kept with the server's address. It ends up in the APK, but never in Git.
 - **The server's address** is in `gradle.properties` in the owner's user folder (see `README.md`). Never open or print that file. A build of the real version holds the address, so never print or search its built files. When you build it, also with `check`, pass `"-Pspendcairn.serverUrl=https://server.invalid/"`, which overrides the file.
 - **The privacy notice** is accepted only by a tap: the button of the notice screen, or "Continue with Google" for a user who never accepted one. A notice without a title or text counts as not loaded.
-- **Session failures** (session over, notice required, app too old) reach `SessionViewModel` through `ExpenseRepository.sessionFailures`, so screens do nothing about them. A new repository for signed-in screens must report them too.
+- **Session failures** (session over, notice required, app too old) reach `SessionViewModel` through `sessionFailures` of `ExpenseRepository` and `ProfileRepository`, so screens do nothing about them. A new repository for signed-in screens must report them too.
 - **Signed-in ViewModels** live in `SessionViewModel.signedIn`, which is cleared when the user is no longer in. Keep expenses and typed text in a ViewModel, never in `rememberSaveable`, which logout does not clear.
-- **What must survive the end of the process,** such as typed text or the chosen tab, goes in `SessionViewModel.drafts`, which logout empties. `rememberSaveable` comes back after the process ended, also when another account logs in then. So `SignedInScreen` files what its screens save under the session (`SavedForThisSession`): keep them inside it. A `SavedStateHandle` that a signed-in ViewModel creates for itself is never saved.
+- **What must survive the end of the process,** such as typed text or the chosen tab, goes in `SessionViewModel.drafts`, which logout empties. `rememberSaveable` comes back after the process ended, also when another account logs in then. So `SignedInScreen` files what its screens save under the session (`SavedForThisSession`): keep them inside it. A `SavedStateHandle` that a signed-in ViewModel creates for itself is never saved. A session failure, such as a new notice, also leaves those screens and drops their `rememberSaveable`, so a screen that must come back with its typed text keeps that it is open in `drafts` too (see `ProfileOver`).
 - **A Retrofit parameter that is a `List`** needs `@JvmSuppressWildcards` on its type, or the call fails when it is first made.
 - **Category badge:** TalkBack skips it, so write the category's name next to it.
 - **A live region** goes on the text that changes, not on the button around it: Android reports the text's own node as changed.
@@ -76,15 +77,22 @@ Section 9 of the design explains these.
 - **Unknown fields** in server responses are ignored, so the server can add new ones.
 - **After a save, edit or delete,** reload the home, list and analysis data: load on each value of `ExpenseRepository.changes`.
 - **A new day:** the app can stay in memory for days, so a screen that shows a period or "Today" checks `todayInIndia()` on each resume and loads again when it changed.
+- **The display name** is held by `SessionState.LoggedIn`. Every answer with an account goes through `ProfileRepository.names`, so that the new name shows everywhere at once. Give up a load that is under way before a rename, or its answer brings the old name back.
 - **A write is not cancelled** with the screen that asked for it, and counts as a change when its outcome is unknown, so that the user does not add an expense twice. A call that only lists never raises `changes`, or the list that loads on it would load for ever.
 - **A chain of calls stops with its screen,** such as add, view and edit after a lost answer: only each write by itself is finished. So a form cannot be closed while it saves.
 - **A save whose answer was lost** may be stored, and the user may type more before "Retry". Compare the stored expense with every value that was sent, not only with what the form holds now, or the own save looks like a change elsewhere and the new typing is dropped (see `compare` in `EditExpenseViewModel`).
 - **What the phone keeps about a user,** such as typed text or the last payment mode, is forgotten in `SessionViewModel.showLogin`, so that the next account never gets it.
+- **A sent deletion of the account** may have happened although no answer came. So it is finished even when the app closes, its outcome is kept as unknown until the server says otherwise, and it is said that nothing was deleted only when that is known (`SessionViewModel.deleteAccount`).
+- **An old ViewModel can answer late,** such as after the activity was closed and opened again. The deletion is sent with the token of its own session, and changes nothing when the phone holds another one.
+- **A screen whose colour does not follow light and dark,** such as the yellow one that deletes the account, sets the signs of the system bars itself and puts them back (`DarkSystemBarIcons`).
 - **Days such as "Yesterday"** are worked out from the ViewModel's clock when they are chosen, because a screen can stay open past midnight.
 - **The search field** stays outside what scrolls in `ExpenseListScreen`: an open keyboard can make the screen low, and a field that moves into the list loses the cursor.
 - **A screen with a text field applies the keyboard inset,** such as with `imePadding()`: the app draws edge to edge, so the window does not shrink by itself and the keyboard covers the end of the screen.
 - **Scroll to a message only after a refused "Save"** (`ExpenseFormState.refusals`), not when a message appears, or typing moves the form.
 - **Before a sheet or dialog opens over the form, clear the focus.** A field that keeps the cursor brings the keyboard back when the window above it closes, and "Save" moves up under the user's finger.
+- **Controls are at least 48 dp** high and wide, also where the design has less. The one exception is the days of a date picker that `shrunkToFit` makes smaller.
+- **A text field keeps its name when it has text.** A hint that goes away takes the name with it, so then give it to something in the field (see `SearchField`).
+- **Material's date pickers need 360 dp.** With the largest display size a phone has 320 dp, so put `shrunkToFit(PICKER_WIDTH)` on them.
 - **KDoc:** every class, object, interface, function and composable has it, private and test ones too. Say the purpose and use `@param`, `@property`, `@return` and `@throws`. If nothing is thrown, write "Throws no exceptions."
 
 ## Design
@@ -110,6 +118,9 @@ Section 9 of the design explains these.
 - Right after the emulator had started, the first 57 Compose tests failed with "No compose hierarchies found", and all passed in a second run. Run them again before you look for a fault in the code.
 - UI tests for adding, editing and filtering expenses, and for Home.
 - The app opens on Home. A UI test of the list in the signed-in screens goes there with `openExpenses()`, and finds its title with `listTitle`, because the bar says "Expenses" too (`androidTest/.../ui/Tabs.kt`).
+- The managed device's image draws nothing, so its screenshots are black until `adb shell setprop debug.hwui.drawing_enabled true`.
+- To read what TalkBack says on an emulator with a Play Store image, turn on "Display speech output" in TalkBack's settings. An instrumented test that holds a screen open must get `uiAutomation` with `FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES`, or TalkBack stops.
+- A dialog is a window of its own, which a narrow `Box` does not make narrower. To test one, set the screen's density before the activity starts, and put it back (see `NarrowDateDialogTest`).
 - UI tests run with animations off (`animationsDisabled` in `app/build.gradle.kts`). With them on, most changes of screen cost a test about 7 s on the API 34 emulator. When you run tests with `adb shell am instrument`, pass `--no-window-animation`.
 - To test what comes back after Android ended the process, give a new ViewModel a copy of the `SavedStateHandle` and recreate the activity (see `SessionRouteTest`).
 - ViewModel tests use a fake repository (`FakeExpenseRepository` for expenses) and `runTest`, so delays take no real time. A ViewModel that uses `viewModelScope` also needs `Dispatchers.setMain`. Repository tests use `mockwebserver3`, and API tests extend `FakeServerTest`. Its server holds a request until an answer is queued, so a test can check what has happened while the app still waits.

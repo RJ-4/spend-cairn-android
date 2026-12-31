@@ -19,8 +19,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.rj_4.spendcairn.R
+import io.github.rj_4.spendcairn.ui.expense.PICKER_WIDTH
 import io.github.rj_4.spendcairn.ui.expense.ScreenHeader
 import io.github.rj_4.spendcairn.ui.expense.dateFromPicker
+import io.github.rj_4.spendcairn.ui.expense.shrunkToFit
 import io.github.rj_4.spendcairn.ui.expense.toPickerMillis
 import io.github.rj_4.spendcairn.ui.session.FootButton
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
@@ -66,7 +68,7 @@ internal fun DatesScreen(
             // Material's headline is a heading size, which breaks its words.
             headline = { Chosen(start, end) },
             colors = DatePickerDefaults.colors(containerColor = TaxiTheme.colors.bg),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).shrunkToFit(PICKER_WIDTH),
         )
         val ready = start != null && end != null
         FootButton(

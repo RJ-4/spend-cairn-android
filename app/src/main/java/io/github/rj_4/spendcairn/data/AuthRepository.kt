@@ -21,6 +21,14 @@ interface AuthRepository {
     suspend fun hasSession(): Boolean
 
     /**
+     * The stored session token, to tell whether the phone still holds that of a session.
+     *
+     * @return the token, or `null` if none is stored.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    suspend fun token(): String?
+
+    /**
      * Asks for a one-time value to put into the Google login.
      *
      * @return the value, or why there is none.
@@ -73,6 +81,14 @@ class HttpAuthRepository(
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      */
     override suspend fun hasSession(): Boolean = withContext(disk) { tokens.read() != null }
+
+    /**
+     * Reads the stored token.
+     *
+     * @return the token, or `null` if none is stored or it cannot be read.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    override suspend fun token(): String? = withContext(disk) { tokens.read() }
 
     /**
      * Asks the server for a one-time value.

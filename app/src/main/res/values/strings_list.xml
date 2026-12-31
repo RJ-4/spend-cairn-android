@@ -2,7 +2,6 @@
 <resources>
     <!-- Expense list -->
     <string name="list_title">Expenses</string>
-    <string name="list_account_menu">Account menu</string>
     <string name="list_open">Open</string>
     <string name="list_change_filters">Change filters</string>
     <string name="list_all_categories">All categories</string>

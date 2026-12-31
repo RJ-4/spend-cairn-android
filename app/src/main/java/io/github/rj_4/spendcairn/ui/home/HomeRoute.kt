@@ -27,7 +27,7 @@ import java.time.LocalDate
  * @param expenses the user's expenses.
  * @param onAdd called when the user taps "Add expense" for an empty period.
  * @param onCategory called with the filter for the expense list when the user taps a category.
- * @param onLogOut called when the user chooses "Log out".
+ * @param onProfile called when the user taps the avatar.
  * @param bottomBar the bar under the screen.
  * @param modifier changes the size or place of the screen.
  * @param today gives the current date in India. Tests replace it.
@@ -38,7 +38,7 @@ internal fun HomeRoute(
     expenses: ExpenseRepository,
     onAdd: () -> Unit,
     onCategory: (ExpenseFilter) -> Unit,
-    onLogOut: () -> Unit,
+    onProfile: () -> Unit,
     bottomBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     today: () -> LocalDate = { todayInIndia() },
@@ -71,7 +71,7 @@ internal fun HomeRoute(
         onCategory = { category -> viewModel.listFilter(category)?.let(onCategory) },
         onRetry = viewModel::retry,
         onAdd = onAdd,
-        onLogOut = onLogOut,
+        onProfile = onProfile,
         bottomBar = bottomBar,
         modifier = modifier,
     )

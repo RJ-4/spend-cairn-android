@@ -23,10 +23,10 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -43,8 +43,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
+import io.github.rj_4.spendcairn.data.FakeProfileRepository
 import io.github.rj_4.spendcairn.data.Notice
 import io.github.rj_4.spendcairn.ui.listTitle
+import io.github.rj_4.spendcairn.ui.noDeletion
 import io.github.rj_4.spendcairn.ui.openExpenses
 import io.github.rj_4.spendcairn.ui.signedin.SignedInScreen
 import io.github.rj_4.spendcairn.ui.tab
@@ -119,7 +121,16 @@ class SessionScreenTest {
                             onLogOut = { tapped += "logOut" },
                             onUseAnotherAccount = { tapped += "anotherAccount" },
                             signedIn = { name, modifier ->
-                                SignedInScreen(name, expenses, drafts, { tapped += "logOut" }, modifier)
+                                SignedInScreen(
+                                    name,
+                                    expenses,
+                                    FakeProfileRepository(),
+                                    drafts,
+                                    "1.0.0",
+                                    { tapped += "logOut" },
+                                    noDeletion(),
+                                    modifier,
+                                )
                             },
                         )
                     }
@@ -410,21 +421,22 @@ class SessionScreenTest {
     }
 
     /**
-     * Checks that Home comes first after login, and that the avatar's menu logs out there and on
-     * the expense list.
+     * Checks that Home comes first after login, and that the avatar opens Profile there and on
+     * the expense list, where "Log out" is.
      *
      * @throws AssertionError if Home or the list is missing or "Log out" does nothing.
      */
     @Test
-    fun home1_auth6_afterLoginHomeIsShownAndBothMenusLogOut() {
+    fun home1_auth6_afterLoginHomeIsShownAndBothAvatarsLeadToLogOut() {
         show(SessionState.LoggedIn("Asha"))
 
         rule.onNode(tab("Home")).assertIsSelected()
-        rule.onNodeWithContentDescription("Account menu").performClick()
+        rule.onNodeWithContentDescription("Profile").performClick()
         text("Log out").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
         rule.openExpenses()
         rule.onNode(listTitle).assertIsDisplayed()
-        rule.onNodeWithContentDescription("Account menu").performClick()
+        rule.onNodeWithContentDescription("Profile").performClick()
         text("Log out").performClick()
 
         assertEquals(listOf("logOut", "logOut"), tapped)
@@ -669,5 +681,24 @@ class SessionScreenTest {
         val pixel = rule.onRoot().captureToImage().toPixelMap()[2, 2]
 
         assertEquals(colors.bg, pixel)
+    }
+
+    /**
+     * After a deletion of the account the login screen says what is known, also with the largest
+     * text.
+     *
+     * @throws AssertionError if the line is missing.
+     */
+    @Test
+    fun prof3_theLoginScreenSaysThatTheAccountWasDeleted() {
+        show(
+            SessionState.LoggedOut(NOTICE, farewell = Farewell.CHECK_DELETED),
+            fontScale = 2f,
+        )
+
+        rule.onNodeWithText(
+            "You were logged out. Your account may already be deleted. If you log in " +
+                "again after that, a new, empty account is made.",
+        ).performScrollTo().assertIsDisplayed()
     }
 }

@@ -480,7 +480,8 @@ private fun Choice(
         modifier = modifier
             .background(if (selected) colors.act else colors.bg)
             .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
-            .heightIn(min = 44.dp)
+            // The design has 44. Android asks for 48 to tap.
+            .heightIn(min = 48.dp)
             .padding(horizontal = 4.dp, vertical = 4.dp),
     ) {
         if (icon != null) {

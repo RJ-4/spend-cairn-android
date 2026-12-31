@@ -6,10 +6,13 @@ import androidx.activity.compose.setContent
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -19,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.createSavedStateHandle
@@ -33,6 +37,7 @@ import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.AuthRepository
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.FakePaymentModeStore
+import io.github.rj_4.spendcairn.data.FakeProfileRepository
 import io.github.rj_4.spendcairn.data.GoogleSignInResult
 import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.data.Notice
@@ -42,6 +47,7 @@ import io.github.rj_4.spendcairn.data.madeUpExpense
 import io.github.rj_4.spendcairn.data.madeUpPage
 import io.github.rj_4.spendcairn.data.madeUpSummary
 import io.github.rj_4.spendcairn.ui.WithoutKeyboard
+import io.github.rj_4.spendcairn.ui.listTitle
 import io.github.rj_4.spendcairn.ui.openExpenses
 import io.github.rj_4.spendcairn.ui.tab
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
@@ -89,6 +95,15 @@ private class FakeSession : AuthRepository, AccountRepository {
     override suspend fun hasSession() = token
 
     /**
+     * Gives a made-up token while there is one.
+     *
+     * Throws no exceptions.
+     *
+     * @return the token, or `null`.
+     */
+    override suspend fun token() = "made-up-token".takeIf { token }
+
+    /**
      * Gives a made-up one-time value.
      *
      * Throws no exceptions.
@@ -133,6 +148,19 @@ private class FakeSession : AuthRepository, AccountRepository {
     override suspend fun me() = account
 
     /**
+     * Records the deletion and succeeds.
+     *
+     * Throws no exceptions.
+     *
+     * @param token the token that it was sent with.
+     * @return success.
+     */
+    override suspend fun delete(token: String): ApiResult<Unit> {
+        asked += "delete"
+        return ApiResult.Success(Unit)
+    }
+
+    /**
      * Gives the notice that the test set.
      *
      * Throws no exceptions.
@@ -167,6 +195,7 @@ class SessionRouteTest {
 
     private val server = FakeSession()
     private val expenses = FakeExpenseRepository()
+    private val profiles = FakeProfileRepository()
 
     /**
      * Makes the ViewModel of the session with the fakes.
@@ -177,7 +206,7 @@ class SessionRouteTest {
      * @return the ViewModel.
      */
     private fun session(drafts: SavedStateHandle = SavedStateHandle()) =
-        SessionViewModel(server, server, expenses, drafts, FakePaymentModeStore()) {
+        SessionViewModel(server, server, expenses, profiles, drafts, FakePaymentModeStore()) {
             server.asked += "clearGoogle"
         }
 
@@ -231,7 +260,7 @@ class SessionRouteTest {
 
         tap("Continue with Google")
         waitFor("Expenses")
-        rule.onNodeWithContentDescription("Account menu").performClick()
+        rule.onNodeWithContentDescription("Profile").performClick()
         tap("Log out")
 
         waitFor("Continue with Google")
@@ -358,7 +387,8 @@ class SessionRouteTest {
         val factory = viewModelFactory {
             initializer {
                 SessionViewModel(
-                    server, server, expenses, createSavedStateHandle(), FakePaymentModeStore(),
+                    server, server, expenses, profiles, createSavedStateHandle(),
+                    FakePaymentModeStore(),
                 ) {}
             }
         }
@@ -711,5 +741,109 @@ class SessionRouteTest {
         waitFor("December 2026")
         rule.onNode(hasText("My expenses") and isSelectable()).assertIsSelected()
         assertEquals(SummaryFilter(), asked.last())
+    }
+
+    /**
+     * The avatar opens Profile, a saved name shows on Profile and as the initial of the avatar at
+     * once, and the arrow goes back to the screen that the user came from.
+     *
+     * @throws AssertionError if the old name stays or another screen is shown.
+     */
+    @Test
+    fun prof1_aSavedNameIsShownAtOnceAndBackReturnsToTheList() {
+        server.token = true
+        open()
+        openList()
+        rule.onNodeWithContentDescription("Profile").assert(hasText("A")).performClick()
+
+        rule.onNodeWithText("Display name").performClick()
+        rule.onNode(hasSetTextAction()).performTextReplacement("Ravi Kumar")
+        rule.onNodeWithText("Save name").performClick()
+
+        waitFor("Log out")
+        rule.onAllNodesWithText("Ravi Kumar").assertCountEquals(2)
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNode(listTitle).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Profile").assert(hasText("R"))
+    }
+
+    /**
+     * Profile and the typed name are there again after Android ended the process, for the user
+     * who is still in. The next account gets neither (APP-4).
+     *
+     * @throws AssertionError if they are lost too early or kept too long.
+     */
+    @Test
+    fun app3_app4_theTypedNameIsKeptForTheSameUserOnly() {
+        server.token = true
+        val app = RestartableApp()
+        waitFor("Expenses")
+        rule.onNodeWithContentDescription("Profile").performClick()
+        rule.onNodeWithText("Display name").performClick()
+        rule.onNode(hasSetTextAction()).performTextReplacement("Made-up Name")
+
+        app.restartProcess()
+        waitFor("Save name")
+        rule.onNode(hasSetTextAction()).assertTextContains("Made-up Name")
+
+        continueAsAnotherAccount(app)
+        rule.onNode(tab("Home")).assertIsSelected()
+        rule.onNodeWithContentDescription("Profile").performClick()
+        rule.onAllNodesWithText("Made-up Name").assertCountEquals(0)
+        rule.onNodeWithText("Log out").assertExists()
+    }
+
+    /**
+     * A save that needs a new privacy notice shows the notice. Accepting it returns to the name,
+     * with what was typed.
+     *
+     * @throws AssertionError if another screen is shown or the text is lost.
+     */
+    @Test
+    fun priv2_prof1_theTypedNameIsThereAfterANewNoticeIsAccepted() {
+        server.token = true
+        profiles.onRename = {
+            profiles.failures.tryEmit(ApiFailure.NoticeRequired)
+            ApiResult.Failure(ApiFailure.NoticeRequired)
+        }
+        open()
+        waitFor("Expenses")
+        rule.onNodeWithContentDescription("Profile").performClick()
+        rule.onNodeWithText("Display name").performClick()
+        rule.onNode(hasSetTextAction()).performTextReplacement("Made-up Name")
+        rule.onNodeWithText("Save name").performClick()
+
+        tap("I am 18 or older, and I accept")
+
+        waitFor("Save name")
+        rule.onNode(hasSetTextAction()).assertTextContains("Made-up Name")
+        assertEquals(listOf("accept 1"), server.asked)
+    }
+
+    /**
+     * Deleting the account from Profile leads to the login screen, and forgets the Google account
+     * choice. The next account does not find the screen or what was typed (PROF-3, APP-4).
+     *
+     * @throws AssertionError if a button does not reach the ViewModel, or something is left.
+     */
+    @Test
+    fun prof3_deletingTheAccountEndsOnTheLoginScreen() {
+        server.token = true
+        open()
+        waitFor("Expenses")
+        rule.onNodeWithContentDescription("Profile").performClick()
+        rule.onNodeWithText("Delete account").performScrollTo().performClick()
+        rule.onNode(hasSetTextAction()).performScrollTo().performTextInput("DELETE")
+
+        rule.onNode(hasText("Delete account") and hasClickAction()).performScrollTo()
+            .performClick()
+
+        waitFor("Continue with Google")
+        rule.onNodeWithText("Your account is deleted.").assertExists()
+        assertEquals(listOf("delete", "forgetSession", "clearGoogle"), server.asked)
+        tap("Continue with Google")
+        waitFor("Expenses")
+        rule.onNodeWithText("Delete everything?").assertDoesNotExist()
+        rule.onNode(tab("Home")).assertIsSelected()
     }
 }

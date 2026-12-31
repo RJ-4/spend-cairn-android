@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -49,6 +50,7 @@ import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.Category
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.FakePaymentModeStore
+import io.github.rj_4.spendcairn.data.FakeProfileRepository
 import io.github.rj_4.spendcairn.data.MovableClock
 import io.github.rj_4.spendcairn.data.PaymentMode
 import io.github.rj_4.spendcairn.data.RepaymentStatus
@@ -56,6 +58,7 @@ import io.github.rj_4.spendcairn.data.StoredExpenses
 import io.github.rj_4.spendcairn.data.todayInIndia
 import io.github.rj_4.spendcairn.ui.WithoutKeyboard
 import io.github.rj_4.spendcairn.ui.listTitle
+import io.github.rj_4.spendcairn.ui.noDeletion
 import io.github.rj_4.spendcairn.ui.openExpenses
 import io.github.rj_4.spendcairn.ui.signedin.SignedInScreen
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
@@ -91,7 +94,11 @@ class AddExpenseTest {
     private val drafts = SavedStateHandle()
 
     private val screen: @Composable () -> Unit = {
-        WithoutKeyboard { TaxiTheme { SignedInScreen("Asha", expenses, drafts, {}) } }
+        WithoutKeyboard {
+            TaxiTheme {
+                SignedInScreen("Asha", expenses, FakeProfileRepository(), drafts, "1.0.0", {}, noDeletion())
+            }
+        }
     }
 
     /** Forgets the payment mode that an earlier test saved. Throws no exceptions. */
@@ -525,6 +532,20 @@ class AddExpenseTest {
     private fun isSelectableWithText(text: String) = isSelectable() and hasText(text)
 
     /**
+     * The choices side by side are high enough to tap (UX-1).
+     *
+     * @throws AssertionError if one is lower than 48 dp.
+     */
+    @Test
+    fun ux1_theChoicesAreHighEnoughToTap() {
+        openForm()
+
+        listOf("Today", "Yesterday", "UPI", "Prepaid card").forEach { choice ->
+            rule.onNode(isSelectableWithText(choice)).assertHeightIsAtLeast(48.dp)
+        }
+    }
+
+    /**
      * Choosing a category takes the cursor out of its field, so that the keyboard does not come
      * back by itself and move "Save".
      *
@@ -651,8 +672,8 @@ class AddExpenseTest {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         assertFormClosed()
 
-        // Nothing that was typed is left, only which screen is shown and the session's ID.
-        assertEquals(setOf("tab", "session"), drafts.keys())
+        // Nothing that was typed is left, only which screens are shown and the session's ID.
+        assertEquals(setOf("tab", "profileOpen", "session"), drafts.keys())
         assertEquals(0, server.added.size)
     }
 

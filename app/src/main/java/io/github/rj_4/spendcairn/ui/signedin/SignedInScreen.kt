@@ -21,16 +21,22 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.ExpenseRepository
+import io.github.rj_4.spendcairn.data.ProfileRepository
 import io.github.rj_4.spendcairn.data.paymentModeStore
 import io.github.rj_4.spendcairn.ui.expenseform.AddExpenseRoute
 import io.github.rj_4.spendcairn.ui.expenseform.EditExpenseRoute
 import io.github.rj_4.spendcairn.ui.home.HomeRoute
 import io.github.rj_4.spendcairn.ui.list.ExpenseListRoute
 import io.github.rj_4.spendcairn.ui.list.ExpenseListViewModel
+import io.github.rj_4.spendcairn.ui.profile.AccountDeletion
+import io.github.rj_4.spendcairn.ui.profile.ProfileRoute
 import java.util.UUID
 
 /** Key of the shown screen, Home or the list, in the saved state. */
 private const val TAB_KEY = "tab"
+
+/** Key of whether Profile is open, in the saved state. */
+private const val PROFILE_KEY = "profileOpen"
 
 /** Key of the session's ID in the saved state, see [SavedForThisSession]. */
 private const val SESSION_KEY = "session"
@@ -39,7 +45,7 @@ private const val SESSION_KEY = "session"
  * Everything a user who is in sees. The screens of the expenses plug in here: Home and the list in
  * [MainTabs], and the expense form over them in [ExpenseScreens]. Home is the first screen. The add
  * button of the bottom bar opens the form for a new expense, and a tap on a row of the list the
- * form of that expense.
+ * form of that expense. A tap on the avatar opens Profile over them.
  *
  * A ViewModel made here or below lives until the user is no longer in.
  *
@@ -47,18 +53,24 @@ private const val SESSION_KEY = "session"
  *
  * @param displayName the user's name.
  * @param expenses the user's expenses, for the screens.
+ * @param profiles the user's profile, for the Profile screen.
  * @param drafts saved state that keeps what is typed, and whether Home or the list is shown, when
  *   Android ends the process. Logout empties it, so the next session also gets nothing that the
  *   screens kept with `rememberSaveable`, such as the open form.
+ * @param installedVersion version name of the app, for the Profile screen.
  * @param onLogOut called when the user chooses "Log out".
+ * @param deletion deletes the account, for the Profile screen.
  * @param modifier changes the size or place of the screen.
  */
 @Composable
 fun SignedInScreen(
     displayName: String,
     expenses: ExpenseRepository,
+    profiles: ProfileRepository,
     drafts: SavedStateHandle,
+    installedVersion: String,
     onLogOut: () -> Unit,
+    deletion: AccountDeletion,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -66,43 +78,60 @@ fun SignedInScreen(
     // Where the ViewModels of Home and of the list live.
     val owner = checkNotNull(LocalViewModelStoreOwner.current)
     SavedForThisSession(drafts) {
-        ExpenseScreens(
-            main = { onAdd, onOpen ->
-                MainTabs(
-                    saved = drafts,
-                    onAdd = onAdd,
-                    home = { bottomBar, showExpenses ->
-                        HomeRoute(
-                            displayName = displayName,
-                            expenses = expenses,
+        ProfileOver(
+            saved = drafts,
+            main = { onProfile ->
+                ExpenseScreens(
+                    main = { onAdd, onOpen ->
+                        MainTabs(
+                            saved = drafts,
                             onAdd = onAdd,
-                            onCategory = { filter ->
-                                filterList(owner, expenses, filter)
-                                showExpenses()
+                            home = { bottomBar, showExpenses ->
+                                HomeRoute(
+                                    displayName = displayName,
+                                    expenses = expenses,
+                                    onAdd = onAdd,
+                                    onCategory = { filter ->
+                                        filterList(owner, expenses, filter)
+                                        showExpenses()
+                                    },
+                                    onProfile = onProfile,
+                                    bottomBar = bottomBar,
+                                    modifier = modifier,
+                                )
                             },
-                            onLogOut = onLogOut,
-                            bottomBar = bottomBar,
-                            modifier = modifier,
+                            list = { bottomBar ->
+                                ExpenseListRoute(
+                                    displayName = displayName,
+                                    expenses = expenses,
+                                    onOpen = onOpen,
+                                    onProfile = onProfile,
+                                    bottomBar = bottomBar,
+                                    modifier = modifier,
+                                )
+                            },
                         )
                     },
-                    list = { bottomBar ->
-                        ExpenseListRoute(
-                            displayName = displayName,
-                            expenses = expenses,
-                            onOpen = onOpen,
-                            onLogOut = onLogOut,
-                            bottomBar = bottomBar,
-                            modifier = modifier,
-                        )
+                    form = { id, onClose ->
+                        if (id == null) {
+                            AddExpenseRoute(expenses, drafts, paymentModes, onClose, modifier)
+                        } else {
+                            EditExpenseRoute(id, expenses, drafts, onClose, modifier)
+                        }
                     },
                 )
             },
-            form = { id, onClose ->
-                if (id == null) {
-                    AddExpenseRoute(expenses, drafts, paymentModes, onClose, modifier)
-                } else {
-                    EditExpenseRoute(id, expenses, drafts, onClose, modifier)
-                }
+            profile = { onClose ->
+                ProfileRoute(
+                    displayName = displayName,
+                    profiles = profiles,
+                    drafts = drafts,
+                    installedVersion = installedVersion,
+                    deletion = deletion,
+                    onLogOut = onLogOut,
+                    onClose = onClose,
+                    modifier = modifier,
+                )
             },
         )
     }
@@ -154,6 +183,42 @@ private fun filterList(
     val list = ViewModelProvider(owner, factory)[ExpenseListViewModel::class.java]
     // One that was just opened is asking for the filter already.
     if (!opened) list.show(filter)
+}
+
+/**
+ * Shows the main screens, or Profile on top of them. A plain state says which one.
+ *
+ * As under the expense form, the main screens keep their ViewModels and their saved state, so
+ * Profile goes back to where the user was. Each opening of Profile gets new ViewModels, which are
+ * gone when it closes. The back button closes Profile, unless Profile handles it itself.
+ *
+ * Whether it is open is kept in [saved], as the typed name is. So both are there again after the
+ * user accepted a new privacy notice that a save asked for, and logout forgets both.
+ *
+ * Throws no exceptions.
+ *
+ * @param saved saved state that logout empties.
+ * @param main the screens under Profile. It calls `onProfile` to open it.
+ * @param profile the Profile screen. It calls `onClose` when the user goes back.
+ */
+@Composable
+private fun ProfileOver(
+    saved: SavedStateHandle,
+    main: @Composable (onProfile: () -> Unit) -> Unit,
+    profile: @Composable (onClose: () -> Unit) -> Unit,
+) {
+    val opened = remember(saved) { saved.getStateFlow(PROFILE_KEY, false) }
+    val open by opened.collectAsStateWithLifecycle()
+    val kept = rememberSaveableStateHolder()
+    if (open) {
+        val close = { saved[PROFILE_KEY] = false }
+        BackHandler(onBack = close)
+        CompositionLocalProvider(LocalViewModelStoreOwner provides rememberViewModelStoreOwner()) {
+            profile(close)
+        }
+    } else {
+        kept.SaveableStateProvider("under") { main { saved[PROFILE_KEY] = true } }
+    }
 }
 
 /**

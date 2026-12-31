@@ -59,7 +59,7 @@ import io.github.rj_4.spendcairn.data.Category
 import io.github.rj_4.spendcairn.data.Summary
 import io.github.rj_4.spendcairn.data.SummaryPeriod
 import io.github.rj_4.spendcairn.data.formatAmount
-import io.github.rj_4.spendcairn.ui.expense.AccountMenu
+import io.github.rj_4.spendcairn.ui.expense.ProfileButton
 import io.github.rj_4.spendcairn.ui.expense.LoadFailed
 import io.github.rj_4.spendcairn.ui.expense.Spinner
 import io.github.rj_4.spendcairn.ui.expenseform.Choices
@@ -86,7 +86,7 @@ import java.math.BigDecimal
  * @param onCategory called with the category of the stone that the user taps.
  * @param onRetry called to ask for the summary again.
  * @param onAdd called when the user taps "Add expense" for an empty period.
- * @param onLogOut called when the user chooses "Log out".
+ * @param onProfile called when the user taps the avatar.
  * @param bottomBar the bar under the screen.
  * @param modifier changes the size or place of the screen.
  */
@@ -102,7 +102,7 @@ internal fun HomeScreen(
     onCategory: (Category) -> Unit,
     onRetry: () -> Unit,
     onAdd: () -> Unit,
-    onLogOut: () -> Unit,
+    onProfile: () -> Unit,
     bottomBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -114,7 +114,7 @@ internal fun HomeScreen(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
             ),
     ) {
-        PeriodHeader(state, initial, onEarlier, onLater, onChoosePeriod, onLogOut)
+        PeriodHeader(state, initial, onEarlier, onLater, onChoosePeriod, onProfile)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
             when (val content = state.content) {
                 HomeContent.Loading -> Spinner(Modifier.fillMaxWidth().padding(top = 96.dp))
@@ -152,7 +152,7 @@ internal fun HomeScreen(
  * @param onEarlier called when the user taps the arrow back.
  * @param onLater called when the user taps the arrow forward.
  * @param onChoosePeriod called when the user taps the title.
- * @param onLogOut called when the user chooses "Log out".
+ * @param onProfile called when the user taps the avatar.
  */
 @Composable
 private fun PeriodHeader(
@@ -161,7 +161,7 @@ private fun PeriodHeader(
     onEarlier: () -> Unit,
     onLater: () -> Unit,
     onChoosePeriod: () -> Unit,
-    onLogOut: () -> Unit,
+    onProfile: () -> Unit,
 ) {
     val large = LocalDensity.current.fontScale >= LARGE_TEXT
     val arrows = state.filter.period.hasEarlier
@@ -183,13 +183,13 @@ private fun PeriodHeader(
     val frame = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 6.dp)
     if (large) {
         Column(frame) {
-            AccountMenu(initial, onLogOut, Modifier.align(Alignment.End).padding(end = 6.dp))
+            ProfileButton(initial, onProfile, Modifier.align(Alignment.End).padding(end = 6.dp))
             period(Modifier.fillMaxWidth())
         }
     } else {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = frame) {
             period(Modifier.weight(1f))
-            AccountMenu(initial, onLogOut, Modifier.padding(end = 6.dp))
+            ProfileButton(initial, onProfile, Modifier.padding(end = 6.dp))
         }
     }
 }

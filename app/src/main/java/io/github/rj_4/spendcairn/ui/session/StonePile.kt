@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -40,6 +41,38 @@ internal enum class Pile(val stones: List<Float>, val width: Float, val stoneHei
 
     /** Two stones, for a server that could not do what was asked. */
     Unavailable(listOf(0.5f, 1f), 180f, 34f),
+
+    /** Three small stones, beside the user's name on Profile. */
+    Profile(listOf(0.4f, 0.7f, 1f), 70f, 17f),
+
+    /** Two stones, for the deletion of the account. */
+    Delete(listOf(0.5f, 1f), 150f, 30f),
+}
+
+/**
+ * The colours of a pile.
+ *
+ * @property stones colours of the stones from the top, used again from the first if there are more.
+ * @property gap outline of each stone, the colour behind the pile.
+ * @property ground the strip under the stones.
+ */
+internal data class PilePaint(val stones: List<Color>, val gap: Color, val ground: Color)
+
+/**
+ * The colours of a pile on the page.
+ *
+ * Throws no exceptions.
+ *
+ * @return the colours of the theme.
+ */
+@Composable
+private fun pagePaint(): PilePaint {
+    val colors = TaxiTheme.colors
+    return PilePaint(
+        listOf(colors.s1, colors.s2, colors.s3, colors.s4, colors.s5),
+        gap = colors.bg,
+        ground = colors.gr,
+    )
 }
 
 /**
@@ -63,15 +96,19 @@ internal fun Pile.height(ground: Boolean): Dp =
  * @param pile which stones to draw.
  * @param ground whether to draw a strip of ground under them.
  * @param modifier sets the size of the picture.
+ * @param paint the colours, those of a pile on the page unless given.
  */
 @Composable
-internal fun StonePile(pile: Pile, ground: Boolean, modifier: Modifier = Modifier) {
-    val colors = TaxiTheme.colors
-    val tones = listOf(colors.s1, colors.s2, colors.s3, colors.s4, colors.s5)
+internal fun StonePile(
+    pile: Pile,
+    ground: Boolean,
+    modifier: Modifier = Modifier,
+    paint: PilePaint = pagePaint(),
+) {
     Canvas(modifier) {
         val unit = 1.dp.toPx()
         val groundTop = size.height - if (ground) GROUND_HEIGHT * unit else 0f
-        if (ground) drawRect(colors.gr, Offset(0f, groundTop), Size(size.width, GROUND_HEIGHT * unit))
+        if (ground) drawRect(paint.ground, Offset(0f, groundTop), Size(size.width, GROUND_HEIGHT * unit))
         // As in the design, the bottom stone sinks a little into the ground.
         val natural = (pile.stones.size * pile.stoneHeight + 1f) * unit
         val scale = minOf(1f, groundTop / natural, size.width / (pile.width * unit))
@@ -89,8 +126,8 @@ internal fun StonePile(pile: Pile, ground: Boolean, modifier: Modifier = Modifie
                     top = top + index * pile.stoneHeight * step,
                 )
             }) {
-                drawPath(path, tones[index % tones.size])
-                drawPath(path, colors.bg, style = Stroke(1.5f * step))
+                drawPath(path, paint.stones[index % paint.stones.size])
+                drawPath(path, paint.gap, style = Stroke(1.5f * step))
             }
         }
     }

@@ -207,4 +207,36 @@ class HttpAccountRepositoryTest : FakeServerTest() {
 
         assertEquals(ApiResult.Failure(ApiFailure.NoConnection), result)
     }
+
+    /**
+     * The deletion is a DELETE without a body, and 204 means that it happened. A 401 and an error
+     * of the server are read as what they are.
+     *
+     * @throws AssertionError if the request or an answer is wrong.
+     * @throws InterruptedException if interrupted while reading the request.
+     */
+    @Test
+    fun `PROF-3 the account is deleted with a DELETE without a body`() {
+        // A newer token on the phone is not the one that is sent.
+        tokens.token = "a-newer-made-up-token"
+        answer(204)
+        answer(401, """{"code":"UNAUTHENTICATED"}""")
+        answer(500, """{"code":"INTERNAL_SERVER_ERROR"}""")
+
+        assertEquals(ApiResult.Success(Unit), runBlocking { accounts().delete("made-up-token") })
+        assertEquals(
+            ApiResult.Failure(ApiFailure.Unauthenticated),
+            runBlocking { accounts().delete("made-up-token") },
+        )
+        assertEquals(
+            ApiResult.Failure(ApiFailure.Other("INTERNAL_SERVER_ERROR")),
+            runBlocking { accounts().delete("made-up-token") },
+        )
+
+        val request = server.takeRequest()
+        assertEquals("DELETE", request.method)
+        assertEquals("/api/v1/me", request.url.encodedPath)
+        assertEquals("Bearer made-up-token", request.headers["Authorization"])
+        assertEquals(0L, request.bodySize)
+    }
 }
