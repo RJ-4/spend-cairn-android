@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -41,7 +42,13 @@ import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 private val AddShape = RoundedCornerShape(28.dp, 24.dp, 28.dp, 23.dp)
 
 /**
- * The screens that the bottom bar switches between. The design's Analysis and Chat come later.
+ * The largest size of the words of the bar. The three of them still fit side by side at it on a
+ * phone 320 dp wide. A fourth would need a smaller limit.
+ */
+private val LargestLabel = 18.dp
+
+/**
+ * The screens that the bottom bar switches between. The design's Chat comes later.
  *
  * @property label the string of its name.
  * @property icon its icon.
@@ -54,11 +61,12 @@ internal enum class Tab(
 ) {
     HOME(R.string.nav_home, R.drawable.ic_home, R.drawable.ic_home_selected),
     EXPENSES(R.string.nav_expenses, R.drawable.ic_list, R.drawable.ic_list_selected),
+    ANALYSIS(R.string.nav_analysis, R.drawable.ic_chart, R.drawable.ic_chart_selected),
 }
 
 /**
- * The bar at the bottom of Home and of the expense list, `.nav` in the design: the two screens,
- * and the add button between them.
+ * The bar at the bottom of Home, the expense list and Analysis, `.nav` in the design: Home and
+ * the list, the add button, and Analysis.
  *
  * Throws no exceptions.
  *
@@ -82,6 +90,7 @@ internal fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, onAdd: () -> Unit
                 .selectableGroup(),
         ) {
             TabButton(Tab.HOME, selected == Tab.HOME, onSelect, Modifier.weight(1f))
+            TabButton(Tab.EXPENSES, selected == Tab.EXPENSES, onSelect, Modifier.weight(1f))
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -99,14 +108,15 @@ internal fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, onAdd: () -> Unit
                     modifier = Modifier.size(28.dp),
                 )
             }
-            TabButton(Tab.EXPENSES, selected == Tab.EXPENSES, onSelect, Modifier.weight(1f))
+            TabButton(Tab.ANALYSIS, selected == Tab.ANALYSIS, onSelect, Modifier.weight(1f))
         }
     }
 }
 
 /**
  * One screen of the bar. The chosen one has thicker lines and bolder words, so that its colour is
- * not the only sign.
+ * not the only sign. Its words grow with the phone's font size only up to [LargestLabel], or
+ * "Expenses" would break in the middle.
  *
  * Throws no exceptions.
  *
@@ -119,6 +129,7 @@ internal fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, onAdd: () -> Unit
 private fun TabButton(tab: Tab, selected: Boolean, onSelect: (Tab) -> Unit, modifier: Modifier) {
     val colors = TaxiTheme.colors
     val color = if (selected) colors.ink else colors.mute
+    val size = with(LocalDensity.current) { minOf(12.sp.toDp(), LargestLabel).toSp() }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
@@ -135,7 +146,7 @@ private fun TabButton(tab: Tab, selected: Boolean, onSelect: (Tab) -> Unit, modi
         Text(
             text = stringResource(tab.label),
             style = MaterialTheme.typography.bodySmall.copy(
-                fontSize = 12.sp,
+                fontSize = size,
                 lineHeight = 1.35.em,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             ),

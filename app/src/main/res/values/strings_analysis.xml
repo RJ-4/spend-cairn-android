@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Analysis -->
+    <string name="analysis_title">Analysis</string>
+    <string name="analysis_breakdown">Breakdown</string>
+    <string name="analysis_view">View</string>
+    <string name="analysis_change_view">Change view</string>
+    <string name="analysis_change_period">Change period</string>
+    <string name="analysis_empty_title">No expenses in this period</string>
+    <string name="analysis_empty_text">Choose another period, or add an expense.</string>
+    <string name="analysis_none_in_view">No category has an amount in this view.</string>
+    <!-- %1$s is the server's percentage, such as 37.3. -->
+    <string name="analysis_percentage">%1$s%%</string>
+</resources>

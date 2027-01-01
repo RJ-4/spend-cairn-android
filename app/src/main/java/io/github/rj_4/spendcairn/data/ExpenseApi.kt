@@ -105,4 +105,23 @@ interface ExpenseApi {
         @Query("from") from: LocalDate?,
         @Query("to") to: LocalDate?,
     ): Response<Summary>
+
+    /**
+     * Gets a period's categories with their amounts and percentages. A parameter that is `null`
+     * is not sent.
+     *
+     * @param period the period.
+     * @param from first day of a custom period.
+     * @param to last day of a custom period.
+     * @return the whole response, so that errors can be read.
+     * @throws java.io.IOException if the server cannot be reached or does not answer in time.
+     * @throws kotlinx.serialization.SerializationException if a successful answer is not the
+     *   expected JSON.
+     */
+    @GET("api/v1/reports/breakdown")
+    suspend fun breakdown(
+        @Query("period") period: ListPeriod,
+        @Query("from") from: LocalDate?,
+        @Query("to") to: LocalDate?,
+    ): Response<Breakdown>
 }

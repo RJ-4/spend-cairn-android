@@ -23,6 +23,7 @@ class FakeExpenseRepository : ExpenseRepository {
     var onDelete: suspend (String) -> ApiResult<Unit> = { OFFLINE }
     var onList: suspend (ExpenseFilter, ExpensePage?) -> ApiResult<ExpensePage> = { _, _ -> OFFLINE }
     var onSummary: suspend (SummaryFilter) -> ApiResult<Summary> = { OFFLINE }
+    var onBreakdown: suspend (ReportPeriod) -> ApiResult<Breakdown> = { OFFLINE }
 
     /**
      * Gives the test's answer to an add.
@@ -79,6 +80,15 @@ class FakeExpenseRepository : ExpenseRepository {
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      */
     override suspend fun summary(filter: SummaryFilter) = onSummary(filter)
+
+    /**
+     * Gives the test's answer to a breakdown.
+     *
+     * @param period which period.
+     * @return what [onBreakdown] gives.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    override suspend fun breakdown(period: ReportPeriod) = onBreakdown(period)
 }
 
 /**
