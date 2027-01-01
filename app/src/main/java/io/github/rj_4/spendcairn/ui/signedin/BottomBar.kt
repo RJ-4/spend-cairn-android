@@ -41,7 +41,10 @@ import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 /** The uneven round shape of the add button, as `.plus` in the design. */
 private val AddShape = RoundedCornerShape(28.dp, 24.dp, 28.dp, 23.dp)
 
-/** The largest size of the words of the bar, which four of them still fit side by side at. */
+/**
+ * The largest size of the words of the bar. The three of them still fit side by side at it on a
+ * phone 320 dp wide. A fourth would need a smaller limit.
+ */
 private val LargestLabel = 18.dp
 
 /**

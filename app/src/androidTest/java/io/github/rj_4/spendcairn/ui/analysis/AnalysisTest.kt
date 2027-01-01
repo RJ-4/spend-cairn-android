@@ -1,26 +1,45 @@
 package io.github.rj_4.spendcairn.ui.analysis
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.BreakdownTotals
+import io.github.rj_4.spendcairn.data.Category
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.data.ReportPeriod
 import io.github.rj_4.spendcairn.data.madeUpBreakdown
+import io.github.rj_4.spendcairn.data.madeUpShare
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -46,19 +65,32 @@ class AnalysisTest {
     }
 
     /**
-     * Shows the screen, on 23 December 2026.
+     * Shows the screen.
      *
      * Throws no exceptions.
+     *
+     * @param fontScale the phone's font size.
+     * @param width how wide the screen is, or unspecified for the phone's width.
+     * @param today gives the current date.
      */
-    private fun open() = rule.setContent {
-        TaxiTheme {
-            AnalysisRoute(
-                displayName = "Asha",
-                expenses = expenses,
-                onProfile = {},
-                bottomBar = {},
-                today = { LocalDate.of(2026, 12, 23) },
-            )
+    private fun open(
+        fontScale: Float = 1f,
+        width: Dp = Dp.Unspecified,
+        today: () -> LocalDate = { LocalDate.of(2026, 12, 23) },
+    ) = rule.setContent {
+        val density = LocalDensity.current.density
+        CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
+            TaxiTheme {
+                Box(if (width == Dp.Unspecified) Modifier else Modifier.requiredWidth(width)) {
+                    AnalysisRoute(
+                        displayName = "Asha",
+                        expenses = expenses,
+                        onProfile = {},
+                        bottomBar = {},
+                        today = today,
+                    )
+                }
+            }
         }
     }
 
@@ -134,21 +166,125 @@ class AnalysisTest {
     }
 
     /**
-     * "Custom dates" opens the date picker, and its cross goes back without another request.
+     * "Custom dates" opens the date picker, and both its cross and the back button go back
+     * without another request.
      *
      * @throws AssertionError if the picker does not open or close.
      */
     @Test
-    fun ana1_customDatesOpenThePicker() {
+    fun ana1_customDatesOpenThePickerWhichCanBeClosed() {
+        open()
+        val closes = listOf<() -> Unit>(
+            { rule.onNodeWithContentDescription("Close").performClick() },
+            { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } },
+        )
+
+        closes.forEach { close ->
+            rule.onNodeWithText("Current month").performClick()
+            rule.onNodeWithText("Custom dates").performScrollTo().performClick()
+            rule.onNodeWithText("Choose a first and a last day").assertIsDisplayed()
+
+            close()
+
+            rule.onNodeWithText("Current month").assertIsDisplayed()
+        }
+        assertEquals(1, asked.size)
+    }
+
+    /**
+     * Two chosen days are asked for, and the bar and the title write them the same way.
+     *
+     * @throws AssertionError if other days are asked for or written differently.
+     */
+    @Test
+    fun ana1_twoChosenDatesAreAskedForAndWrittenTheSameWay() {
+        // The picker opens on the month of the phone's date.
+        val first = LocalDate.now().withDayOfMonth(1)
+        val second = first.plusDays(1)
+        val day = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
+        expenses.onBreakdown = { period ->
+            asked += period
+            val answer = madeUpBreakdown()
+            ApiResult.Success(
+                answer.copy(from = period.from ?: answer.from, to = period.to ?: answer.to),
+            )
+        }
         open()
         rule.onNodeWithText("Current month").performClick()
-
         rule.onNodeWithText("Custom dates").performScrollTo().performClick()
-        rule.onNodeWithText("Choose a first and a last day").assertIsDisplayed()
-        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
 
-        rule.onNodeWithText("Current month").assertIsDisplayed()
-        assertEquals(1, asked.size)
+        rule.onNodeWithText(day.format(first), substring = true).performClick()
+        rule.onNodeWithText(day.format(second), substring = true).performClick()
+        rule.onNodeWithText("Use these dates").performClick()
+
+        val days = spanText(first, second)
+        rule.onNode(hasText(days) and hasClickAction()).assertIsDisplayed()
+        rule.onNode(hasText(days) and hasText("₹52,423.50")).assertIsDisplayed()
+        assertEquals(ReportPeriod(ListPeriod.CUSTOM, first, second), asked.last())
+    }
+
+    /**
+     * Coming back on another day loads again.
+     *
+     * @throws AssertionError if it does not.
+     */
+    @Test
+    fun ana1_comingBackOnAnotherDayLoadsAgain() {
+        var date = LocalDate.of(2026, 12, 23)
+        open(today = { date })
+        rule.waitForIdle()
+
+        date = date.plusDays(1)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.waitForIdle()
+
+        assertEquals(2, asked.size)
+    }
+
+    /**
+     * On a narrow phone, amounts of a crore stay whole (UX-1, MON-9).
+     *
+     * @throws AssertionError if an amount or a percentage breaks or is cut off.
+     */
+    @Test
+    fun ux1_mon9_largeAmountsStayOnOneLine() = assertAmountsStayWhole(fontScale = 1f)
+
+    /**
+     * As [ux1_mon9_largeAmountsStayOnOneLine], with the largest text.
+     *
+     * @throws AssertionError if an amount or a percentage breaks or is cut off.
+     */
+    @Test
+    fun ux1_mon9_largeAmountsStayOnOneLineWithTheLargestText() =
+        assertAmountsStayWhole(fontScale = 2f)
+
+    /**
+     * Shows crore amounts under a long category name, 320 dp wide, and checks that each number
+     * has one line.
+     *
+     * @param fontScale the phone's font size.
+     * @throws AssertionError if an amount or a percentage breaks or is cut off.
+     */
+    private fun assertAmountsStayWhole(fontScale: Float) {
+        val large = BreakdownTotals(
+            BigDecimal("123456789.50"),
+            listOf(madeUpShare(Category.BILLS_RECHARGES, "12345678.50", "100.0")),
+        )
+        expenses.onBreakdown = { ApiResult.Success(madeUpBreakdown().copy(myExpenses = large)) }
+
+        open(fontScale = fontScale, width = 320.dp)
+
+        listOf("₹12,34,56,789.50", "₹1,23,45,678.50", "100.0%").forEach { text ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            val node = rule.onNodeWithText(text, useUnmergedTree = true)
+            node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            assertEquals(text, 1, layout.lineCount)
+            val needed = layout.multiParagraph.maxIntrinsicWidth
+            val room = node.fetchSemanticsNode().size.width
+            assertTrue("$text needs $needed pixels in $room", needed <= room + 1)
+        }
     }
 
     /**

@@ -46,7 +46,6 @@ import io.github.rj_4.spendcairn.ui.expense.Message
 import io.github.rj_4.spendcairn.ui.expense.Spinner
 import io.github.rj_4.spendcairn.ui.expense.label
 import io.github.rj_4.spendcairn.ui.list.LARGE_TEXT
-import io.github.rj_4.spendcairn.ui.list.datesText
 import io.github.rj_4.spendcairn.ui.list.label
 import io.github.rj_4.spendcairn.ui.theme.Hind
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
@@ -83,7 +82,7 @@ internal fun BreakdownScreen(
     val to = state.period.to
     // A custom period has both dates, which ReportPeriod makes sure of.
     val period = if (state.period.period == ListPeriod.CUSTOM) {
-        datesText(from!!, to!!)
+        spanText(from!!, to!!)
     } else {
         stringResource(state.period.period.label)
     }
@@ -215,7 +214,7 @@ private fun Share(share: CategoryShare) {
     ) {
         CategoryBadge(share.category)
         Column(Modifier.weight(1f)) {
-            // The amount keeps its width, and goes under a long name.
+            // The amount takes the width it needs, and goes under a name that leaves too little.
             FlowRow(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = stringResource(share.category.label),
@@ -230,8 +229,6 @@ private fun Share(share: CategoryShare) {
                         lineHeight = 1.3.em,
                     ),
                     color = colors.ink,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f),
                 )
             }
             Row(
