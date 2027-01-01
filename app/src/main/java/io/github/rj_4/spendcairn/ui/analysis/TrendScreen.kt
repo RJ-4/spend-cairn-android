@@ -107,7 +107,7 @@ internal fun TrendScreen(
             when (val content = state.content) {
                 TrendContent.Loading -> Spinner(Modifier.fillMaxWidth().padding(top = 96.dp))
                 is TrendContent.Failed -> LoadFailed(content.failure, onRetry)
-                is TrendContent.Loaded -> Loaded(content.trend, view, state.today)
+                is TrendContent.Loaded -> Loaded(content.trend, view, state.runningDate)
             }
         }
     }
@@ -120,7 +120,7 @@ internal fun TrendScreen(
  *
  * @param trend the server's answer.
  * @param view which of its amounts to show.
- * @param today the date in India, whose month is not over yet.
+ * @param today the day that the month that is not over runs to.
  */
 @Composable
 private fun Loaded(trend: Trend, view: AnalysisView, today: LocalDate) {
@@ -141,7 +141,7 @@ private fun Loaded(trend: Trend, view: AnalysisView, today: LocalDate) {
         )
         Days(trend.month, days)
         Spacer(Modifier.height(10.dp))
-        Total(stringResource(R.string.trend_months_title, trend.month.year), yearTotal)
+        Total(stringResource(R.string.trend_months_title, trend.month.year.toString()), yearTotal)
         HorizontalDivider(thickness = 2.dp, color = TaxiTheme.colors.rule)
         Months(months, current)
         if (months.any { it.of == current }) {

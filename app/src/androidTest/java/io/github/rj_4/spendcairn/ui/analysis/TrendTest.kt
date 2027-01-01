@@ -2,16 +2,21 @@ package io.github.rj_4.spendcairn.ui.analysis
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -47,6 +52,9 @@ class TrendTest {
 
     private val expenses = FakeExpenseRepository()
 
+    /** The date in India. A test changes it before it opens the screen. */
+    private var today = LocalDate.of(2026, 12, 23)
+
     /** Every month that was asked for, `null` for the current one. */
     private val asked = mutableListOf<YearMonth?>()
 
@@ -57,7 +65,7 @@ class TrendTest {
         expenses.onTrend = { month ->
             asked += month
             val trend = madeUpTrend()
-            ApiResult.Success(trend.copy(month = month ?: trend.month))
+            ApiResult.Success(trend.copy(month = month ?: YearMonth.from(today)))
         }
     }
 
@@ -68,21 +76,32 @@ class TrendTest {
      *
      * @param fontScale the phone's font size.
      * @param width how wide the screen is, or unspecified for the phone's width.
+     * @param height how high the screen is, or unspecified for the phone's height.
+     * @param date the date in India.
      */
-    private fun open(fontScale: Float = 1f, width: Dp = Dp.Unspecified) {
+    private fun open(
+        fontScale: Float = 1f,
+        width: Dp = Dp.Unspecified,
+        height: Dp = Dp.Unspecified,
+        date: LocalDate = today,
+    ) {
+        today = date
         val drafts = SavedStateHandle()
         rule.setContent {
             val density = LocalDensity.current.density
             CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
                 TaxiTheme {
-                    Box(if (width == Dp.Unspecified) Modifier else Modifier.requiredWidth(width)) {
+                    var size: Modifier = Modifier
+                    if (width != Dp.Unspecified) size = size.requiredWidth(width)
+                    if (height != Dp.Unspecified) size = size.requiredHeight(height)
+                    Box(size) {
                         AnalysisRoute(
                             displayName = "Asha",
                             expenses = expenses,
                             drafts = drafts,
                             onProfile = {},
                             bottomBar = {},
-                            today = { LocalDate.of(2026, 12, 23) },
+                            today = { today },
                         )
                     }
                 }
@@ -164,6 +183,40 @@ class TrendTest {
     }
 
     /**
+     * Months after the current one cannot be chosen.
+     *
+     * @throws AssertionError if July can be chosen in June, or June cannot.
+     */
+    @Test
+    fun ana2_monthsToComeCannotBeChosen() {
+        open(date = LocalDate.of(2026, 6, 15))
+
+        rule.onNodeWithText("June 2026").performClick()
+
+        rule.onNodeWithContentDescription("June 2026").assertIsEnabled()
+        rule.onNodeWithContentDescription("July 2026").assertIsNotEnabled()
+    }
+
+    /**
+     * After the view is changed on one tab, the other starts at the top again.
+     *
+     * @throws AssertionError if the Trend tab is still scrolled down.
+     */
+    @Test
+    fun ana6_aNewViewStartsEveryTabAtTheTop() {
+        open(height = 480.dp)
+        rule.onNodeWithText("December runs to today, 23 Dec.").performScrollTo()
+        rule.onNodeWithText("December, day by day").assertIsNotDisplayed()
+        rule.onNodeWithText("Breakdown").performClick()
+
+        rule.onNodeWithText("My expenses").performClick()
+        rule.onNodeWithText("Total paid").performClick()
+        rule.onNodeWithText("Trend").performClick()
+
+        rule.onNode(hasText("December, day by day")).assertIsDisplayed()
+    }
+
+    /**
      * With large text the days are a list, which has each day's exact amount (UX-1).
      *
      * @throws AssertionError if a day is missing.
@@ -197,14 +250,15 @@ class TrendTest {
         assertAmountsStayWhole(fontScale = 2f)
 
     /**
-     * Shows crore totals 320 dp wide, and checks that each total and the longest tab name have one
-     * line.
+     * Shows crore amounts 320 dp wide, and checks that each total, the day list's amount, the
+     * month's amount and the longest tab name have one line.
      *
      * @param fontScale the phone's font size.
-     * @throws AssertionError if a total breaks or is cut off.
+     * @throws AssertionError if an amount breaks or is cut off.
      */
     private fun assertAmountsStayWhole(fontScale: Float) {
-        val large = "123456789.50"
+        // Its short form, 999.5Cr, is too wide for the calendar at every font size, so the days are a list.
+        val large = "9995000000.50"
         val trend = madeUpTrend().copy(
             days = listOf(madeUpDay(LocalDate.of(2026, 12, 1), large, large)),
             dayTotals = madeUpTotals("223456789.50", large),
@@ -215,15 +269,25 @@ class TrendTest {
 
         open(fontScale = fontScale, width = 320.dp)
 
-        listOf("₹22,34,56,789.50", "₹32,34,56,789.50", "Breakdown").forEach { text ->
-            val layouts = mutableListOf<TextLayoutResult>()
-            val node = rule.onNodeWithText(text, useUnmergedTree = true)
-            node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-            val layout = layouts.single()
-            assertEquals(text, 1, layout.lineCount)
-            val needed = layout.multiParagraph.maxIntrinsicWidth
-            val room = node.fetchSemanticsNode().size.width
-            assertTrue("$text needs $needed pixels in $room", needed <= room + 1)
+        // How many texts show each: the amount of the one day is in the list and in its month.
+        mapOf(
+            "₹22,34,56,789.50" to 1,
+            "₹32,34,56,789.50" to 1,
+            "₹9,99,50,00,000.50" to 2,
+            "Breakdown" to 1,
+        ).forEach { (text, count) ->
+            val nodes = rule.onAllNodesWithText(text, useUnmergedTree = true)
+            nodes.assertCountEquals(count)
+            repeat(count) { index ->
+                val layouts = mutableListOf<TextLayoutResult>()
+                val node = nodes[index]
+                node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                val layout = layouts.single()
+                assertEquals(text, 1, layout.lineCount)
+                val needed = layout.multiParagraph.maxIntrinsicWidth
+                val room = node.fetchSemanticsNode().size.width
+                assertTrue("$text needs $needed pixels in $room", needed <= room + 1)
+            }
         }
     }
 

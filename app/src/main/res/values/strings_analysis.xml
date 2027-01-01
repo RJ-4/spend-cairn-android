@@ -20,8 +20,8 @@
     <string name="analysis_next_year">Next year</string>
     <!-- %1$s is a month, such as December. -->
     <string name="trend_days_title">%1$s, day by day</string>
-    <!-- %1$d is a year. -->
-    <string name="trend_months_title">%1$d, month by month</string>
+    <!-- %1$s is a year. -->
+    <string name="trend_months_title">%1$s, month by month</string>
     <!-- %1$s is a month, such as December, and %2$s today, such as 23 Dec. -->
     <string name="trend_runs_to_today">%1$s runs to today, %2$s.</string>
     <!-- What TalkBack says for a day or a month: its name and its amount. -->

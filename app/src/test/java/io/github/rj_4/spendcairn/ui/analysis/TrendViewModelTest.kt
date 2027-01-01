@@ -190,6 +190,46 @@ class TrendViewModelTest {
     }
 
     /**
+     * When the server is already in a later month than the phone, the phone's month is a past one
+     * that can be chosen, and the server's month stays "current".
+     *
+     * @throws AssertionError if the phone's month cannot be asked for.
+     */
+    @Test
+    fun `ANA-2 a server ahead of the phone decides which months are past`() = runTest {
+        today = LocalDate.of(2026, 11, 30)
+        answer = { ApiResult.Success(madeUpTrend().copy(month = it ?: YearMonth.of(2026, 12))) }
+        val viewModel = open()
+        assertEquals(YearMonth.of(2026, 12), viewModel.state.value.latestMonth)
+
+        viewModel.choose(YearMonth.of(2026, 11))
+        advanceUntilIdle()
+        viewModel.choose(YearMonth.of(2026, 12))
+        advanceUntilIdle()
+
+        assertEquals(listOf(null, YearMonth.of(2026, 11), null), asked)
+    }
+
+    /**
+     * For the current month the server's last day is the day that it runs to, and for another
+     * month the phone's date.
+     *
+     * @throws AssertionError if the other date is used.
+     */
+    @Test
+    fun `ANA-2 the current month runs to the server's day`() = runTest {
+        today = LocalDate.of(2027, 1, 1)
+        answer = { ApiResult.Success(madeUpTrend().copy(month = it ?: YearMonth.of(2026, 12))) }
+        val viewModel = open()
+        assertEquals(LocalDate.of(2026, 12, 23), viewModel.state.value.runningDate)
+
+        viewModel.choose(YearMonth.of(2025, 3))
+        advanceUntilIdle()
+
+        assertEquals(today, viewModel.state.value.runningDate)
+    }
+
+    /**
      * The late answer for the month before does not replace the answer for the new one.
      *
      * @throws AssertionError if it does.
