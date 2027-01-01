@@ -2,6 +2,7 @@ package io.github.rj_4.spendcairn.data
 
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -23,6 +24,10 @@ class FakeExpenseRepository : ExpenseRepository {
     var onDelete: suspend (String) -> ApiResult<Unit> = { OFFLINE }
     var onList: suspend (ExpenseFilter, ExpensePage?) -> ApiResult<ExpensePage> = { _, _ -> OFFLINE }
     var onSummary: suspend (SummaryFilter) -> ApiResult<Summary> = { OFFLINE }
+    var onBreakdown: suspend (ReportPeriod) -> ApiResult<Breakdown> = { OFFLINE }
+    var onTrend: suspend (YearMonth?) -> ApiResult<Trend> = { OFFLINE }
+    var onComparison: suspend (YearMonth?, YearMonth?) -> ApiResult<Comparison> =
+        { _, _ -> OFFLINE }
 
     /**
      * Gives the test's answer to an add.
@@ -79,6 +84,35 @@ class FakeExpenseRepository : ExpenseRepository {
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      */
     override suspend fun summary(filter: SummaryFilter) = onSummary(filter)
+
+    /**
+     * Gives the test's answer to a breakdown.
+     *
+     * @param period which period.
+     * @return what [onBreakdown] gives.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    override suspend fun breakdown(period: ReportPeriod) = onBreakdown(period)
+
+    /**
+     * Gives the test's answer to a trend.
+     *
+     * @param month which month.
+     * @return what [onTrend] gives.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    override suspend fun trend(month: YearMonth?) = onTrend(month)
+
+    /**
+     * Gives the test's answer to a comparison.
+     *
+     * @param month which month.
+     * @param with what it is compared with.
+     * @return what [onComparison] gives.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    override suspend fun comparison(month: YearMonth?, with: YearMonth?) =
+        onComparison(month, with)
 }
 
 /**

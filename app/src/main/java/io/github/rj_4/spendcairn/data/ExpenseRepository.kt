@@ -1,5 +1,6 @@
 package io.github.rj_4.spendcairn.data
 
+import java.time.YearMonth
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -24,9 +25,9 @@ interface ExpenseRepository {
      * A number that goes up whenever the stored expenses may differ from what the app shows:
      * after an add, edit or delete, also one whose outcome is unknown, such as after a lost
      * connection, and when the server says that an expense was changed or deleted elsewhere. A
-     * refused write does not raise it, and neither do [list] and [summary], so a screen that
-     * lists expenses or shows totals can load them when it collects the first number and again
-     * after each new one (EXP-9).
+     * refused write does not raise it, and neither do [list], [summary], [breakdown], [trend] and [comparison], so a
+     * screen that lists expenses or shows totals can load them when it collects the first number
+     * and again after each new one (EXP-9).
      */
     val changes: StateFlow<Int>
 
@@ -99,6 +100,34 @@ interface ExpenseRepository {
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      */
     suspend fun summary(filter: SummaryFilter): ApiResult<Summary>
+
+    /**
+     * Gets the breakdown of a period by category, for the Analysis screen (ANA-1).
+     *
+     * @param period which period.
+     * @return the breakdown, or why there is none.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    suspend fun breakdown(period: ReportPeriod): ApiResult<Breakdown>
+
+    /**
+     * Gets the days of a month and the months of its year, for the Analysis screen (ANA-2).
+     *
+     * @param month the month, or `null` for the current one.
+     * @return the trend, or why there is none.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    suspend fun trend(month: YearMonth?): ApiResult<Trend>
+
+    /**
+     * Gets a month compared with another one, for the Analysis screen (ANA-3).
+     *
+     * @param month the month, or `null` for the current one.
+     * @param with the month to compare with, or `null` for the month before [month].
+     * @return the comparison, or why there is none.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    suspend fun comparison(month: YearMonth?, with: YearMonth?): ApiResult<Comparison>
 }
 
 /**
@@ -196,6 +225,39 @@ class HttpExpenseRepository(private val api: ExpenseApi) : ExpenseRepository {
             api.summary(filter.period, filter.back.takeIf { it > 0 }, filter.from, filter.to)
         },
     )
+
+    /**
+     * Gets the breakdown of a period from the server.
+     *
+     * @param period which period.
+     * @return the breakdown, or why there is none.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    override suspend fun breakdown(period: ReportPeriod): ApiResult<Breakdown> =
+        reported(apiCall { api.breakdown(period.period, period.from, period.to) })
+
+    /**
+     * Gets the trend of a month from the server.
+     *
+     * @param month the month, or `null` for the current one.
+     * @return the trend, or why there is none.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    override suspend fun trend(month: YearMonth?): ApiResult<Trend> =
+        reported(apiCall { api.trend(month) })
+
+    /**
+     * Gets a comparison from the server.
+     *
+     * @param month the month, or `null` for the current one.
+     * @param with the month to compare with, or `null` for the month before [month].
+     * @return the comparison, or why there is none.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    override suspend fun comparison(
+        month: YearMonth?,
+        with: YearMonth?,
+    ): ApiResult<Comparison> = reported(apiCall { api.comparison(month, with) })
 
     /**
      * Makes a call that changes the stored expenses, and counts the change. The call is not

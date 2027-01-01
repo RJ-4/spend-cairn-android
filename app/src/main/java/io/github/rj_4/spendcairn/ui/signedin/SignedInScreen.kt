@@ -23,6 +23,7 @@ import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.ExpenseRepository
 import io.github.rj_4.spendcairn.data.ProfileRepository
 import io.github.rj_4.spendcairn.data.paymentModeStore
+import io.github.rj_4.spendcairn.ui.analysis.AnalysisRoute
 import io.github.rj_4.spendcairn.ui.expenseform.AddExpenseRoute
 import io.github.rj_4.spendcairn.ui.expenseform.EditExpenseRoute
 import io.github.rj_4.spendcairn.ui.home.HomeRoute
@@ -32,7 +33,7 @@ import io.github.rj_4.spendcairn.ui.profile.AccountDeletion
 import io.github.rj_4.spendcairn.ui.profile.ProfileRoute
 import java.util.UUID
 
-/** Key of the shown screen, Home or the list, in the saved state. */
+/** Key of the shown screen, Home, the list or Analysis, in the saved state. */
 private const val TAB_KEY = "tab"
 
 /** Key of whether Profile is open, in the saved state. */
@@ -42,8 +43,8 @@ private const val PROFILE_KEY = "profileOpen"
 private const val SESSION_KEY = "session"
 
 /**
- * Everything a user who is in sees. The screens of the expenses plug in here: Home and the list in
- * [MainTabs], and the expense form over them in [ExpenseScreens]. Home is the first screen. The add
+ * Everything a user who is in sees. The screens of the expenses plug in here: Home, the list and
+ * Analysis in [MainTabs], and the expense form over them in [ExpenseScreens]. Home is the first screen. The add
  * button of the bottom bar opens the form for a new expense, and a tap on a row of the list the
  * form of that expense. A tap on the avatar opens Profile over them.
  *
@@ -54,7 +55,7 @@ private const val SESSION_KEY = "session"
  * @param displayName the user's name.
  * @param expenses the user's expenses, for the screens.
  * @param profiles the user's profile, for the Profile screen.
- * @param drafts saved state that keeps what is typed, and whether Home or the list is shown, when
+ * @param drafts saved state that keeps what is typed, and which main screen is shown, when
  *   Android ends the process. Logout empties it, so the next session also gets nothing that the
  *   screens kept with `rememberSaveable`, such as the open form.
  * @param installedVersion version name of the app, for the Profile screen.
@@ -75,7 +76,7 @@ fun SignedInScreen(
 ) {
     val context = LocalContext.current
     val paymentModes = remember(context) { paymentModeStore(context) }
-    // Where the ViewModels of Home and of the list live.
+    // Where the ViewModels of the main screens live.
     val owner = checkNotNull(LocalViewModelStoreOwner.current)
     SavedForThisSession(drafts) {
         ProfileOver(
@@ -105,6 +106,16 @@ fun SignedInScreen(
                                     displayName = displayName,
                                     expenses = expenses,
                                     onOpen = onOpen,
+                                    onProfile = onProfile,
+                                    bottomBar = bottomBar,
+                                    modifier = modifier,
+                                )
+                            },
+                            analysis = { bottomBar ->
+                                AnalysisRoute(
+                                    displayName = displayName,
+                                    expenses = expenses,
+                                    drafts = drafts,
                                     onProfile = onProfile,
                                     bottomBar = bottomBar,
                                     modifier = modifier,
@@ -222,8 +233,9 @@ private fun ProfileOver(
 }
 
 /**
- * Home and the expense list, switched by the bottom bar. A plain state says which one. The back
- * button on the list goes to Home, unless the list has something of its own to close first.
+ * Home, the expense list and Analysis, switched by the bottom bar. A plain state says which one.
+ * The back button on the list or on Analysis goes to Home, unless that screen has something of its
+ * own to close first.
  *
  * Each keeps its saved state, such as the scroll position, while the other is shown.
  *
@@ -237,6 +249,7 @@ private fun ProfileOver(
  * @param home the first screen. It shows `bottomBar` and calls `showExpenses` to go to the list
  *   with a new filter.
  * @param list the expense list. It shows `bottomBar`.
+ * @param analysis the Analysis screen. It shows `bottomBar`.
  */
 @Composable
 fun MainTabs(
@@ -244,6 +257,7 @@ fun MainTabs(
     onAdd: () -> Unit,
     home: @Composable (bottomBar: @Composable () -> Unit, showExpenses: () -> Unit) -> Unit,
     list: @Composable (bottomBar: @Composable () -> Unit) -> Unit,
+    analysis: @Composable (bottomBar: @Composable () -> Unit) -> Unit,
 ) {
     // Survives a turned phone, the form and the end of the process, and starts at Home after a
     // logout.
@@ -252,7 +266,7 @@ fun MainTabs(
     val kept = rememberSaveableStateHolder()
     val bottomBar: @Composable () -> Unit = { BottomBar(tab, { saved[TAB_KEY] = it }, onAdd) }
     // Before the screens, so that theirs, such as closing the filter screen, come first.
-    BackHandler(enabled = tab == Tab.EXPENSES) { saved[TAB_KEY] = Tab.HOME }
+    BackHandler(enabled = tab != Tab.HOME) { saved[TAB_KEY] = Tab.HOME }
     kept.SaveableStateProvider(tab) {
         when (tab) {
             Tab.HOME -> home(bottomBar) {
@@ -261,6 +275,7 @@ fun MainTabs(
                 saved[TAB_KEY] = Tab.EXPENSES
             }
             Tab.EXPENSES -> list(bottomBar)
+            Tab.ANALYSIS -> analysis(bottomBar)
         }
     }
 }
@@ -275,7 +290,7 @@ fun MainTabs(
  *
  * Throws no exceptions.
  *
- * @param main Home and the list. It calls `onAdd` for a new expense and `onOpen` with the ID of
+ * @param main Home, the list and Analysis. It calls `onAdd` for a new expense and `onOpen` with the ID of
  *   one to edit.
  * @param form the expense form. Its `id` is `null` for a new expense. It calls `onClose` when it
  *   is done.

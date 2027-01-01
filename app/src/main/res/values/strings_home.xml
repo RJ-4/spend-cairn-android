@@ -3,6 +3,7 @@
     <!-- Bottom bar -->
     <string name="nav_home">Home</string>
     <string name="nav_expenses">Expenses</string>
+    <string name="nav_analysis">Analysis</string>
 
     <!-- Home -->
     <string name="home_choose_period">Choose period</string>
