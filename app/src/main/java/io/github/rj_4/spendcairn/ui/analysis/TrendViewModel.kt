@@ -72,15 +72,16 @@ class TrendViewModel(
     fun closeMonths() = mutableState.update { it.copy(choosing = false) }
 
     /**
-     * Shows another month, and closes the panel. The current month is kept as "current", so that
-     * it moves on when a new month starts.
+     * Shows another month, and closes the panel. The latest month that can be chosen is kept as
+     * "current", so that it moves on when a new month starts.
      *
      * Throws no exceptions.
      *
-     * @param month the month, not after the current one.
+     * @param month the month, not after [TrendState.latestMonth].
      */
     fun choose(month: YearMonth) {
-        val chosen = month.takeIf { it.isBefore(YearMonth.from(today())) }
+        val latest = state.value.copy(today = today()).latestMonth
+        val chosen = month.takeIf { it.isBefore(latest) }
         mutableState.update { it.copy(month = chosen, choosing = false) }
         load()
     }

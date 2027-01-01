@@ -24,7 +24,6 @@ import io.github.rj_4.spendcairn.ui.list.DatesScreen
 import io.github.rj_4.spendcairn.ui.list.initialOf
 import io.github.rj_4.spendcairn.ui.list.label
 import java.time.LocalDate
-import java.time.YearMonth
 
 /**
  * The Analysis screen with its tabs, their panels and date picker, connected to its ViewModels.
@@ -83,7 +82,14 @@ internal fun AnalysisRoute(
     if (analysis.choosingView) {
         ChoiceSheet(stringResource(R.string.analysis_view), shared::closeViews) {
             AnalysisView.entries.forEach { view ->
-                Choice(stringResource(view.label), view == analysis.view) { shared.show(view) }
+                Choice(stringResource(view.label), view == analysis.view) {
+                    // The shown tab starts at the top by itself. The others would restore their
+                    // scroll positions whatever the view, so what they saved is dropped.
+                    if (view != analysis.view) {
+                        AnalysisTab.entries.filter { it != analysis.tab }.forEach(kept::removeState)
+                    }
+                    shared.show(view)
+                }
             }
         }
     }
@@ -190,7 +196,7 @@ private fun TrendTab(
     if (state.choosing) {
         MonthSheet(
             selected = state.shownMonth,
-            latest = maxOf(YearMonth.from(state.today), state.shownMonth),
+            latest = state.latestMonth,
             onChosen = viewModel::choose,
             onDismiss = viewModel::closeMonths,
         )

@@ -25,6 +25,20 @@ data class TrendState(
      */
     val shownMonth: YearMonth
         get() = (content as? TrendContent.Loaded)?.trend?.month ?: month ?: YearMonth.from(today)
+
+    /**
+     * The last month that can be chosen: the phone's current month, or the shown one if the server
+     * is already in a later month.
+     */
+    val latestMonth: YearMonth
+        get() = maxOf(YearMonth.from(today), shownMonth)
+
+    /**
+     * The day that the month that is not over runs to: the server's last day when the current
+     * month was asked for, because the server says which day it is, and else the phone's.
+     */
+    val runningDate: LocalDate
+        get() = (content as? TrendContent.Loaded)?.trend?.to?.takeIf { month == null } ?: today
 }
 
 /** The trend, or why there is none to show yet. */
