@@ -152,7 +152,7 @@ private fun Loaded(breakdown: Breakdown, view: AnalysisView, period: ListPeriod)
 }
 
 /**
- * The days of the period and their total, `.ht` in the design. The total goes under the days when
+ * A heading such as the days of the period, and its total, `.ht` in the design. The total goes under it when
  * both do not fit side by side.
  *
  * Throws no exceptions.
@@ -161,7 +161,7 @@ private fun Loaded(breakdown: Breakdown, view: AnalysisView, period: ListPeriod)
  * @param total the server's total.
  */
 @Composable
-private fun Total(title: String, total: BigDecimal) {
+internal fun Total(title: String, total: BigDecimal) {
     val colors = TaxiTheme.colors
     FlowRow(
         horizontalArrangement = Arrangement.SpaceBetween,

@@ -14,6 +14,14 @@ internal val AnalysisView.label: Int
         AnalysisView.TOTAL_PAID -> R.string.list_total_paid
     }
 
+/** The name of a tab, as the app shows it. Throws no exceptions. */
+@get:StringRes
+internal val AnalysisTab.label: Int
+    get() = when (this) {
+        AnalysisTab.BREAKDOWN -> R.string.analysis_breakdown
+        AnalysisTab.TREND -> R.string.analysis_trend
+    }
+
 /**
  * The days of a report's period, as the design writes them: the month once for days of one month.
  *
