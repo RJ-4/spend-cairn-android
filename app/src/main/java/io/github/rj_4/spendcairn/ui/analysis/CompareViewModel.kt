@@ -86,15 +86,16 @@ class CompareViewModel(
     fun closeChoosing() = mutableState.update { it.copy(choosing = CompareChoosing.NOTHING) }
 
     /**
-     * Shows another month, compared with the month before it. The current month is kept as
-     * "current", so that it moves on when a new month starts.
+     * Shows another month, compared with the month before it. The latest month that can be chosen
+     * is kept as "current", so that it moves on when a new month starts.
      *
      * Throws no exceptions.
      *
-     * @param month the month, not after the current one.
+     * @param month the month, not after [CompareState.latestMonth].
      */
     fun choose(month: YearMonth) {
-        val chosen = month.takeIf { it.isBefore(YearMonth.from(today())) }
+        val latest = state.value.copy(today = today()).latestMonth
+        val chosen = month.takeIf { it.isBefore(latest) }
         mutableState.update {
             it.copy(month = chosen, year = null, choosing = CompareChoosing.NOTHING)
         }

@@ -244,7 +244,7 @@ private fun CompareTab(
     if (state.choosing == CompareChoosing.MONTH) {
         MonthSheet(
             selected = state.shownMonth,
-            latest = maxOf(YearMonth.from(state.today), state.shownMonth),
+            latest = state.latestMonth,
             onChosen = viewModel::choose,
             onDismiss = viewModel::closeChoosing,
         )

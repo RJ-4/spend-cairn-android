@@ -134,6 +134,29 @@ class CompareViewModelTest {
     }
 
     /**
+     * When the phone is still in the month before the server's, the phone's month is asked for by
+     * name, and the server's latest one as "current".
+     *
+     * @throws AssertionError if the other is asked for.
+     */
+    @Test
+    fun `ANA-3 the server says which month is the current one`() = runTest {
+        today = LocalDate.of(2026, 11, 30)
+        answer = { month, _ ->
+            ApiResult.Success(madeUpComparison().copy(month = month ?: DECEMBER))
+        }
+        val viewModel = open()
+        assertEquals(DECEMBER, viewModel.state.value.latestMonth)
+
+        viewModel.choose(DECEMBER)
+        advanceUntilIdle()
+        assertEquals(null to null, asked.last())
+        viewModel.choose(NOVEMBER)
+        advanceUntilIdle()
+        assertEquals(NOVEMBER to null, asked.last())
+    }
+
+    /**
      * For January 1900, whose month before the server refuses, the default is never sent, also
      * when the user taps it.
      *

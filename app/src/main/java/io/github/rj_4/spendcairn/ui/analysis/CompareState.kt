@@ -48,6 +48,13 @@ data class CompareState(
     val shownMonth: YearMonth
         get() = answer?.month ?: year?.month ?: month ?: YearMonth.from(today)
 
+    /**
+     * The last month that can be chosen: the phone's current month, or the shown one if the server
+     * is already in a later month.
+     */
+    val latestMonth: YearMonth
+        get() = maxOf(YearMonth.from(today), shownMonth)
+
     /** The month it is compared with. */
     val shownWith: YearMonth
         get() = answer?.with ?: year?.with ?: shownMonth.minusMonths(1)
