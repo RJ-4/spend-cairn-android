@@ -6,13 +6,13 @@ Instructions for coding agents working on `spend-cairn-android`, the Android app
 
 ## Status and layout
 
-The theme, login, the data layer for expenses, Home, which is the first screen after login, the expense list with its search and filters, the expense form, and the Analysis screen with its Breakdown and Trend tabs. A bottom bar switches between Home, the list and Analysis. Its add button opens the form for a new expense, and a tap on a row of the list the form of that expense, which can be edited and deleted there. The avatar opens Profile.
+The theme, login, the data layer for expenses, Home, which is the first screen after login, the expense list with its search and filters, the expense form, and the Analysis screen with its Breakdown, Trend and Compare tabs. A bottom bar switches between Home, the list and Analysis. Its add button opens the form for a new expense, and a tap on a row of the list the form of that expense, which can be edited and deleted there. The avatar opens Profile.
 
 All code is in `app/`, package `io.github.rj_4.spendcairn`:
 
 | Path in `app/src/main/` | Contents |
 |---|---|
-| `java/.../data/` | Retrofit interfaces and repositories, the encrypted token store, Google sign-in, the profile (`ProfileRepository.kt`), the expense models (`Expenses.kt`), the models of the home screen and the reports (`Summary.kt`, `Breakdown.kt`, `Trend.kt`), amounts (`Amounts.kt`), the date in India (`Dates.kt`) and the last used payment mode (`PaymentModeStore.kt`) |
+| `java/.../data/` | Retrofit interfaces and repositories, the encrypted token store, Google sign-in, the profile (`ProfileRepository.kt`), the expense models (`Expenses.kt`), the models of the home screen and the reports (`Summary.kt`, `Breakdown.kt`, `Trend.kt`, `Comparison.kt`), amounts (`Amounts.kt`), the date in India (`Dates.kt`) and the last used payment mode (`PaymentModeStore.kt`) |
 | `java/.../ui/session/` | `SessionViewModel` and `SessionState` (login, logout, the privacy notice and what blocks the app) and their screens |
 | `java/.../ui/signedin/` | What a user who is in sees. `MainTabs` switches between Home, the list and Analysis, with the `BottomBar`, `ExpenseScreens` between them and the expense form, and `ProfileOver` between all of those and Profile. |
 | `java/.../ui/home/` | Home: its stones (`CategoryPile`), the panel of periods (`PeriodSheet`) and `HomeViewModel`. It reuses the list's date picker. Its texts are in `res/values/strings_home.xml`. |

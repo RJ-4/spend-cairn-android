@@ -28,4 +28,24 @@
     <string name="trend_said">%1$s, %2$s</string>
     <string name="trend_said_running">%1$s, %2$s, up to today</string>
     <string name="trend_said_to_come">%1$s, still to come</string>
+
+    <!-- Compare -->
+    <string name="analysis_compare">Compare</string>
+    <string name="compare_with_title">Compare with</string>
+    <string name="compare_change_with">Change what it is compared with</string>
+    <string name="compare_no_earlier_data">No earlier data</string>
+    <string name="compare_category">Category</string>
+    <string name="compare_change">Change</string>
+    <string name="compare_total">Total</string>
+    <!-- %1$s is the other month's total, %2$s the chosen month's. -->
+    <string name="compare_from_to">From %1$s to %2$s</string>
+    <!-- %1$s is a percentage with its sign, such as +37.3%, then the two totals. -->
+    <string name="compare_percentage_from_to">%1$s, from %2$s to %3$s</string>
+    <!-- What TalkBack says: the days compared, the change in words, and the two totals. -->
+    <string name="compare_said_total">%1$s. %2$s, from %3$s to %4$s</string>
+    <!-- What TalkBack says for a line: its name, each month with its amount, and the change. -->
+    <string name="compare_said_line">%1$s. %2$s %3$s, %4$s %5$s, %6$s</string>
+    <string name="compare_said_up">up %1$s</string>
+    <string name="compare_said_down">down %1$s</string>
+    <string name="compare_said_same">no change</string>
 </resources>

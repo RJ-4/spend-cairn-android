@@ -10,6 +10,7 @@ enum class AnalysisView {
 enum class AnalysisTab {
     BREAKDOWN,
     TREND,
+    COMPARE,
 }
 
 /**

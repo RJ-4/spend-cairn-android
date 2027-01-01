@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -28,12 +29,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -41,6 +45,9 @@ import androidx.compose.ui.unit.sp
 import io.github.rj_4.spendcairn.R
 import io.github.rj_4.spendcairn.ui.expense.ProfileButton
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
+
+/** Space on each side of a tab's name. */
+private val TabSpace = 4.dp
 
 /**
  * The frame of the Analysis screen, as the top of `breakdown.png` in the design: the title with
@@ -88,20 +95,57 @@ internal fun AnalysisScreen(
             )
             ProfileButton(initial, onProfile, Modifier.padding(end = 6.dp))
         }
-        FlowRow(Modifier.fillMaxWidth().selectableGroup()) {
-            AnalysisTab.entries.forEach {
-                TabTitle(
-                    text = stringResource(it.label),
-                    selected = it == tab,
-                    onClick = { onTab(it) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
+        Tabs(tab, onTab)
         Box(Modifier.weight(1f).fillMaxWidth()) { content() }
         bottomBar()
     }
 }
+
+/**
+ * The tabs, as many on a line as fit with equal widths without breaking a name. A `FlowRow` with
+ * weights alone is not enough: it wraps by each name's own width, then gives all the same width.
+ *
+ * Throws no exceptions.
+ *
+ * @param tab the shown tab.
+ * @param onTab called when the user taps a tab.
+ */
+@Composable
+private fun Tabs(tab: AnalysisTab, onTab: (AnalysisTab) -> Unit) {
+    val names = AnalysisTab.entries.map { stringResource(it.label) }
+    val measurer = rememberTextMeasurer()
+    val style = tabStyle(selected = true)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val widest = with(LocalDensity.current) {
+            names.maxOf { measurer.measure(it, style, softWrap = false).size.width }.toDp()
+        }
+        val perLine = (names.size downTo 2).firstOrNull { widest + TabSpace * 2 < maxWidth / it } ?: 1
+        FlowRow(Modifier.fillMaxWidth().selectableGroup(), maxItemsInEachRow = perLine) {
+            AnalysisTab.entries.forEachIndexed { index, each ->
+                TabTitle(
+                    text = names[index],
+                    selected = each == tab,
+                    onClick = { onTab(each) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * How the name of a tab is written.
+ *
+ * Throws no exceptions.
+ *
+ * @param selected whether the tab is shown, which makes it bold.
+ * @return the style.
+ */
+@Composable
+private fun tabStyle(selected: Boolean): TextStyle = MaterialTheme.typography.bodyLarge.copy(
+    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+    lineHeight = 1.2.em,
+)
 
 /**
  * One tab of the screen, as `.tabs` in the design. The chosen one is bold and underlined, so that
@@ -120,14 +164,11 @@ private fun TabTitle(text: String, selected: Boolean, onClick: () -> Unit, modif
     Column(modifier.selectable(selected, role = Role.Tab, onClick = onClick)) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 45.dp).padding(horizontal = 4.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 45.dp).padding(horizontal = TabSpace),
         ) {
             Text(
                 text = text,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    lineHeight = 1.2.em,
-                ),
+                style = tabStyle(selected),
                 color = if (selected) colors.ink else colors.mute,
                 textAlign = TextAlign.Center,
             )
@@ -153,6 +194,9 @@ private fun TabTitle(text: String, selected: Boolean, onClick: () -> Unit, modif
  * @param view the shared view.
  * @param onView called when the user taps the view.
  * @param stacked whether the two go under each other, so that large text breaks no word.
+ * @param above a further choice on a line of its own above the two, or `null` for none.
+ * @param onAbove called when the user taps [above].
+ * @param aboveAction what TalkBack says a tap on [above] does.
  */
 @Composable
 internal fun AnalysisBar(
@@ -162,21 +206,25 @@ internal fun AnalysisBar(
     view: AnalysisView,
     onView: () -> Unit,
     stacked: Boolean,
+    above: String? = null,
+    onAbove: () -> Unit = {},
+    aboveAction: String = "",
 ) {
     // The line colour shows through the gaps.
     val bar = Modifier.fillMaxWidth().background(TaxiTheme.colors.line).padding(vertical = 1.dp)
     val gaps = Arrangement.spacedBy(1.dp)
     val second = stringResource(view.label)
     val secondAction = stringResource(R.string.analysis_change_view)
-    if (stacked) {
-        Column(bar, verticalArrangement = gaps) {
+    Column(bar, verticalArrangement = gaps) {
+        if (above != null) BarButton(above, aboveAction, onAbove, Modifier.fillMaxWidth())
+        if (stacked) {
             BarButton(first, firstAction, onFirst, Modifier.fillMaxWidth())
             BarButton(second, secondAction, onView, Modifier.fillMaxWidth())
-        }
-    } else {
-        Row(bar.height(IntrinsicSize.Min), horizontalArrangement = gaps) {
-            BarButton(first, firstAction, onFirst, Modifier.weight(1f).fillMaxHeight())
-            BarButton(second, secondAction, onView, Modifier.weight(1f).fillMaxHeight())
+        } else {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = gaps) {
+                BarButton(first, firstAction, onFirst, Modifier.weight(1f).fillMaxHeight())
+                BarButton(second, secondAction, onView, Modifier.weight(1f).fillMaxHeight())
+            }
         }
     }
 }

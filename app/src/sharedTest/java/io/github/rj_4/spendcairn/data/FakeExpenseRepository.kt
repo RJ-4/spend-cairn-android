@@ -26,6 +26,8 @@ class FakeExpenseRepository : ExpenseRepository {
     var onSummary: suspend (SummaryFilter) -> ApiResult<Summary> = { OFFLINE }
     var onBreakdown: suspend (ReportPeriod) -> ApiResult<Breakdown> = { OFFLINE }
     var onTrend: suspend (YearMonth?) -> ApiResult<Trend> = { OFFLINE }
+    var onComparison: suspend (YearMonth?, YearMonth?) -> ApiResult<Comparison> =
+        { _, _ -> OFFLINE }
 
     /**
      * Gives the test's answer to an add.
@@ -100,6 +102,17 @@ class FakeExpenseRepository : ExpenseRepository {
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      */
     override suspend fun trend(month: YearMonth?) = onTrend(month)
+
+    /**
+     * Gives the test's answer to a comparison.
+     *
+     * @param month which month.
+     * @param with what it is compared with.
+     * @return what [onComparison] gives.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    override suspend fun comparison(month: YearMonth?, with: YearMonth?) =
+        onComparison(month, with)
 }
 
 /**
