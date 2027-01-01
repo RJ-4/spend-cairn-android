@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -43,12 +44,15 @@ import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 
 /**
  * The frame of the Analysis screen, as the top of `breakdown.png` in the design: the title with
- * the avatar, the tabs, the tab's own content and the bottom bar.
+ * the avatar, the tabs, the tab's own content and the bottom bar. Tabs whose names do not fit side
+ * by side go on a further line, so that large text breaks no word.
  *
  * Throws no exceptions.
  *
  * @param initial letter of the user's avatar.
  * @param onProfile called when the user taps the avatar.
+ * @param tab the shown tab.
+ * @param onTab called when the user taps a tab.
  * @param bottomBar the bar under the screen.
  * @param modifier changes the size or place of the screen.
  * @param content what the chosen tab shows.
@@ -57,6 +61,8 @@ import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 internal fun AnalysisScreen(
     initial: String,
     onProfile: () -> Unit,
+    tab: AnalysisTab,
+    onTab: (AnalysisTab) -> Unit,
     bottomBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
@@ -82,14 +88,15 @@ internal fun AnalysisScreen(
             )
             ProfileButton(initial, onProfile, Modifier.padding(end = 6.dp))
         }
-        Row(Modifier.fillMaxWidth().selectableGroup()) {
-            // The only tab until Trend and Compare are built.
-            TabTitle(
-                text = stringResource(R.string.analysis_breakdown),
-                selected = true,
-                onClick = {},
-                modifier = Modifier.weight(1f),
-            )
+        FlowRow(Modifier.fillMaxWidth().selectableGroup()) {
+            AnalysisTab.entries.forEach {
+                TabTitle(
+                    text = stringResource(it.label),
+                    selected = it == tab,
+                    onClick = { onTab(it) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) { content() }
         bottomBar()

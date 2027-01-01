@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.SavedStateHandle
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.BreakdownTotals
@@ -85,6 +86,7 @@ class AnalysisTest {
                     AnalysisRoute(
                         displayName = "Asha",
                         expenses = expenses,
+                        drafts = SavedStateHandle(),
                         onProfile = {},
                         bottomBar = {},
                         today = today,

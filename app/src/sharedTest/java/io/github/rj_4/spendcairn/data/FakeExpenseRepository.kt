@@ -2,6 +2,7 @@ package io.github.rj_4.spendcairn.data
 
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -24,6 +25,7 @@ class FakeExpenseRepository : ExpenseRepository {
     var onList: suspend (ExpenseFilter, ExpensePage?) -> ApiResult<ExpensePage> = { _, _ -> OFFLINE }
     var onSummary: suspend (SummaryFilter) -> ApiResult<Summary> = { OFFLINE }
     var onBreakdown: suspend (ReportPeriod) -> ApiResult<Breakdown> = { OFFLINE }
+    var onTrend: suspend (YearMonth?) -> ApiResult<Trend> = { OFFLINE }
 
     /**
      * Gives the test's answer to an add.
@@ -89,6 +91,15 @@ class FakeExpenseRepository : ExpenseRepository {
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      */
     override suspend fun breakdown(period: ReportPeriod) = onBreakdown(period)
+
+    /**
+     * Gives the test's answer to a trend.
+     *
+     * @param month which month.
+     * @return what [onTrend] gives.
+     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+     */
+    override suspend fun trend(month: YearMonth?) = onTrend(month)
 }
 
 /**

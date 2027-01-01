@@ -11,4 +11,21 @@
     <string name="analysis_none_in_view">No category has an amount in this view.</string>
     <!-- %1$s is the server's percentage, such as 37.3. -->
     <string name="analysis_percentage">%1$s%%</string>
+
+    <!-- Trend -->
+    <string name="analysis_trend">Trend</string>
+    <string name="analysis_change_month">Change month</string>
+    <string name="analysis_month">Month</string>
+    <string name="analysis_previous_year">Previous year</string>
+    <string name="analysis_next_year">Next year</string>
+    <!-- %1$s is a month, such as December. -->
+    <string name="trend_days_title">%1$s, day by day</string>
+    <!-- %1$s is a year. -->
+    <string name="trend_months_title">%1$s, month by month</string>
+    <!-- %1$s is a month, such as December, and %2$s today, such as 23 Dec. -->
+    <string name="trend_runs_to_today">%1$s runs to today, %2$s.</string>
+    <!-- What TalkBack says for a day or a month: its name and its amount. -->
+    <string name="trend_said">%1$s, %2$s</string>
+    <string name="trend_said_running">%1$s, %2$s, up to today</string>
+    <string name="trend_said_to_come">%1$s, still to come</string>
 </resources>

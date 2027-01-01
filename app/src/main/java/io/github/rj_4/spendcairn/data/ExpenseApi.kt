@@ -1,6 +1,7 @@
 package io.github.rj_4.spendcairn.data
 
 import java.time.LocalDate
+import java.time.YearMonth
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -124,4 +125,16 @@ interface ExpenseApi {
         @Query("from") from: LocalDate?,
         @Query("to") to: LocalDate?,
     ): Response<Breakdown>
+
+    /**
+     * Gets the days of a month and the months of its year.
+     *
+     * @param month the month, or `null` for the current one.
+     * @return the whole response, so that errors can be read.
+     * @throws java.io.IOException if the server cannot be reached or does not answer in time.
+     * @throws kotlinx.serialization.SerializationException if a successful answer is not the
+     *   expected JSON.
+     */
+    @GET("api/v1/reports/trend")
+    suspend fun trend(@Query("month") month: YearMonth?): Response<Trend>
 }

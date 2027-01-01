@@ -2,6 +2,7 @@ package io.github.rj_4.spendcairn.data
 
 import java.time.Clock
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeParseException
 import kotlinx.serialization.KSerializer
@@ -52,5 +53,35 @@ internal object DateSerializer : KSerializer<LocalDate> {
         LocalDate.parse(decoder.decodeString())
     } catch (e: DateTimeParseException) {
         throw SerializationException("Not a date", e)
+    }
+}
+
+/** Reads and writes a month of the API, as `yyyy-MM`. */
+internal object MonthSerializer : KSerializer<YearMonth> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("YearMonth", PrimitiveKind.STRING)
+
+    /**
+     * Writes a month.
+     *
+     * Throws no exceptions.
+     *
+     * @param encoder where the text goes.
+     * @param value the month.
+     */
+    override fun serialize(encoder: Encoder, value: YearMonth) =
+        encoder.encodeString(value.toString())
+
+    /**
+     * Reads a month.
+     *
+     * @param decoder where the text comes from.
+     * @return the month.
+     * @throws SerializationException if the text is not a month.
+     */
+    override fun deserialize(decoder: Decoder): YearMonth = try {
+        YearMonth.parse(decoder.decodeString())
+    } catch (e: DateTimeParseException) {
+        throw SerializationException("Not a month", e)
     }
 }

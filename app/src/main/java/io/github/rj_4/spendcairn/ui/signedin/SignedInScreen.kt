@@ -115,6 +115,7 @@ fun SignedInScreen(
                                 AnalysisRoute(
                                     displayName = displayName,
                                     expenses = expenses,
+                                    drafts = drafts,
                                     onProfile = onProfile,
                                     bottomBar = bottomBar,
                                     modifier = modifier,
