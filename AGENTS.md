@@ -6,19 +6,20 @@ Instructions for coding agents working on `spend-cairn-android`, the Android app
 
 ## Status and layout
 
-The theme, login, the data layer for expenses, Home, which is the first screen after login, the expense list with its search and filters, and the expense form. A bottom bar switches between Home and the list. Its add button opens the form for a new expense, and a tap on a row of the list the form of that expense, which can be edited and deleted there. The avatar opens Profile.
+The theme, login, the data layer for expenses, Home, which is the first screen after login, the expense list with its search and filters, the expense form, and the Analysis screen with its Breakdown tab. A bottom bar switches between Home, the list and Analysis. Its add button opens the form for a new expense, and a tap on a row of the list the form of that expense, which can be edited and deleted there. The avatar opens Profile.
 
 All code is in `app/`, package `io.github.rj_4.spendcairn`:
 
 | Path in `app/src/main/` | Contents |
 |---|---|
-| `java/.../data/` | Retrofit interfaces and repositories, the encrypted token store, Google sign-in, the profile (`ProfileRepository.kt`), the expense models (`Expenses.kt`), amounts (`Amounts.kt`), the date in India (`Dates.kt`) and the last used payment mode (`PaymentModeStore.kt`) |
+| `java/.../data/` | Retrofit interfaces and repositories, the encrypted token store, Google sign-in, the profile (`ProfileRepository.kt`), the expense models (`Expenses.kt`), the models of the home screen and the reports (`Summary.kt`, `Breakdown.kt`), amounts (`Amounts.kt`), the date in India (`Dates.kt`) and the last used payment mode (`PaymentModeStore.kt`) |
 | `java/.../ui/session/` | `SessionViewModel` and `SessionState` (login, logout, the privacy notice and what blocks the app) and their screens |
-| `java/.../ui/signedin/` | What a user who is in sees. `MainTabs` switches between Home and the list, with the `BottomBar`, `ExpenseScreens` between them and the expense form, and `ProfileOver` between all of those and Profile. |
+| `java/.../ui/signedin/` | What a user who is in sees. `MainTabs` switches between Home, the list and Analysis, with the `BottomBar`, `ExpenseScreens` between them and the expense form, and `ProfileOver` between all of those and Profile. |
 | `java/.../ui/home/` | Home: its stones (`CategoryPile`), the panel of periods (`PeriodSheet`) and `HomeViewModel`. It reuses the list's date picker. Its texts are in `res/values/strings_home.xml`. |
 | `java/.../ui/list/` | The expense list, its filter screen and date picker, and `ExpenseListViewModel`. Its texts are in `res/values/strings_list.xml`. |
-| `java/.../ui/expense/` | What the expense screens share: names, icons and stone colours of categories and payment modes, the category badge, the top of a screen (`ScreenHeader`), the avatar that opens Profile (`ProfileButton`), what is shown while expenses are not there (`LoadingScreen.kt`), the days of the date pickers (`DayWords.kt`) and what makes them fit a narrow screen (`FitWidth.kt`) |
+| `java/.../ui/expense/` | What the expense screens share: names, icons and stone colours of categories and payment modes, the category badge, the top of a screen (`ScreenHeader`), the avatar that opens Profile (`ProfileButton`), what is shown while expenses are not there (`LoadingScreen.kt`), the panel of choices (`ChoiceSheet`), the days of the date pickers (`DayWords.kt`) and what makes them fit a narrow screen (`FitWidth.kt`) |
 | `java/.../ui/expenseform/` | The form for an expense: what was typed and its rules (`ExpenseDraft`), what it shows (`ExpenseFormState`), and for a new and for a stored expense a ViewModel. `EditExpenseScreen` puts the delete and "changed elsewhere" dialogs over the shared `ExpenseFormScreen`. |
+| `java/.../ui/analysis/` | The Analysis screen: its frame and bar (`AnalysisScreen.kt`), the view that its tabs share (`AnalysisViewModel`), and for each tab a screen and a ViewModel of its own, such as `BreakdownViewModel`. Its texts are in `res/values/strings_analysis.xml`. |
 | `java/.../ui/profile/` | Profile, the screen that changes the display name, the privacy notice from there and the screen that deletes the account, with `ProfileViewModel`. `SessionViewModel` sends the deletion, because it ends the session. Its texts are in `res/values/strings_profile.xml`. |
 | `java/.../ui/theme/` | Taxi colours and fonts |
 | `res/xml/network_security_config.xml` | HTTPS only. `app/src/debug/` replaces it so the test version can reach the PC. |
@@ -76,7 +77,7 @@ Section 9 of the design explains these.
 - **A live region** goes on the text that changes, not on the button around it: Android reports the text's own node as changed.
 - **To reset a remembered value,** such as a scroll position, give it to `rememberSaveable` as an input. `key()` around `rememberScrollState()` crashed Compose when a longer text replaced a shorter one. An input does not reset what a `SaveableStateHolder` restores, so remove that screen's state there (see `MainTabs`).
 - **Unknown fields** in server responses are ignored, so the server can add new ones.
-- **After a save, edit or delete,** reload the home, list and analysis data: load on each value of `ExpenseRepository.changes`.
+- **After a save, edit or delete,** reload the home, list and analysis data: load on each value of `ExpenseRepository.changes`, as Home, the list and `BreakdownViewModel` do.
 - **A new day:** the app can stay in memory for days, so a screen that shows a period or "Today" checks `todayInIndia()` on each resume and loads again when it changed.
 - **The display name** is held by `SessionState.LoggedIn`. Every answer with an account goes through `ProfileRepository.names`, so that the new name shows everywhere at once. Give up a load that is under way before a rename, or its answer brings the old name back.
 - **A write is not cancelled** with the screen that asked for it, and counts as a change when its outcome is unknown, so that the user does not add an expense twice. A call that only lists never raises `changes`, or the list that loads on it would load for ever.
@@ -113,10 +114,10 @@ Section 9 of the design explains these.
 - Composables do not count towards the 80% coverage, because UI tests check them on an emulator. ViewModels, repositories and amount handling do count.
 - The lambdas inside a composable are not left out by the annotation filter. `*Screen.kt` anywhere under `ui/` is left out already. Another file that only holds a screen or a drawing needs its own line under `kover` in `app/build.gradle.kts`, with the reason.
 - To test what scrolls, show the screen in a short `Box` with `consumeWindowInsets`, so that neither the phone's size nor its keyboard decides what is seen (see `AddExpenseTest`).
-- For screenshots of made-up states, use a temporary instrumented test, install both APKs and run it with `adb shell am instrument`. `connectedDebugAndroidTest` uninstalls the app, and the pictures with it.
+- For screenshots of made-up states, use a temporary instrumented test, install both APKs and run it with `adb shell am instrument`. Before `takeScreenshot`, advance `mainClock`, or the picture shows the screen before the last tap. `connectedDebugAndroidTest` uninstalls the app, and the pictures with it.
 - A UI test that changes a screen's state also changes what the app would, such as the number of paragraphs. A crash showed only then.
 - CI runs the UI tests on the managed device `pipeline` (API 34), so they must pass there as well as on your emulator.
-- Right after the emulator had started, the first 57 Compose tests failed with "No compose hierarchies found", and all passed in a second run. Run them again before you look for a fault in the code.
+- Right after the emulator had started, the first 57 Compose tests failed with "No compose hierarchies found", and all passed in a second run. Run them again before you look for a fault in the code. An emulator whose screen is asleep fails them all in the same way: run `adb shell svc power stayon true` and wake it first.
 - UI tests for adding, editing and filtering expenses, and for Home.
 - The app opens on Home. A UI test of the list in the signed-in screens goes there with `openExpenses()`, and finds its title with `listTitle`, because the bar says "Expenses" too (`androidTest/.../ui/Tabs.kt`).
 - The managed device's image draws nothing, so its screenshots are black until `adb shell setprop debug.hwui.drawing_enabled true`.

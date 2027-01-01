@@ -297,6 +297,7 @@ kover {
                 classes("io.github.rj_4.spendcairn.ui.home.CategoryPileKt*")
                 classes("io.github.rj_4.spendcairn.ui.home.PeriodSheetKt*")
                 classes("io.github.rj_4.spendcairn.ui.expense.ProfileButtonKt*")
+                classes("io.github.rj_4.spendcairn.ui.expense.ChoiceSheetKt*")
                 classes("io.github.rj_4.spendcairn.ui.expense.FitWidthKt*")
                 classes("io.github.rj_4.spendcairn.ui.signedin.BottomBarKt*")
                 // The outline of a category badge, a drawing that no unit test can run.
