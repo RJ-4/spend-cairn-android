@@ -65,6 +65,7 @@ Section 9 of the design explains these.
 - **No secrets in the APK.** Anyone can open it and read it. The session token is stored encrypted and left out of phone backups.
 - **API calls** go through `apiClient`, which adds the app version and the token, and `apiCall` or `apiCommand`, which turn errors into `ApiFailure`.
 - **The Google Web client ID** is the Gradle property `spendcairn.googleClientId`, kept with the server's address. It ends up in the APK, but never in Git.
+- **The signing key** is named, with its password, by two properties in the same file (see `README.md`). Never open the key or print the password. Without them the real version is unsigned and `installRelease` does not exist, as in CI.
 - **The server's address** is in `gradle.properties` in the owner's user folder (see `README.md`). Never open or print that file. A build of the real version holds the address, so never print or search its built files. When you build it, also with `check`, pass `"-Pspendcairn.serverUrl=https://server.invalid/"`, which overrides the file.
 - **The privacy notice** is accepted only by a tap: the button of the notice screen, or "Continue with Google" for a user who never accepted one. A notice without a title or text counts as not loaded.
 - **Session failures** (session over, notice required, app too old) reach `SessionViewModel` through `sessionFailures` of `ExpenseRepository` and `ProfileRepository`, so screens do nothing about them. A new repository for signed-in screens must report them too.

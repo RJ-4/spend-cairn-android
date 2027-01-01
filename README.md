@@ -124,7 +124,7 @@ spendcairn.googleClientId=YOUR_WEB_CLIENT_ID.apps.googleusercontent.com
 
 Without the line the app builds, but Google login fails.
 
-Google Cloud also needs one **Android** client ID for each version, with its ID from the table below and the SHA-1 fingerprint of the key that signs it. Both are signed with your PC's debug key for now. You write these two IDs nowhere: Google itself uses them to recognise the app.
+Google Cloud also needs one **Android** client ID for each version, with its ID from the table below and the SHA-1 fingerprint of the key that signs it. The test version is signed with your PC's debug key, and the real version with [the app's signing key](#the-signing-key). You write these two IDs nowhere: Google itself uses them to recognise the app.
 
 | Client in Google Cloud | Type | Where its ID goes |
 |---|---|---|
@@ -144,11 +144,11 @@ Google Cloud also needs one **Android** client ID for each version, with its ID 
 
 Both can be on one phone. An address must end with `/`. Never commit a real server address.
 
-The APKs are in `app/build/outputs/apk/`.
+The APKs are in `app/build/outputs/apk/`. Without [the signing key](#the-signing-key), the real version is `app-release-unsigned.apk`, which no phone installs.
 
 ## Run the real version on your phone
 
-It reaches the server on the internet, over HTTPS only.
+It reaches the server on the internet, over HTTPS only. It needs [the signing key](#the-signing-key).
 
 1. Add this line, with your server's address, to `.gradle\gradle.properties` in your Windows user folder (`%USERPROFILE%`). Create the file if it is missing. Do not use the `gradle.properties` in this folder, which is in Git. The name must be exactly `spendcairn.serverUrl`: `spendcairn.testServerUrl` sets the address of the test version instead.
 
@@ -167,9 +167,45 @@ It reaches the server on the internet, over HTTPS only.
 
 Without the line, the app installs but never reaches a server. If it says **No connection** with the line in place, open `https://YOUR_ADDRESS/actuator/health` in the phone's browser. If that does not show `UP` either, the problem is not in the app.
 
-The APK and the files in `app/build/` hold the address, so do not share them.
+The APK and the files in `app/build/` hold the address. Give the APK only to the people who use the app, and never put it in Git or anywhere public.
 
-Until the app has its own signing key (step 5.6 of the [plan](https://github.com/RJ-4/spend-cairn/blob/main/docs/plan.md)), the real version is signed with your PC's debug key. Uninstall it once before you install the first version signed with the app's own key.
+A phone that has a version signed with another key, such as a debug key, refuses the new one. Uninstall the old app once. Expenses stay on the server, and you log in again.
+
+## The signing key
+
+Android installs a new version over the old one only if both have the same key. **Whoever has the key and its password can make an update that your users' phones accept, and without them no update is possible.** Never put either in Git, a chat or an email. [Decision 0024](https://github.com/RJ-4/spend-cairn/blob/main/docs/decisions/0024-the-app-signing-key.md) says why it is kept this way.
+
+**Create it, once.** In PowerShell on your PC. `keytool` comes with the JDK and asks twice for a password. Use a long one of letters and digits only, because Gradle reads a `\` or a character outside English differently.
+
+```powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.spendcairn"
+keytool -genkeypair -keystore "$env:USERPROFILE\.spendcairn\release.p12" -storetype PKCS12 -alias spendcairn -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=SpendCairn"
+```
+
+**Tell Gradle.** Add these lines to `.gradle\gradle.properties` in your Windows user folder, with `/` in the path:
+
+```properties
+spendcairn.keystoreFile=C:/Users/YOUR_NAME/.spendcairn/release.p12
+spendcairn.keystorePassword=YOUR_PASSWORD
+```
+
+**Back it up.** Keep a copy of `release.p12` and the password in two places that are not this PC. Check each copy: this asks for the password and must show the same SHA-256 fingerprint as the original.
+
+```powershell
+keytool -list -v -keystore "PATH_OF_THE_COPY\release.p12" -alias spendcairn
+```
+
+**Set up the login.** The command above also shows the SHA-1 fingerprint. Give it to the Android client of the real version in Google Cloud (**Google Auth Platform > Clients**).
+
+## Release a new version
+
+In PowerShell in this folder, on your PC:
+
+1. In `app/build.gradle.kts`, add 1 to `versionCode` and raise `versionName`, in a pull request. The server compares `versionName` with its minimum version.
+2. Connect your phone and run `.\gradlew.bat installRelease`. It installs over the previous version.
+3. Open the app. Check that you are still logged in, and that **Profile** shows the new version.
+4. Share `app/build/outputs/apk/release/app-release.apk` with the people who use the app, for example through Google Drive, shared with them only.
+5. Raise the server's minimum version only when old versions must stop ([design 9](https://github.com/RJ-4/spend-cairn/blob/main/docs/technical-design.md#9-android-app)).
 
 ## Tests
 
