@@ -37,19 +37,17 @@ internal fun percentageText(percentage: String): String =
     if (percentage.startsWith("-") || percentage == "0.0") "$percentage%" else "+$percentage%"
 
 /**
- * What the month is compared with, as the bar and the panel write it. The year is left out when it
- * is the month's own.
+ * The name of the month that is compared with, for the bar and the panel. The year is left out
+ * when it is the chosen month's own.
  *
  * Throws no exceptions.
  *
  * @param other the month that is compared with.
  * @param month the chosen month.
- * @return such as `With November` or `With December 2025`.
+ * @return such as `November` or `December 2025`.
  */
-internal fun withText(other: YearMonth, month: YearMonth): String {
-    val format = if (other.year == month.year) MONTH_NAME else MONTH_AND_YEAR
-    return "With ${format.format(other)}"
-}
+internal fun otherMonthText(other: YearMonth, month: YearMonth): String =
+    (if (other.year == month.year) MONTH_NAME else MONTH_AND_YEAR).format(other)
 
 /**
  * The name of a month at the top of its column. It has the year when both columns are the same
@@ -69,8 +67,8 @@ internal fun columnText(month: YearMonth, other: YearMonth): String =
     }
 
 /**
- * The two spans of days that are compared, such as `1-23 Dec compared with 1-23 Nov`. Both have
- * their years when the years differ.
+ * The two spans of days that are compared, such as `1-23 Dec` and `1-23 Nov`. Both have their
+ * years when the years differ.
  *
  * Throws no exceptions.
  *
@@ -78,14 +76,14 @@ internal fun columnText(month: YearMonth, other: YearMonth): String =
  * @param to its last day that counts.
  * @param withFrom first day of the other month that counts.
  * @param withTo its last day that counts.
- * @return the two spans.
+ * @return the span of the chosen month and that of the other one.
  */
-internal fun comparedText(
+internal fun comparedSpans(
     from: LocalDate,
     to: LocalDate,
     withFrom: LocalDate,
     withTo: LocalDate,
-): String {
+): Pair<String, String> {
     val sameYear = from.year == withFrom.year
     val span = { first: LocalDate, last: LocalDate ->
         when {
@@ -94,5 +92,5 @@ internal fun comparedText(
             else -> "${first.dayOfMonth}-${DAY_AND_MONTH.format(last)}"
         }
     }
-    return "${span(from, to)} compared with ${span(withFrom, withTo)}"
+    return span(from, to) to span(withFrom, withTo)
 }

@@ -99,7 +99,7 @@ Section 9 of the design explains these.
 
 ## Design
 
-- `../designs/final/README.md` has the rules for colours, type and shapes, and lists what is not designed yet. The pictures are in `../designs/final/screens/`.
+- `../designs/final/README.md` has the rules for colours, type and shapes, and lists what the pictures do not draw. The pictures are in `../designs/final/screens/`.
 - If a picture and the specification disagree about what the app does, the specification wins.
 - Every screen must work in light and dark mode, with larger text and with TalkBack. Colour is never the only signal (UX-1, UX-2).
 - To compare screenshots with the pictures, give the emulator the design's size of 360 x 800 dp: `adb shell wm size 720x1600` and `adb shell wm density 320`, and `reset` afterwards.

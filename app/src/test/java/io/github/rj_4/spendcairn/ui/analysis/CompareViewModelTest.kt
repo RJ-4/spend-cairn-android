@@ -261,6 +261,76 @@ class CompareViewModelTest {
     }
 
     /**
+     * A change of an expense in a new month moves on as coming back does.
+     *
+     * @throws AssertionError if the old month or its year is asked for.
+     */
+    @Test
+    fun `ANA-3 a change in a new month drops the chosen year`() = runTest {
+        val viewModel = openWithLastDecember()
+
+        today = LocalDate.of(2027, 1, 1)
+        expenses.changes.value++
+        advanceUntilIdle()
+
+        assertEquals(null to null, asked.last())
+        assertEquals(YearMonth.of(2027, 1), viewModel.state.value.shownMonth)
+    }
+
+    /**
+     * So does Retry.
+     *
+     * @throws AssertionError if the old month or its year is asked for.
+     */
+    @Test
+    fun `ANA-3 a retry in a new month drops the chosen year`() = runTest {
+        val viewModel = openWithLastDecember()
+
+        today = LocalDate.of(2027, 1, 1)
+        viewModel.retry()
+        advanceUntilIdle()
+
+        assertEquals(null to null, asked.last())
+        assertEquals(YearMonth.of(2027, 1), viewModel.state.value.shownMonth)
+    }
+
+    /**
+     * A choice made on a screen that still shows the old month is about that month, which from
+     * then on is asked for by name.
+     *
+     * @throws AssertionError if another month is asked for or shown.
+     */
+    @Test
+    fun `ANA-3 a choice after a new month started keeps the shown month`() = runTest {
+        val viewModel = openWithLastDecember()
+
+        today = LocalDate.of(2027, 1, 1)
+        viewModel.compareWith(NOVEMBER)
+        advanceUntilIdle()
+        assertEquals(DECEMBER to null, asked.last())
+        assertEquals(DECEMBER, viewModel.state.value.shownMonth)
+
+        viewModel.compareWith(LAST_DECEMBER)
+        advanceUntilIdle()
+        assertEquals(DECEMBER to LAST_DECEMBER, asked.last())
+    }
+
+    /**
+     * Opens the tab on 31 December and compares the current month with December 2025.
+     *
+     * Throws no exceptions.
+     *
+     * @return the ViewModel.
+     */
+    private fun TestScope.openWithLastDecember(): CompareViewModel {
+        today = LocalDate.of(2026, 12, 31)
+        val viewModel = open()
+        viewModel.compareWith(LAST_DECEMBER)
+        advanceUntilIdle()
+        return viewModel
+    }
+
+    /**
      * An earlier month that was chosen stays, also with its earlier year, in a new month.
      *
      * @throws AssertionError if either is forgotten.

@@ -40,9 +40,9 @@ class CompareWordsTest {
     @Test
     fun `ANA-3 the other month is named`() {
         val december = YearMonth.of(2026, 12)
-        assertEquals("With November", withText(YearMonth.of(2026, 11), december))
-        assertEquals("With December 2025", withText(YearMonth.of(2025, 12), december))
-        assertEquals("With December 2025", withText(YearMonth.of(2025, 12), YearMonth.of(2026, 1)))
+        assertEquals("November", otherMonthText(YearMonth.of(2026, 11), december))
+        assertEquals("December 2025", otherMonthText(YearMonth.of(2025, 12), december))
+        assertEquals("December 2025", otherMonthText(YearMonth.of(2025, 12), YearMonth.of(2026, 1)))
     }
 
     /**
@@ -66,21 +66,21 @@ class CompareWordsTest {
     @Test
     fun `ANA-4 the compared days are written`() {
         assertEquals(
-            "1-31 Mar compared with 1-28 Feb",
+            "1-31 Mar" to "1-28 Feb",
             compared("2026-03-01", "2026-03-31", "2026-02-01", "2026-02-28"),
         )
         assertEquals(
-            "1 Dec compared with 1 Nov",
+            "1 Dec" to "1 Nov",
             compared("2026-12-01", "2026-12-01", "2026-11-01", "2026-11-01"),
         )
         assertEquals(
-            "1-23 Dec 2026 compared with 1-23 Dec 2025",
+            "1-23 Dec 2026" to "1-23 Dec 2025",
             compared("2026-12-01", "2026-12-23", "2025-12-01", "2025-12-23"),
         )
     }
 
     /**
-     * [comparedText] of dates written as text.
+     * [comparedSpans] of dates written as text.
      *
      * Throws no exceptions.
      *
@@ -88,9 +88,9 @@ class CompareWordsTest {
      * @param to last day.
      * @param withFrom first day of the other month.
      * @param withTo its last day.
-     * @return the text.
+     * @return the two spans.
      */
-    private fun compared(from: String, to: String, withFrom: String, withTo: String) = comparedText(
+    private fun compared(from: String, to: String, withFrom: String, withTo: String) = comparedSpans(
         LocalDate.parse(from),
         LocalDate.parse(to),
         LocalDate.parse(withFrom),

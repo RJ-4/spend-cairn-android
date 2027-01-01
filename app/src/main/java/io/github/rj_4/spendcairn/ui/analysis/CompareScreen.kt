@@ -99,7 +99,10 @@ internal fun CompareScreen(
 ) {
     val largeText = LocalDensity.current.fontScale >= LARGE_TEXT
     val month = MONTH_AND_YEAR.format(state.shownMonth)
-    val with = withText(state.shownWith, state.shownMonth)
+    val with = stringResource(
+        R.string.compare_with,
+        otherMonthText(state.shownWith, state.shownMonth),
+    )
     val monthAction = stringResource(R.string.analysis_change_month)
     val withAction = stringResource(R.string.compare_change_with)
     val bar: @Composable () -> Unit = {
@@ -183,12 +186,13 @@ private fun Loaded(comparison: Comparison, view: AnalysisView) {
  */
 @Composable
 private fun Change(comparison: Comparison, totals: ComparisonTotals) {
-    val days = comparedText(
+    val spans = comparedSpans(
         comparison.from,
         comparison.to,
         comparison.withFrom,
         comparison.withTo,
     )
+    val days = stringResource(R.string.compare_days, spans.first, spans.second)
     val was = formatAmount(totals.withTotal)
     val now = formatAmount(totals.total)
     val percentage = totals.percentage

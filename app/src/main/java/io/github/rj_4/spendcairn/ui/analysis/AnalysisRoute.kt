@@ -252,7 +252,8 @@ private fun CompareTab(
     if (state.choosing == CompareChoosing.WITH) {
         ChoiceSheet(stringResource(R.string.compare_with_title), viewModel::closeChoosing) {
             state.choices.forEach { other ->
-                Choice(withText(other, state.shownMonth), other == state.shownWith) {
+                val name = otherMonthText(other, state.shownMonth)
+                Choice(stringResource(R.string.compare_with, name), other == state.shownWith) {
                     viewModel.compareWith(other)
                 }
             }

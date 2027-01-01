@@ -49,19 +49,12 @@ class CompareViewModel(
 
     /**
      * Loads again if the date in India is no longer the one that was asked on, for when the screen
-     * comes back. When the current month is shown and a new one started, it is compared with the
-     * month before again, because the chosen year is of the old month.
+     * comes back.
      *
      * Throws no exceptions.
      */
     fun checkDate() {
-        val now = today()
-        val asked = state.value.today
-        if (now == asked) return
-        if (state.value.month == null && YearMonth.from(now) != YearMonth.from(asked)) {
-            mutableState.update { it.copy(year = null) }
-        }
-        load()
+        if (today() != state.value.today) load()
     }
 
     /**
@@ -104,30 +97,46 @@ class CompareViewModel(
 
     /**
      * Compares the shown month with another one, and closes the panel. The month before is not
-     * sent to the server, which takes it by itself.
+     * sent to the server, which takes it by itself. A shown month that is no longer the current
+     * one, because a new one started, is kept by its name.
      *
      * Throws no exceptions.
      *
      * @param other the month before the shown one, or the same month of an earlier year.
      */
     fun compareWith(other: YearMonth) {
+        val now = today()
         mutableState.update {
             val shown = it.shownMonth
             val year = if (other == shown.minusMonths(1)) null else YearComparison(shown, other)
-            it.copy(year = year, choosing = CompareChoosing.NOTHING)
+            it.copy(
+                today = now,
+                month = it.month ?: shown.takeIf { month -> month.isBefore(YearMonth.from(now)) },
+                year = year,
+                choosing = CompareChoosing.NOTHING,
+            )
         }
         load()
     }
 
     /**
      * Asks for the comparison. Until it arrives nothing old is shown, so that no total is out of
-     * date.
+     * date. When the current month is shown and a new one started, it is compared with the month
+     * before again, because the chosen year is of the old month.
      *
      * Throws no exceptions.
      */
     private fun load() {
         request?.cancel()
-        mutableState.update { it.copy(today = today(), content = CompareContent.Loading) }
+        val now = today()
+        mutableState.update {
+            val newMonth = it.month == null && YearMonth.from(now) != YearMonth.from(it.today)
+            it.copy(
+                today = now,
+                year = if (newMonth) null else it.year,
+                content = CompareContent.Loading,
+            )
+        }
         val month = state.value.year?.month ?: state.value.month
         val with = state.value.year?.with
         request = viewModelScope.launch {

@@ -32,6 +32,10 @@
     <!-- Compare -->
     <string name="analysis_compare">Compare</string>
     <string name="compare_with_title">Compare with</string>
+    <!-- %1$s is a month, such as November or December 2025. -->
+    <string name="compare_with">With %1$s</string>
+    <!-- %1$s and %2$s are days, such as 1-23 Dec and 1-23 Nov. -->
+    <string name="compare_days">%1$s compared with %2$s</string>
     <string name="compare_change_with">Change what it is compared with</string>
     <string name="compare_no_earlier_data">No earlier data</string>
     <string name="compare_category">Category</string>
