@@ -77,6 +77,8 @@ internal fun AnalysisRoute(
             )
             AnalysisTab.TREND ->
                 TrendTab(expenses, analysis.view, shared::openViews, today, frame)
+            AnalysisTab.COMPARE ->
+                CompareTab(expenses, analysis.view, shared::openViews, today, frame)
         }
     }
     if (analysis.choosingView) {
@@ -200,5 +202,61 @@ private fun TrendTab(
             onChosen = viewModel::choose,
             onDismiss = viewModel::closeMonths,
         )
+    }
+}
+
+/**
+ * The Compare tab with its panel of months and its panel of what to compare with.
+ *
+ * Throws no exceptions.
+ *
+ * @param expenses the user's expenses.
+ * @param view the shared view.
+ * @param onChooseView called when the user taps the view.
+ * @param today gives the current date in India.
+ * @param frame the frame of the Analysis screen, around the tab's content.
+ */
+@Composable
+private fun CompareTab(
+    expenses: ExpenseRepository,
+    view: AnalysisView,
+    onChooseView: () -> Unit,
+    today: () -> LocalDate,
+    frame: @Composable (content: @Composable () -> Unit) -> Unit,
+) {
+    val viewModel = viewModel { CompareViewModel(expenses, today) }
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.checkDate() }
+    val scroll = rememberSaveable(state.month, state.year, view, saver = ScrollState.Saver) {
+        ScrollState(0)
+    }
+    frame {
+        CompareScreen(
+            state = state,
+            view = view,
+            scroll = scroll,
+            onChooseMonth = viewModel::openMonths,
+            onChooseWith = viewModel::openWith,
+            onChooseView = onChooseView,
+            onRetry = viewModel::retry,
+        )
+    }
+    if (state.choosing == CompareChoosing.MONTH) {
+        MonthSheet(
+            selected = state.shownMonth,
+            latest = state.latestMonth,
+            onChosen = viewModel::choose,
+            onDismiss = viewModel::closeChoosing,
+        )
+    }
+    if (state.choosing == CompareChoosing.WITH) {
+        ChoiceSheet(stringResource(R.string.compare_with_title), viewModel::closeChoosing) {
+            state.choices.forEach { other ->
+                val name = otherMonthText(other, state.shownMonth)
+                Choice(stringResource(R.string.compare_with, name), other == state.shownWith) {
+                    viewModel.compareWith(other)
+                }
+            }
+        }
     }
 }

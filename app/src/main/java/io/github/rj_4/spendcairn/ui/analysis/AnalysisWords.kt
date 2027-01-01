@@ -20,6 +20,7 @@ internal val AnalysisTab.label: Int
     get() = when (this) {
         AnalysisTab.BREAKDOWN -> R.string.analysis_breakdown
         AnalysisTab.TREND -> R.string.analysis_trend
+        AnalysisTab.COMPARE -> R.string.analysis_compare
     }
 
 /**

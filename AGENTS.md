@@ -6,13 +6,13 @@ Instructions for coding agents working on `spend-cairn-android`, the Android app
 
 ## Status and layout
 
-The theme, login, the data layer for expenses, Home, which is the first screen after login, the expense list with its search and filters, the expense form, and the Analysis screen with its Breakdown and Trend tabs. A bottom bar switches between Home, the list and Analysis. Its add button opens the form for a new expense, and a tap on a row of the list the form of that expense, which can be edited and deleted there. The avatar opens Profile.
+The theme, login, the data layer for expenses, Home, which is the first screen after login, the expense list with its search and filters, the expense form, and the Analysis screen with its Breakdown, Trend and Compare tabs. A bottom bar switches between Home, the list and Analysis. Its add button opens the form for a new expense, and a tap on a row of the list the form of that expense, which can be edited and deleted there. The avatar opens Profile.
 
 All code is in `app/`, package `io.github.rj_4.spendcairn`:
 
 | Path in `app/src/main/` | Contents |
 |---|---|
-| `java/.../data/` | Retrofit interfaces and repositories, the encrypted token store, Google sign-in, the profile (`ProfileRepository.kt`), the expense models (`Expenses.kt`), the models of the home screen and the reports (`Summary.kt`, `Breakdown.kt`, `Trend.kt`), amounts (`Amounts.kt`), the date in India (`Dates.kt`) and the last used payment mode (`PaymentModeStore.kt`) |
+| `java/.../data/` | Retrofit interfaces and repositories, the encrypted token store, Google sign-in, the profile (`ProfileRepository.kt`), the expense models (`Expenses.kt`), the models of the home screen and the reports (`Summary.kt`, `Breakdown.kt`, `Trend.kt`, `Comparison.kt`), amounts (`Amounts.kt`), the date in India (`Dates.kt`) and the last used payment mode (`PaymentModeStore.kt`) |
 | `java/.../ui/session/` | `SessionViewModel` and `SessionState` (login, logout, the privacy notice and what blocks the app) and their screens |
 | `java/.../ui/signedin/` | What a user who is in sees. `MainTabs` switches between Home, the list and Analysis, with the `BottomBar`, `ExpenseScreens` between them and the expense form, and `ProfileOver` between all of those and Profile. |
 | `java/.../ui/home/` | Home: its stones (`CategoryPile`), the panel of periods (`PeriodSheet`) and `HomeViewModel`. It reuses the list's date picker. Its texts are in `res/values/strings_home.xml`. |
@@ -99,11 +99,12 @@ Section 9 of the design explains these.
 
 ## Design
 
-- `../designs/final/README.md` has the rules for colours, type and shapes, and lists what is not designed yet. The pictures are in `../designs/final/screens/`.
+- `../designs/final/README.md` has the rules for colours, type and shapes, and lists what the pictures do not draw. The pictures are in `../designs/final/screens/`.
 - If a picture and the specification disagree about what the app does, the specification wins.
 - Every screen must work in light and dark mode, with larger text and with TalkBack. Colour is never the only signal (UX-1, UX-2).
 - To compare screenshots with the pictures, give the emulator the design's size of 360 x 800 dp: `adb shell wm size 720x1600` and `adb shell wm density 320`, and `reset` afterwards.
 - From font scale 1.3 (`LARGE_TEXT` in `ui/list`), put what stands side by side under each other, or words break in the middle. The form stacks only above 1.5 (`LARGE_TEXT` in `FormParts.kt`): at 2.0, three of its buttons side by side break words.
+- A `FlowRow` with `weight` wraps by each child's own width, then gives them equal ones, which broke the tab names. Set `maxItemsInEachRow` from the widest (see `Tabs` in `AnalysisScreen.kt`).
 - Never give an amount a fixed share of a row, such as `weight`: a number breaks between its digits, also below font scale 1.3 and with crores at 1. Give it the width it needs, with `widthIn` or as `AmountStrip` does, and test that it has one line.
 - Put a label and a value of any length in a `FlowRow` (see `CategoryChoice`): a weighted label broke "Category" into three lines with large text.
 - A line of Compose stays as high as its font when only `lineHeight` is made smaller. Laila is 1.55 em high and the design's lines of it 1.15 to 1.25, so make the space around the text smaller, or use `LineHeightStyle.Mode.Tight` with `Trim.Both` (see `BillField`).

@@ -123,6 +123,39 @@ fun amountToApi(amount: BigDecimal): String {
 fun amountFromApi(text: String): BigDecimal? =
     if (API_AMOUNT.matches(text)) BigDecimal(text) else null
 
+/**
+ * Reads and writes a change between two amounts (ANA-5), which is an amount with a `-` in front if
+ * it went down.
+ */
+internal object SignedAmountSerializer : KSerializer<BigDecimal> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("SignedAmount", PrimitiveKind.STRING)
+
+    /**
+     * Writes a change.
+     *
+     * @param encoder where the text goes.
+     * @param value the change in rupees.
+     * @throws ArithmeticException if it has a part smaller than a paisa.
+     */
+    override fun serialize(encoder: Encoder, value: BigDecimal) =
+        encoder.encodeString(value.setScale(2).toPlainString())
+
+    /**
+     * Reads a change with [amountFromApi], which it may have a `-` in front of.
+     *
+     * @param decoder where the text comes from.
+     * @return the change in rupees.
+     * @throws SerializationException if the value is not a change as text.
+     */
+    override fun deserialize(decoder: Decoder): BigDecimal {
+        val text = decoder.decodeString()
+        val amount = amountFromApi(text.removePrefix("-"))
+            ?: throw SerializationException("Not an amount")
+        return if (text.startsWith("-")) amount.negate() else amount
+    }
+}
+
 /** Reads and writes an amount of the API, which is text and never a JSON number. */
 internal object AmountSerializer : KSerializer<BigDecimal> {
     override val descriptor: SerialDescriptor =

@@ -137,4 +137,20 @@ interface ExpenseApi {
      */
     @GET("api/v1/reports/trend")
     suspend fun trend(@Query("month") month: YearMonth?): Response<Trend>
+
+    /**
+     * Gets a month compared with another one.
+     *
+     * @param month the month, or `null` for the current one.
+     * @param with the month to compare with, or `null` for the month before [month].
+     * @return the whole response, so that errors can be read.
+     * @throws java.io.IOException if the server cannot be reached or does not answer in time.
+     * @throws kotlinx.serialization.SerializationException if a successful answer is not the
+     *   expected JSON.
+     */
+    @GET("api/v1/reports/comparison")
+    suspend fun comparison(
+        @Query("month") month: YearMonth?,
+        @Query("with") with: YearMonth?,
+    ): Response<Comparison>
 }
