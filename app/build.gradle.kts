@@ -47,6 +47,14 @@ fun googleClientId(): String {
     return id
 }
 
+// The app's own signing key, which is on the owner's PC and never in Git (decision 0024 in
+// spend-cairn). The two properties are set together, or neither, as in CI.
+val keystoreFile = providers.gradleProperty("spendcairn.keystoreFile").orNull
+val keystorePassword = providers.gradleProperty("spendcairn.keystorePassword").orNull
+require((keystoreFile == null) == (keystorePassword == null)) {
+    "Set both spendcairn.keystoreFile and spendcairn.keystorePassword, or neither"
+}
+
 android {
     namespace = "io.github.rj_4.spendcairn"
     // The installed SDK platform is 37.0.
@@ -58,10 +66,22 @@ android {
         applicationId = "io.github.rj_4.spendcairn"
         minSdk = 29
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GOOGLE_CLIENT_ID", "\"${googleClientId()}\"")
+    }
+
+    signingConfigs {
+        if (keystoreFile != null) {
+            create("release") {
+                storeFile = file(keystoreFile)
+                storePassword = keystorePassword
+                keyAlias = "spendcairn"
+                // A PKCS12 key store has one password, for the file and for the key in it.
+                keyPassword = keystorePassword
+            }
+        }
     }
 
     buildTypes {
@@ -76,9 +96,9 @@ android {
         release {
             val url = serverUrl("spendcairn.serverUrl", "https://server.invalid/", setOf("https"))
             buildConfigField("String", "SERVER_URL", "\"$url\"")
-            // Signed with the PC's debug key so that it installs on the owner's phone, until step
-            // 5.6 of the plan creates the app's own key. Do not share an APK signed this way.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the key the APK is built unsigned, which no phone installs. It is never
+            // signed with a debug key, so an APK that installs has the app's own key.
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
