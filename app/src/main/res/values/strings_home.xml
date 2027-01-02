@@ -13,24 +13,4 @@
     <string name="home_show_category">Show expenses</string>
     <string name="home_empty_title">No expenses in this period</string>
     <string name="home_empty_text">Add one and it becomes the first stone.</string>
-
-    <!-- Panel of periods. "Current month", "Current year" and "All time" are those of the list's filter. -->
-    <string name="home_current_week">Current week</string>
-    <string name="home_previous_week">Previous week</string>
-    <string name="home_previous_month">Previous month</string>
-    <string name="home_previous_year">Previous year</string>
-    <string name="home_custom_range">Custom date range</string>
-    <!-- The title of a period further back, while its dates are not there. -->
-    <plurals name="home_weeks_ago">
-        <item quantity="one">%d week ago</item>
-        <item quantity="other">%d weeks ago</item>
-    </plurals>
-    <plurals name="home_months_ago">
-        <item quantity="one">%d month ago</item>
-        <item quantity="other">%d months ago</item>
-    </plurals>
-    <plurals name="home_years_ago">
-        <item quantity="one">%d year ago</item>
-        <item quantity="other">%d years ago</item>
-    </plurals>
 </resources>

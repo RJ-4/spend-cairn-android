@@ -32,8 +32,8 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isToggleable
-import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -50,9 +50,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.ViewModelStoreOwner
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.test.espresso.Espresso
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.Category
@@ -78,8 +76,6 @@ import org.junit.Rule
 import org.junit.Test
 import java.math.BigDecimal
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /** The date that the tests take for today, a Wednesday. */
 private val TODAY = LocalDate.of(2026, 12, 23)
@@ -137,7 +133,7 @@ private val API_ANSWER_WITH_DAYS = API_ANSWER.replace(
 )
 
 /**
- * Tests the expense list with its filter screen and date picker, as a user sees them, with a
+ * Tests the expense list with its filter screen and panel of periods, as a user sees them, with a
  * server that answers what the test says.
  */
 class ExpenseListTest {
@@ -189,6 +185,22 @@ class ExpenseListTest {
                 }
             }
         }
+    }
+
+    /**
+     * A page whose days are those of the filter's period, so that the title follows the choice.
+     *
+     * Throws no exceptions.
+     *
+     * @param filter what was asked for.
+     * @param mine "My expenses" of the totals.
+     * @return the page.
+     */
+    private fun pageOf(filter: ExpenseFilter, mine: String = "52423.50"): ExpensePage {
+        val months = if (filter.period == ListPeriod.CURRENT_YEAR) 12L else 1L
+        return madeUpPage(mine = mine).copy(
+            from = filter.from ?: LocalDate.of(2026, 12, 1).minusMonths(filter.back * months),
+        ).let { it.copy(to = filter.to ?: it.from.plusDays(22)) }
     }
 
     /**
@@ -319,45 +331,6 @@ class ExpenseListTest {
 
         rule.onNodeWithText("Yesterday, Wed").assertIsDisplayed()
         assertEquals(2, asked.size)
-    }
-
-    /**
-     * Android can end the app while the date picker is open. The filter screen's choices are gone
-     * then, so the picker is not opened again with the next tap.
-     *
-     * @throws AssertionError if the date picker opens instead of the filter screen.
-     */
-    @Test
-    fun list1_theDatePickerDoesNotOutliveTheFilterScreen() {
-        expenses.onList = { _, _ -> ApiResult.Success(madeUpPage()) }
-        var models = ViewModelStore()
-        val restoration = StateRestorationTester(rule)
-        restoration.setContent {
-            val owner = object : ViewModelStoreOwner {
-                override val viewModelStore = models
-            }
-            CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-                TaxiTheme { ExpenseListRoute(
-                    "Asha",
-                    expenses,
-                    SavedStateHandle(),
-                    {},
-                    {},
-                    {},
-                    today = { TODAY },
-                ) }
-            }
-        }
-        tap("Current month")
-        choose("Custom dates")
-        rule.onNodeWithText("Choose a first and a last day").assertIsDisplayed()
-
-        // The saved state comes back, the ViewModels do not.
-        models = ViewModelStore()
-        restoration.emulateSavedInstanceStateRestore()
-        tap("Current month")
-
-        rule.onNodeWithText("Filter expenses").assertIsDisplayed()
     }
 
     /**
@@ -619,7 +592,7 @@ class ExpenseListTest {
 
     /**
      * Nothing found in a period names it and offers to search all time, and then only to clear
-     * the search. The filter screen says that the search stays.
+     * the search. The categories keep the search.
      *
      * @throws AssertionError if a message or a choice is missing or wrong.
      */
@@ -632,7 +605,7 @@ class ExpenseListTest {
         }
         rule.onNode(hasSetTextAction()).performTextInput("geyser")
         awaitSearch("geyser")
-        rule.onNodeWithText("Nothing in Current month matches “geyser”.").assertIsDisplayed()
+        rule.onNodeWithText("Nothing in December 2026 matches “geyser”.").assertIsDisplayed()
 
         scrollTo("Search all time")
         tap("Search all time")
@@ -640,44 +613,14 @@ class ExpenseListTest {
         rule.onNodeWithText("Nothing in All time matches “geyser”.").assertIsDisplayed()
         rule.onAllNodesWithText("Search all time").assertCountEquals(0)
         assertEquals(ListPeriod.ALL_TIME, asked.last().first.period)
-        tap("All time")
-        assertSummary("All categories,", "matching “geyser”")
+        scrollTo("All categories")
+        tap("All categories")
         tap("Clear")
-        assertSummary("All categories,", "matching “geyser”")
         tap("Show expenses")
+        assertEquals("geyser", asked.last().first.search)
         scrollTo("Clear search")
         rule.onNodeWithText("Clear search").performClick()
         awaitSearch("")
-    }
-
-    /**
-     * The filter screen still shows the search when the categories fill their lines (LIST-6).
-     *
-     * @throws AssertionError if the search is out of sight.
-     */
-    @Test
-    fun list6_manyCategoriesLeaveTheSearchInSight() {
-        show { _, _ -> ApiResult.Success(madeUpPage(madeUpExpense())) }
-        rule.onNode(hasSetTextAction()).performTextInput("geyser")
-        tap("Current month")
-        listOf(
-            "Groceries", "Dining", "Bills & recharges", "Fuel & transport", "Shopping",
-            "Entertainment", "Health", "Insurance", "Education",
-        ).forEach(::choose)
-
-        rule.onNodeWithText("matching “geyser”").assertIsDisplayed()
-    }
-
-    /**
-     * Checks the two texts of the line over "Show expenses".
-     *
-     * @param chosen the categories.
-     * @param search the search.
-     * @throws AssertionError if one is not seen.
-     */
-    private fun assertSummary(chosen: String, search: String) {
-        rule.onNodeWithText(chosen).assertIsDisplayed()
-        rule.onNodeWithText(search).assertIsDisplayed()
     }
 
     /**
@@ -728,51 +671,64 @@ class ExpenseListTest {
     }
 
     /**
-     * The filter offers these six periods, from top to bottom, and the list opens on the current
-     * month (LIST-1).
+     * The panel offers a month, a year, custom dates and all time, and marks the current month,
+     * with which the list opens (LIST-1).
      *
-     * @throws AssertionError if a period is missing, extra or out of order.
+     * @throws AssertionError if a kind is missing, extra or out of order, or another is marked.
      */
     @Test
-    fun list1_offersTheSixPeriodsInOrder() {
+    fun list1_offersMonthYearCustomAndAllTime() {
         show { _, _ -> ApiResult.Success(madeUpPage()) }
 
-        tap("Current month")
+        tap("December 2026")
 
-        val names = listOf(
-            "Current month",
-            "Previous month",
-            "Current year",
-            "Previous year",
-            "All time",
-            "Custom dates",
-        )
-        val radios = rule.onAllNodes(
-            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton),
-        )
-        radios.assertCountEquals(names.size)
-        names.forEachIndexed { index, name -> radios[index].assert(hasText(name)) }
-        rule.onNodeWithText("Current month").assertIsSelected()
-        names.drop(1).forEach { rule.onNodeWithText(it).assertIsNotSelected() }
+        val names = listOf("Month", "Year", "Custom", "All time")
+        val kinds = names.map { rule.onNode(hasText(it) and isSelectable()) }
+        kinds.first().assertIsSelected()
+        kinds.drop(1).forEach { it.assertIsNotSelected() }
+        kinds.map { it.getUnclippedBoundsInRoot().left }.zipWithNext()
+            .forEach { (left, right) -> assertTrue(left < right) }
+        rule.onNodeWithContentDescription("December 2026").assertIsSelected()
+        rule.onNodeWithContentDescription("November 2026").assertIsNotSelected()
         assertEquals(ExpenseFilter(), asked.single().first)
     }
 
     /**
-     * The previous month is asked for by name, so that the server works out its days, and the list
-     * then says which period it shows.
+     * The previous month is asked for as the current one counted back, and the list then says
+     * which month it shows.
      *
      * @throws AssertionError if another filter is asked for.
      */
     @Test
-    fun list1_thePreviousMonthIsAskedFor() {
-        show { _, _ -> ApiResult.Success(madeUpPage()) }
+    fun list1_aChosenMonthIsAskedFor() {
+        show { filter, _ -> ApiResult.Success(pageOf(filter)) }
 
-        tap("Current month")
-        choose("Previous month")
-        tap("Show expenses")
+        tap("December 2026")
+        rule.onNodeWithContentDescription("November 2026").performClick()
 
-        assertEquals(ExpenseFilter(ListPeriod.PREVIOUS_MONTH), asked.last().first)
-        rule.onNodeWithText("Previous month").assertIsDisplayed()
+        assertEquals(ExpenseFilter(back = 1), asked.last().first)
+        rule.onNodeWithText("November 2026").assertIsDisplayed()
+    }
+
+    /**
+     * The arrows step by a month, are named for TalkBack, and the one forward is disabled on the
+     * current month.
+     *
+     * @throws AssertionError if another month is asked for.
+     */
+    @Test
+    fun list1_ux2_theArrowsStepUpToTheCurrentMonth() {
+        show { filter, _ -> ApiResult.Success(pageOf(filter)) }
+        val next = rule.onNodeWithContentDescription("Next period")
+        next.assertIsNotEnabled()
+
+        rule.onNodeWithContentDescription("Previous period").performClick()
+        rule.onNodeWithText("November 2026").assertIsDisplayed()
+        next.performClick()
+
+        rule.onNodeWithText("December 2026").assertIsDisplayed()
+        next.assertIsNotEnabled()
+        assertEquals(listOf(0, 1, 0), asked.map { it.first.back })
     }
 
     /**
@@ -784,24 +740,31 @@ class ExpenseListTest {
     @Test
     fun list2_aPeriodAndCategoriesAreCombined() {
         show { filter, _ ->
-            ApiResult.Success(madeUpPage(mine = if (filter == ExpenseFilter()) "100.00" else "200.00"))
+            ApiResult.Success(
+                pageOf(filter, mine = if (filter == ExpenseFilter()) "100.00" else "200.00"),
+            )
         }
 
+        tap("December 2026")
+        rule.onNode(hasText("Year") and isSelectable()).performClick()
+        rule.onNodeWithContentDescription("2025").performClick()
         tap("All categories")
-        choose("Previous year")
         choose("Dining")
         choose("Health")
         choose("Travel")
         choose("Travel")
-        rule.onNodeWithText("Dining, Health").assertIsDisplayed()
-        assertEquals(1, asked.size)
+        assertEquals(2, asked.size)
         tap("Show expenses")
 
         assertEquals(
-            ExpenseFilter(ListPeriod.LAST_YEAR, setOf(Category.DINING, Category.HEALTH)),
+            ExpenseFilter(
+                ListPeriod.CURRENT_YEAR,
+                setOf(Category.DINING, Category.HEALTH),
+                back = 1,
+            ),
             asked.last().first,
         )
-        rule.onNodeWithText("Previous year").assertIsDisplayed()
+        rule.onNodeWithText("2025").assertIsDisplayed()
         rule.onNodeWithText("2 categories").assertIsDisplayed()
         rule.onNodeWithText("My expenses").assert(hasText("₹200"))
     }
@@ -836,7 +799,6 @@ class ExpenseListTest {
         choose("Dining")
         tap("Show expenses")
         tap("Dining")
-        // The line over "Show expenses" says "Dining" too, so the checkbox is meant here.
         val dining = hasText("Dining") and isToggleable()
         rule.onNode(dining).assertIsOn()
 
@@ -850,71 +812,50 @@ class ExpenseListTest {
     }
 
     /**
-     * Custom dates are chosen with the date picker, shown in words and asked for. The button waits
-     * for both days and says so.
+     * Custom dates are chosen in the panel's calendar and asked for. The button waits for a first
+     * day and says so, and no day after today can be chosen.
      *
      * @throws AssertionError if another filter is asked for.
      */
     @Test
-    fun list1_customDatesAreChosenWithTheDatePicker() {
-        show { _, _ -> ApiResult.Success(madeUpPage()) }
-        // The picker opens on the month of the phone's date.
-        val first = LocalDate.now().withDayOfMonth(1)
+    fun list1_customDatesAreChosenInTheCalendar() {
+        show { filter, _ -> ApiResult.Success(pageOf(filter)) }
+        val first = LocalDate.of(2026, 12, 1)
         val second = first.plusDays(1)
-        val day = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
 
-        tap("Current month")
-        choose("Custom dates")
+        tap("December 2026")
+        rule.onNode(hasText("Custom") and isSelectable()).performClick()
         rule.onNodeWithText("Choose a first and a last day").assertIsNotEnabled()
-        rule.onNodeWithText(day.format(first), substring = true).performClick()
-        rule.onNodeWithText("Choose a first and a last day").assertIsNotEnabled()
-        rule.onNodeWithText("From ${datesText(first, first)}").assertIsDisplayed()
-        rule.onNodeWithText(day.format(second), substring = true).performClick()
-        rule.onNodeWithText(datesText(first, second)).assertIsDisplayed()
-        tap("Use these dates")
-        rule.onNodeWithText("Custom dates").assertIsSelected()
-        rule.onNodeWithText("All categories, ${datesText(first, second)}").assertIsDisplayed()
-        tap("Show expenses")
+        rule.onNodeWithContentDescription("24 December 2026").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("1 December 2026").performScrollTo().performClick()
+        rule.onNodeWithText("Show ${datesText(first, first)}").assertExists()
+        rule.onNodeWithContentDescription("2 December 2026").performScrollTo().performClick()
+        choose("Show ${datesText(first, second)}")
 
         assertEquals(
             ExpenseFilter(ListPeriod.CUSTOM, from = first, to = second),
             asked.last().first,
         )
         rule.onNodeWithText(datesText(first, second)).assertIsDisplayed()
+        rule.onAllNodesWithContentDescription("Previous period").assertCountEquals(0)
     }
 
     /**
-     * The dates can also be typed, with the picker's text fields.
-     *
-     * @throws AssertionError if the fields do not show.
-     */
-    @Test
-    fun list1_customDatesCanAlsoBeTyped() {
-        show { _, _ -> ApiResult.Success(madeUpPage()) }
-        tap("Current month")
-        choose("Custom dates")
-
-        rule.onNodeWithContentDescription("Switch to text input mode").performClick()
-
-        rule.onNodeWithText("Start date", substring = true).assertIsDisplayed()
-        rule.onNodeWithText("End date", substring = true).assertIsDisplayed()
-    }
-
-    /**
-     * Closing the date picker keeps the period that was chosen before.
+     * Closing the panel keeps the period that was chosen before.
      *
      * @throws AssertionError if the period changes.
      */
     @Test
-    fun list1_closingTheDatePickerKeepsThePeriod() {
+    fun list1_closingThePanelKeepsThePeriod() {
         show { _, _ -> ApiResult.Success(madeUpPage()) }
 
-        tap("Current month")
-        choose("Custom dates")
-        rule.onNodeWithContentDescription("Close").performClick()
+        tap("December 2026")
+        rule.onNode(hasText("Custom") and isSelectable()).performClick()
+        Espresso.pressBack()
 
-        rule.onNodeWithText("Current month").assertIsSelected()
-        rule.onNodeWithText("Custom dates").assertIsNotSelected()
+        rule.onNodeWithText("December 2026").assertIsDisplayed()
+        rule.onAllNodesWithText("Choose a first and a last day").assertCountEquals(0)
+        assertEquals(1, asked.size)
     }
 
     /**

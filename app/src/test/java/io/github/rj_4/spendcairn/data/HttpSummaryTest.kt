@@ -56,7 +56,6 @@ class HttpSummaryTest : FakeServerTest() {
     @Test
     fun `HOME-1 each period is asked for in the form of the API`() {
         assertEquals("period=CURRENT_MONTH", urlOf(SummaryFilter()).query)
-        assertEquals("period=WEEK", urlOf(SummaryFilter(SummaryPeriod.WEEK)).query)
         assertEquals("period=ALL_TIME", urlOf(SummaryFilter(SummaryPeriod.ALL_TIME)).query)
         assertEquals(
             "period=CURRENT_MONTH&back=1",

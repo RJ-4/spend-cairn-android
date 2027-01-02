@@ -37,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -57,11 +56,11 @@ import androidx.compose.ui.unit.sp
 import io.github.rj_4.spendcairn.R
 import io.github.rj_4.spendcairn.data.Category
 import io.github.rj_4.spendcairn.data.Summary
-import io.github.rj_4.spendcairn.data.SummaryPeriod
 import io.github.rj_4.spendcairn.data.formatAmount
 import io.github.rj_4.spendcairn.ui.expense.ProfileButton
 import io.github.rj_4.spendcairn.ui.expense.LoadFailed
 import io.github.rj_4.spendcairn.ui.expense.Spinner
+import io.github.rj_4.spendcairn.ui.expense.periodTitle
 import io.github.rj_4.spendcairn.ui.expenseform.Choices
 import io.github.rj_4.spendcairn.ui.list.LARGE_TEXT
 import io.github.rj_4.spendcairn.ui.session.Corners
@@ -174,7 +173,15 @@ private fun PeriodHeader(
                 // As in the design, the arrows stay at their places while the title changes.
                 Modifier.weight(1f, fill = false).widthIn(min = 184.dp)
             }
-            PeriodTitle(periodTitle(state), onChoosePeriod, title)
+            val filter = state.filter
+            val summary = (state.content as? HomeContent.Loaded)?.summary
+            val text = periodTitle(
+                filter.period.kind,
+                filter.back,
+                summary?.from ?: filter.from,
+                summary?.to ?: filter.to,
+            )
+            PeriodTitle(text, onChoosePeriod, title)
             if (arrows) {
                 Arrow(R.drawable.ic_next, R.string.home_next, state.filter.back > 0, onLater)
             }
@@ -192,29 +199,6 @@ private fun PeriodHeader(
             ProfileButton(initial, onProfile, Modifier.padding(end = 6.dp))
         }
     }
-}
-
-/**
- * The title of the period. With the answer it says which days the server took, but "All time" keeps
- * its name. Before that, and after a failure, it names the choice, because the app works out no
- * dates.
- *
- * Throws no exceptions.
- *
- * @param state the period and what the server answered.
- * @return the title.
- */
-@Composable
-private fun periodTitle(state: HomeState): String {
-    val filter = state.filter
-    val summary = (state.content as? HomeContent.Loaded)?.summary
-    summary?.let { periodText(filter.period, it.from, it.to) }?.let { return it }
-    PeriodOption.entries.firstOrNull { it.filter == filter }?.let { return stringResource(it.label) }
-    // Further back than "previous", or the days that the user chose: "All time" is one of the
-    // named options above. SummaryFilter refuses a custom period without both days.
-    val ago = agoText(filter.period)
-        ?: return checkNotNull(periodText(filter.period, filter.from!!, filter.to!!))
-    return pluralStringResource(ago, filter.back, filter.back)
 }
 
 /**

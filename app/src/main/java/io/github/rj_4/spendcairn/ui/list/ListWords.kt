@@ -2,9 +2,13 @@ package io.github.rj_4.spendcairn.ui.list
 
 import androidx.annotation.StringRes
 import io.github.rj_4.spendcairn.R
+import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.ui.expense.DAY_AND_MONTH
+import io.github.rj_4.spendcairn.ui.expense.PeriodChoice
+import io.github.rj_4.spendcairn.ui.expense.PeriodKind
 import io.github.rj_4.spendcairn.ui.expense.WHOLE_DATE
+import io.github.rj_4.spendcairn.ui.expense.back
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -26,6 +30,35 @@ internal val ListPeriod.label: Int
         ListPeriod.ALL_TIME -> R.string.period_all_time
         ListPeriod.CUSTOM -> R.string.period_custom
     }
+
+/** The kind of the panel of periods that a period of the list is. Throws no exceptions. */
+internal val ListPeriod.kind: PeriodKind
+    get() = when (this) {
+        ListPeriod.CURRENT_MONTH, ListPeriod.PREVIOUS_MONTH -> PeriodKind.MONTH
+        ListPeriod.CURRENT_YEAR, ListPeriod.LAST_YEAR -> PeriodKind.YEAR
+        ListPeriod.ALL_TIME -> PeriodKind.ALL_TIME
+        ListPeriod.CUSTOM -> PeriodKind.CUSTOM
+    }
+
+/**
+ * The same filter with another period.
+ *
+ * Throws no exceptions.
+ *
+ * @param choice the period that the user chose.
+ * @param today the current date in India, which a month or year is counted from.
+ * @return the filter, with the same categories and search.
+ */
+internal fun ExpenseFilter.withPeriod(choice: PeriodChoice, today: LocalDate): ExpenseFilter {
+    val period = when (choice) {
+        is PeriodChoice.Month -> ListPeriod.CURRENT_MONTH
+        is PeriodChoice.Year -> ListPeriod.CURRENT_YEAR
+        is PeriodChoice.Custom -> ListPeriod.CUSTOM
+        PeriodChoice.AllTime -> ListPeriod.ALL_TIME
+    }
+    val custom = choice as? PeriodChoice.Custom
+    return ExpenseFilter(period, categories, custom?.from, custom?.to, search, choice.back(today))
+}
 
 /**
  * The month of a day heading. A day of another year says which one.

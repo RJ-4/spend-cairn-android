@@ -9,7 +9,6 @@ import kotlinx.serialization.UseSerializers
 
 /** The periods of the home screen (HOME-1), as `GET /reports/summary` names them. */
 enum class SummaryPeriod {
-    WEEK,
     CURRENT_MONTH,
     CURRENT_YEAR,
 
@@ -22,14 +21,14 @@ enum class SummaryPeriod {
 
     /** Whether there is a period of the same kind before this one. Throws no exceptions. */
     val hasEarlier: Boolean
-        get() = this == WEEK || this == CURRENT_MONTH || this == CURRENT_YEAR
+        get() = this == CURRENT_MONTH || this == CURRENT_YEAR
 }
 
 /**
  * Which period the home screen shows (HOME-1). The server works out its days.
  *
  * @property period the kind of period.
- * @property back how many weeks, months or years before the current one. 0 is the current one.
+ * @property back how many months or years before the current one. 0 is the current one.
  * @property from first day, only with [SummaryPeriod.CUSTOM]. It must not be after [to].
  * @property to last day, only with [SummaryPeriod.CUSTOM].
  * @throws IllegalArgumentException if a custom period lacks a date, another period has one, a
@@ -47,7 +46,7 @@ data class SummaryFilter(
             "A custom period, and only that, has both dates"
         }
         require(back >= 0 && (period.hasEarlier || back == 0)) {
-            "Only a week, a month or a year counts back"
+            "Only a month or a year counts back"
         }
     }
 }

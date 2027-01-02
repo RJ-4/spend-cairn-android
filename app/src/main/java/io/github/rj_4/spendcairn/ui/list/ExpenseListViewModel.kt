@@ -10,6 +10,7 @@ import io.github.rj_4.spendcairn.data.ExpenseRepository
 import io.github.rj_4.spendcairn.data.ExpenseSort
 import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.data.todayInIndia
+import io.github.rj_4.spendcairn.ui.expense.PeriodChoice
 import java.math.BigDecimal
 import java.time.LocalDate
 import kotlinx.coroutines.Job
@@ -30,8 +31,8 @@ private const val LONGEST_SEARCH = 200
 private const val SORT_KEY = "listSort"
 
 /**
- * Holds the expense list, its filter and its order. It loads the first page at the start, again after every
- * change of an expense (EXP-9), and when the screen comes back on another day. It never adds
+ * Holds the expense list, its filter and its order. It loads the first page at the start, again
+ * after every change of an expense (EXP-9), and when the screen comes back on another day. It never adds
  * anything up: the totals, also those of the days, are the server's.
  *
  * Only one request runs at a time. A new first page cancels the one before, so that a late answer
@@ -75,7 +76,7 @@ class ExpenseListViewModel(
 
     /**
      * Loads the list again if the date in India is no longer the one it was asked for on, for when
-     * the screen comes back. Periods such as "Current month" and "Previous year" mean other days then, and
+     * the screen comes back. "Current month" and the other periods that are counted from today mean other days then, and
      * the server works those out.
      *
      * Throws no exceptions.
@@ -189,6 +190,58 @@ class ExpenseListViewModel(
     }
 
     /**
+     * Shows the period that the user chose in the panel, in the same categories and with the same
+     * search (LIST-1). It is counted from today.
+     *
+     * Throws no exceptions.
+     *
+     * @param choice the month, year, days or all time.
+     */
+    internal fun choose(choice: PeriodChoice) {
+        val now = state.value
+        show(now.filter.withPeriod(choice, today()).copy(search = now.typed.trim()))
+    }
+
+    /**
+     * Shows the month or year before the one shown, for the arrow back. "All time" and custom
+     * dates have none.
+     *
+     * Throws no exceptions.
+     */
+    fun earlier() {
+        val filter = state.value.filter
+        if (filter.period.kind.hasArrows) step(filter.copy(back = filter.back + 1))
+    }
+
+    /**
+     * Shows the month or year after the one shown, for the arrow forward. There is none after the
+     * current one.
+     *
+     * Throws no exceptions.
+     */
+    fun later() {
+        val filter = state.value.filter
+        if (filter.back > 0) step(filter.copy(back = filter.back - 1))
+    }
+
+    /**
+     * Shows the period that an arrow leads to. The server counts `back` from today, so after
+     * midnight a step from the shown period could skip one. So on a new day the tap only loads the
+     * shown choice again, and the user steps from what then shows.
+     *
+     * Throws no exceptions.
+     *
+     * @param next the filter one step away.
+     */
+    private fun step(next: ExpenseFilter) {
+        if (today() == state.value.today) {
+            show(next.copy(search = state.value.typed.trim()))
+        } else {
+            load()
+        }
+    }
+
+    /**
      * Opens the filter screen with the filter of the list.
      *
      * Throws no exceptions.
@@ -211,25 +264,11 @@ class ExpenseListViewModel(
         mutableState.update { if (it.draft == null) it else it.copy(draft = draft) }
 
     /**
-     * Opens the date picker over the filter screen. Nothing happens when that is closed.
+     * Closes the filter screen and leaves the list as it was.
      *
      * Throws no exceptions.
      */
-    fun openDates() = mutableState.update { it.copy(choosingDates = it.draft != null) }
-
-    /**
-     * Closes the date picker and goes back to the filter screen.
-     *
-     * Throws no exceptions.
-     */
-    fun closeDates() = mutableState.update { it.copy(choosingDates = false) }
-
-    /**
-     * Closes the filter screen, with its date picker, and leaves the list as it was.
-     *
-     * Throws no exceptions.
-     */
-    fun closeFilter() = mutableState.update { it.copy(draft = null, choosingDates = false) }
+    fun closeFilter() = mutableState.update { it.copy(draft = null) }
 
     /**
      * Shows what the filter screen holds, for "Show expenses". Nothing happens when it is closed.
