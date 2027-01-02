@@ -11,6 +11,7 @@ import io.github.rj_4.spendcairn.data.ExpenseSort
 import io.github.rj_4.spendcairn.data.todayInIndia
 import io.github.rj_4.spendcairn.ui.expense.PeriodChoice
 import io.github.rj_4.spendcairn.ui.expense.back
+import io.github.rj_4.spendcairn.ui.expense.backOn
 import java.time.LocalDate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -29,6 +30,7 @@ private const val LONGEST_SEARCH = 200
 // Keys of what is kept in the saved state.
 private const val PERIOD_KEY = "collectionsPeriod"
 private const val BACK_KEY = "collectionsBack"
+private const val COUNTED_KEY = "collectionsCounted"
 private const val FROM_KEY = "collectionsFrom"
 private const val TO_KEY = "collectionsTo"
 private const val SORT_KEY = "collectionsSort"
@@ -185,7 +187,8 @@ class CollectionsViewModel(
             is PeriodChoice.Month -> error("Collections have no months")
         }
         val custom = choice as? PeriodChoice.Custom
-        show(CollectionFilter(period, choice.back(today()), custom?.from, custom?.to))
+        val day = today()
+        show(CollectionFilter(period, choice.back(day), custom?.from, custom?.to), counted = day)
     }
 
     /**
@@ -236,15 +239,16 @@ class CollectionsViewModel(
      * Throws no exceptions.
      *
      * @param filter which collections. Its search is replaced.
+     * @param counted the day that the filter's `back` is counted from. Without it, it is the day of
+     *   the list that is shown.
      */
-    private fun show(filter: CollectionFilter) {
+    private fun show(filter: CollectionFilter, counted: LocalDate = state.value.today) {
         typing?.cancel()
         saved[PERIOD_KEY] = filter.period
-        saved[BACK_KEY] = filter.back
         saved[FROM_KEY] = filter.from?.toEpochDay()
         saved[TO_KEY] = filter.to?.toEpochDay()
         mutableState.update {
-            it.copy(filter = filter.copy(search = it.typed.trim()))
+            it.copy(today = counted, filter = filter.copy(search = it.typed.trim()))
         }
         load()
     }
@@ -266,7 +270,8 @@ class CollectionsViewModel(
             search = typed.trim(),
         )
         return CollectionsState(
-            today = today(),
+            // The day that the kept `back` is counted from, which load() then moves to today.
+            today = saved.get<Long>(COUNTED_KEY)?.let(LocalDate::ofEpochDay) ?: today(),
             filter = filter,
             typed = typed,
             searching = saved[SEARCHING_KEY] ?: false,
@@ -276,13 +281,24 @@ class CollectionsViewModel(
 
     /**
      * Asks for the list of the current filter and order. Until it arrives nothing old is shown, so
-     * that no amount is out of date.
+     * that no amount is out of date. On a new day, a year chosen by name is
+     * counted again, and what is kept of it with it.
      *
      * Throws no exceptions.
      */
     private fun load() {
         request?.cancel()
-        mutableState.update { it.copy(today = today(), content = CollectionsContent.Loading) }
+        val day = today()
+        mutableState.update {
+            val back = backOn(it.filter.period.kind, it.filter.back, it.today, day)
+            it.copy(
+                today = day,
+                filter = it.filter.copy(back = back),
+                content = CollectionsContent.Loading,
+            )
+        }
+        saved[BACK_KEY] = state.value.filter.back
+        saved[COUNTED_KEY] = day.toEpochDay()
         val filter = state.value.filter
         val sort = state.value.sort
         request = viewModelScope.launch {

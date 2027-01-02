@@ -520,6 +520,76 @@ class ExpenseListViewModelTest {
     }
 
     /**
+     * A month chosen by name stays that month when the month turns, also on the open filter screen.
+     *
+     * @throws AssertionError if another month is asked for.
+     */
+    @Test
+    fun list1_aChosenMonthStaysTheSameOnANewMonth() = runTest {
+        today = LocalDate.of(2026, 12, 31)
+        val viewModel = open()
+        viewModel.choose(PeriodChoice.Month(YearMonth.of(2026, 11)))
+        advanceUntilIdle()
+        viewModel.openFilter()
+
+        today = LocalDate.of(2027, 1, 1)
+        viewModel.checkDate()
+        advanceUntilIdle()
+
+        assertEquals(ExpenseFilter(back = 2) to null, asked.last())
+        assertEquals(ExpenseFilter(back = 2), viewModel.state.value.draft)
+        viewModel.applyFilter()
+        advanceUntilIdle()
+        assertEquals(ExpenseFilter(back = 2) to null, asked.last())
+    }
+
+    /**
+     * A year chosen by name stays that year when the list loads again in the next one, such as
+     * after a save. The current month stays the current one.
+     *
+     * @throws AssertionError if another period is asked for.
+     */
+    @Test
+    fun list1_aChosenYearStaysTheSameOnANewYear() = runTest {
+        today = LocalDate.of(2026, 12, 31)
+        val viewModel = open()
+        viewModel.choose(PeriodChoice.Year(2025))
+        advanceUntilIdle()
+
+        today = LocalDate.of(2027, 1, 1)
+        expenses.changes.value++
+        advanceUntilIdle()
+
+        assertEquals(ExpenseFilter(ListPeriod.CURRENT_YEAR, back = 2) to null, asked.last())
+
+        viewModel.clearFilters()
+        advanceUntilIdle()
+        today = LocalDate.of(2027, 2, 1)
+        viewModel.checkDate()
+        advanceUntilIdle()
+
+        assertEquals(ExpenseFilter() to null, asked.last())
+    }
+
+    /**
+     * A period chosen after midnight, before the list loaded again, is counted from the new day
+     * only once.
+     *
+     * @throws AssertionError if it is counted twice.
+     */
+    @Test
+    fun list1_aPeriodChosenOnANewDayIsCountedOnce() = runTest {
+        today = LocalDate.of(2026, 12, 31)
+        val viewModel = open()
+
+        today = LocalDate.of(2027, 1, 1)
+        viewModel.choose(PeriodChoice.Month(YearMonth.of(2026, 12)))
+        advanceUntilIdle()
+
+        assertEquals(ExpenseFilter(back = 1) to null, asked.last())
+    }
+
+    /**
      * A chosen month or year is asked for as the current one counted back, custom days with their
      * dates and "All time" by its name. Categories and what was typed stay.
      *

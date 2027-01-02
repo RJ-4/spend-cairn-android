@@ -12,6 +12,7 @@ import io.github.rj_4.spendcairn.data.SummaryPeriod
 import io.github.rj_4.spendcairn.data.todayInIndia
 import io.github.rj_4.spendcairn.ui.expense.PeriodChoice
 import io.github.rj_4.spendcairn.ui.expense.back
+import io.github.rj_4.spendcairn.ui.expense.backOn
 import java.time.LocalDate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -92,10 +93,12 @@ class HomeViewModel(
      *
      * Throws no exceptions.
      *
-     * @param filter the period.
+     * @param filter the period, with its `back` counted from today.
      */
     fun choose(filter: SummaryFilter) {
-        mutableState.update { it.copy(filter = filter, choosing = Choosing.NOTHING) }
+        mutableState.update {
+            it.copy(today = today(), filter = filter, choosing = Choosing.NOTHING)
+        }
         load()
     }
 
@@ -192,13 +195,17 @@ class HomeViewModel(
 
     /**
      * Asks for the summary of the period. Until it arrives nothing old is shown, so that no total
-     * is out of date.
+     * is out of date. On a new day, a month or year chosen by name is counted again.
      *
      * Throws no exceptions.
      */
     private fun load() {
         request?.cancel()
-        mutableState.update { it.copy(today = today(), content = HomeContent.Loading) }
+        val day = today()
+        mutableState.update {
+            val back = backOn(it.filter.period.kind, it.filter.back, it.today, day)
+            it.copy(today = day, filter = it.filter.copy(back = back), content = HomeContent.Loading)
+        }
         val filter = state.value.filter
         request = viewModelScope.launch {
             val content = when (val answer = expenses.summary(filter)) {
