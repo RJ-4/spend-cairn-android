@@ -220,7 +220,11 @@ class HttpExpenseRepository(private val api: ExpenseApi) : ExpenseRepository {
         val categories = filter.categories.toList()
         // Left out, it means newest first, which is what an app without the choice asks for.
         val order = sort.takeIf { it != ExpenseSort.NEWEST }
-        return reported(apiCall { api.list(period, from, to, categories, search, cursor, order) })
+        // The further pages name the days, which a count back from today could move.
+        val back = filter.back.takeIf { after == null && it > 0 }
+        return reported(
+            apiCall { api.list(period, from, to, categories, search, cursor, order, back) },
+        )
     }
 
     /**

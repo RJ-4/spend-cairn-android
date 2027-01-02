@@ -242,13 +242,17 @@ data class ExpensePage(
 /**
  * Which expenses the list shows (LIST-1, LIST-2, LIST-6).
  *
- * @property period the period. The server works out its days.
+ * @property period the period. The server works out its days. The list does not use
+ *   [ListPeriod.PREVIOUS_MONTH] and [ListPeriod.LAST_YEAR]: it counts [back] instead.
  * @property categories any of these matches. Empty means all.
  * @property from first day, only with [ListPeriod.CUSTOM]. It must not be after [to].
  * @property to last day, only with [ListPeriod.CUSTOM].
  * @property search words that the description must hold, without spaces around them. Empty means no
  *   search. The server does the matching.
- * @throws IllegalArgumentException if a custom period lacks a date, or another period has one.
+ * @property back how many months or years before the current one, only with
+ *   [ListPeriod.CURRENT_MONTH] and [ListPeriod.CURRENT_YEAR].
+ * @throws IllegalArgumentException if a custom period lacks a date, another period has one, the
+ *   period is one that the list does not use, or [back] counts forward or for another period.
  */
 data class ExpenseFilter(
     val period: ListPeriod = ListPeriod.CURRENT_MONTH,
@@ -256,11 +260,17 @@ data class ExpenseFilter(
     val from: LocalDate? = null,
     val to: LocalDate? = null,
     val search: String = "",
+    val back: Int = 0,
 ) {
     init {
         val custom = period == ListPeriod.CUSTOM
         require((from != null) == custom && (to != null) == custom) {
             "A custom period, and only that, has both dates"
         }
+        require(period != ListPeriod.PREVIOUS_MONTH && period != ListPeriod.LAST_YEAR) {
+            "The list counts back from the current month or year"
+        }
+        val counts = period == ListPeriod.CURRENT_MONTH || period == ListPeriod.CURRENT_YEAR
+        require(back >= 0 && (counts || back == 0)) { "Only a month or a year counts back" }
     }
 }

@@ -295,7 +295,8 @@ kover {
                 // Composables of Home and of the screens' shared parts. Their lambdas are not left
                 // out by the annotation filter, and the UI tests check them.
                 classes("io.github.rj_4.spendcairn.ui.home.CategoryPileKt*")
-                classes("io.github.rj_4.spendcairn.ui.home.PeriodSheetKt*")
+                classes("io.github.rj_4.spendcairn.ui.expense.PeriodBarKt*")
+                classes("io.github.rj_4.spendcairn.ui.expense.PeriodSheetKt*")
                 classes("io.github.rj_4.spendcairn.ui.analysis.MonthSheetKt*")
                 classes("io.github.rj_4.spendcairn.ui.expense.ProfileButtonKt*")
                 classes("io.github.rj_4.spendcairn.ui.expense.ChoiceSheetKt*")

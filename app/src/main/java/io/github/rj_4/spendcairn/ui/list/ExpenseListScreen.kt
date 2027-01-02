@@ -8,12 +8,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -79,6 +77,8 @@ import io.github.rj_4.spendcairn.ui.expense.ProfileButton
 import io.github.rj_4.spendcairn.ui.expense.CategoryBadge
 import io.github.rj_4.spendcairn.ui.expense.DAY_AND_MONTH
 import io.github.rj_4.spendcairn.ui.expense.LoadFailed
+import io.github.rj_4.spendcairn.ui.expense.PeriodBar
+import io.github.rj_4.spendcairn.ui.expense.periodTitle
 import io.github.rj_4.spendcairn.ui.expense.Message
 import io.github.rj_4.spendcairn.ui.expense.Spinner
 import io.github.rj_4.spendcairn.ui.expense.WHOLE_DATE
@@ -104,7 +104,10 @@ private val LOW_SCREEN = 560.dp
  * @param state the filter, the order, what the server answered and the date it was asked for.
  * @param initial letter of the user's avatar.
  * @param position where the list is scrolled to.
- * @param onFilter called when the user taps the period or the categories.
+ * @param onEarlier called when the user taps the arrow back.
+ * @param onLater called when the user taps the arrow forward.
+ * @param onChoosePeriod called when the user taps the period.
+ * @param onFilter called when the user taps the categories.
  * @param onClearFilters called when the user taps "Clear filters".
  * @param onType called with the new text of the search field.
  * @param onSearch called for the keyboard's Search key.
@@ -124,6 +127,9 @@ internal fun ExpenseListScreen(
     state: ExpenseListState,
     initial: String,
     position: LazyListState,
+    onEarlier: () -> Unit,
+    onLater: () -> Unit,
+    onChoosePeriod: () -> Unit,
     onFilter: () -> Unit,
     onClearFilters: () -> Unit,
     onType: (String) -> Unit,
@@ -144,8 +150,22 @@ internal fun ExpenseListScreen(
     // The app draws edge to edge, so the screen makes room for the keyboard itself. The bar stays
     // under the keyboard, where it would otherwise take room from the results.
     val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val focus = LocalFocusManager.current
     val top: @Composable () -> Unit = {
-        FilterBar(state.filter, stacked = largeText, onFilter)
+        val filter = state.filter
+        PeriodBar(
+            title = shownPeriod(filter, content),
+            arrows = filter.period.kind.hasArrows,
+            laterEnabled = filter.back > 0,
+            onEarlier = onEarlier,
+            onLater = onLater,
+            onChoose = {
+                // A search field that kept the cursor would bring the keyboard back.
+                focus.clearFocus()
+                onChoosePeriod()
+            },
+        )
+        CategoriesAndSort(filter, onFilter, state.sort, onSort)
         Totals((content as? ListContent.Loaded)?.latest?.totals)
     }
     Column(
@@ -163,16 +183,15 @@ internal fun ExpenseListScreen(
             Column {
                 // Outside what scrolls: the keyboard can make the screen low, and a field that
                 // moved into the list then would lose the cursor.
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
+                SearchField(
+                    state.typed,
+                    onType,
+                    onSearch,
+                    onClearSearch,
+                    Modifier
                         .fillMaxWidth()
                         .padding(start = 18.dp, end = 18.dp, bottom = 10.dp),
-                ) {
-                    SearchField(state.typed, onType, onSearch, onClearSearch, Modifier.weight(1f))
-                    SortButton(state.sort, onSort)
-                }
+                )
                 if (!topScrolls) top()
                 LazyColumn(state = position, modifier = Modifier.fillMaxSize()) {
                     if (topScrolls) item(key = "top") { Column { top() } }
@@ -185,7 +204,13 @@ internal fun ExpenseListScreen(
                         }
                         is ListContent.Loaded -> if (content.expenses.isEmpty()) {
                             item(key = "empty") {
-                                Empty(state.filter, onClearFilters, onClearSearch, onSearchAllTime)
+                                Empty(
+                                    state.filter,
+                                    shownPeriod(state.filter, content),
+                                    onClearFilters,
+                                    onClearSearch,
+                                    onSearchAllTime,
+                                )
                             }
                         } else {
                             if (state.sort.byAmount) {
@@ -317,35 +342,44 @@ private fun SearchField(
 }
 
 /**
- * What a filter's period is called, or its two days for custom dates.
+ * What the shown period is called: by the days of the server's answer once it is there.
  *
  * Throws no exceptions.
  *
  * @param filter which expenses the list shows.
- * @return the name.
+ * @param content what the server answered.
+ * @return the title.
  */
 @Composable
-private fun periodText(filter: ExpenseFilter): String =
-    if (filter.period == ListPeriod.CUSTOM) {
-        // ExpenseFilter refuses a custom period without both dates.
-        datesText(filter.from!!, filter.to!!)
-    } else {
-        stringResource(filter.period.label)
-    }
+private fun shownPeriod(filter: ExpenseFilter, content: ListContent): String {
+    val answer = (content as? ListContent.Loaded)?.latest
+    return periodTitle(
+        filter.period.kind,
+        filter.back,
+        answer?.from ?: filter.from,
+        answer?.to ?: filter.to,
+    )
+}
 
 /**
- * The period and the categories of the list. Tapping either opens the filter screen.
+ * The row under the period: the categories, which open their filter screen, and the order. The two
+ * go under each other when they do not fit on one line, such as with large text.
  *
  * Throws no exceptions.
  *
  * @param filter which expenses the list shows.
- * @param stacked whether the two go under each other, so that large text breaks no word.
- * @param onFilter called when the user taps one.
+ * @param onFilter called when the user taps the categories.
+ * @param sort the order of the list.
+ * @param onSort called with the order that the user chooses.
  */
 @Composable
-private fun FilterBar(filter: ExpenseFilter, stacked: Boolean, onFilter: () -> Unit) {
-    val line = TaxiTheme.colors.line
-    val period = periodText(filter)
+private fun CategoriesAndSort(
+    filter: ExpenseFilter,
+    onFilter: () -> Unit,
+    sort: ExpenseSort,
+    onSort: (ExpenseSort) -> Unit,
+) {
+    val colors = TaxiTheme.colors
     val categories = when (filter.categories.size) {
         0 -> stringResource(R.string.list_all_categories)
         1 -> stringResource(filter.categories.single().label)
@@ -355,60 +389,41 @@ private fun FilterBar(filter: ExpenseFilter, stacked: Boolean, onFilter: () -> U
             filter.categories.size,
         )
     }
-    // The line colour shows through the gaps.
-    val bar = Modifier.fillMaxWidth().background(line).padding(vertical = 1.dp)
-    val gaps = Arrangement.spacedBy(1.dp)
-    if (stacked) {
-        Column(bar, verticalArrangement = gaps) {
-            FilterButton(period, onFilter, Modifier.fillMaxWidth())
-            FilterButton(categories, onFilter, Modifier.fillMaxWidth())
-        }
-    } else {
-        Row(bar.height(IntrinsicSize.Min), horizontalArrangement = gaps) {
-            FilterButton(period, onFilter, Modifier.weight(1f).fillMaxHeight())
-            FilterButton(categories, onFilter, Modifier.weight(1f).fillMaxHeight())
-        }
-    }
-}
-
-/**
- * One half of the filter bar.
- *
- * Throws no exceptions.
- *
- * @param text what is chosen.
- * @param onClick called when the user taps it.
- * @param modifier changes the size or place of the button.
- */
-@Composable
-private fun FilterButton(text: String, onClick: () -> Unit, modifier: Modifier) {
-    val colors = TaxiTheme.colors
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = modifier
-            .background(colors.soft)
-            .clickable(
-                onClickLabel = stringResource(R.string.list_change_filters),
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .heightIn(min = 48.dp)
-            .padding(start = 18.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+    FlowRow(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = colors.ink,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            painter = painterResource(R.drawable.ic_down),
-            contentDescription = null,
-            tint = colors.ink,
-            modifier = Modifier.size(18.dp),
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier
+                .clickable(
+                    onClickLabel = stringResource(R.string.list_change_filters),
+                    role = Role.Button,
+                    onClick = onFilter,
+                )
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 12.dp),
+        ) {
+            Text(
+                text = categories,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = colors.ink,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Icon(
+                painter = painterResource(R.drawable.ic_down),
+                contentDescription = null,
+                tint = colors.ink,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        SortButton(sort, onSort)
     }
+    HorizontalDivider(color = colors.line)
 }
 
 /**
@@ -758,6 +773,7 @@ private fun More(list: ListContent.Loaded, onLoadMore: () -> Unit, onRetryMore: 
  * Throws no exceptions.
  *
  * @param filter which expenses the list shows.
+ * @param period what the period is called.
  * @param onClearFilters called when the user taps "Clear filters".
  * @param onClearSearch called when the user taps "Clear search".
  * @param onSearchAllTime called when the user taps "Search all time".
@@ -765,6 +781,7 @@ private fun More(list: ListContent.Loaded, onLoadMore: () -> Unit, onRetryMore: 
 @Composable
 private fun Empty(
     filter: ExpenseFilter,
+    period: String,
     onClearFilters: () -> Unit,
     onClearSearch: () -> Unit,
     onSearchAllTime: () -> Unit,
@@ -773,7 +790,7 @@ private fun Empty(
         val allTime = filter.period == ListPeriod.ALL_TIME
         Message(
             title = stringResource(R.string.list_none_title),
-            text = stringResource(R.string.list_search_none_text, periodText(filter), filter.search),
+            text = stringResource(R.string.list_search_none_text, period, filter.search),
             button = if (allTime) null else stringResource(R.string.search_all_time),
             onClick = onSearchAllTime,
             link = stringResource(R.string.search_clear),

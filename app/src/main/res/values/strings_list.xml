@@ -35,8 +35,6 @@
     <string name="search_all_time">Search all time</string>
     <!-- %1$s is the period, %2$s what was searched for. -->
     <string name="list_search_none_text">Nothing in %1$s matches “%2$s”.</string>
-    <!-- %1$s is what is searched for. It follows the categories and dates. -->
-    <string name="filter_summary_search">matching “%1$s”</string>
 
     <!-- Order of the list -->
     <!-- What the sort button is called. %1$s is the current order. -->
@@ -45,9 +43,9 @@
     <string name="sort_oldest">Oldest first</string>
     <string name="sort_amount_high">Highest amount first</string>
     <string name="sort_amount_low">Lowest amount first</string>
+    <string name="sort_title">Sort expenses</string>
 
     <!-- Filter screen -->
-    <string name="filter_title">Filter expenses</string>
     <string name="filter_clear">Clear</string>
     <string name="filter_period">Period</string>
     <string name="filter_categories">Categories</string>
@@ -58,6 +56,26 @@
     <string name="period_previous_year">Previous year</string>
     <string name="period_all_time">All time</string>
     <string name="period_custom">Custom dates</string>
+
+    <!-- The panel of periods, which Home and the list share -->
+    <string name="period_month">Month</string>
+    <string name="period_year">Year</string>
+    <string name="period_kind_custom">Custom</string>
+    <string name="period_previous_calendar_month">Previous month</string>
+    <string name="period_next_calendar_month">Next month</string>
+    <string name="period_first_day">First day</string>
+    <string name="period_last_day">Last day</string>
+    <!-- %1$s is the chosen day or days. -->
+    <string name="period_show_dates">Show %1$s</string>
+    <!-- The title of a period further back, while its dates are not there. -->
+    <plurals name="period_months_ago">
+        <item quantity="one">%d month ago</item>
+        <item quantity="other">%d months ago</item>
+    </plurals>
+    <plurals name="period_years_ago">
+        <item quantity="one">%d year ago</item>
+        <item quantity="other">%d years ago</item>
+    </plurals>
     <string name="dates_none">No days chosen yet</string>
     <!-- %1$s is the first day. -->
     <string name="dates_from">From %1$s</string>

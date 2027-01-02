@@ -298,22 +298,23 @@ class HttpExpenseRepositoryTest : FakeServerTest() {
     }
 
     /**
-     * The previous month, the previous year and "All time" are sent by the server's names, the year
-     * as `LAST_YEAR`.
+     * A month or year is sent as the current one, with `back` for an earlier one, and "All time"
+     * by its name.
      *
      * @throws AssertionError if another value is sent.
      * @throws InterruptedException if interrupted while reading the request.
      */
     @Test
     fun `LIST-1 the periods without dates are sent by the server's names`() {
-        for ((period, sent) in listOf(
-            ListPeriod.PREVIOUS_MONTH to "PREVIOUS_MONTH",
-            ListPeriod.LAST_YEAR to "LAST_YEAR",
-            ListPeriod.ALL_TIME to "ALL_TIME",
+        for ((filter, sent) in listOf(
+            ExpenseFilter() to "period=CURRENT_MONTH",
+            ExpenseFilter(back = 1) to "period=CURRENT_MONTH&back=1",
+            ExpenseFilter(ListPeriod.CURRENT_YEAR, back = 3) to "period=CURRENT_YEAR&back=3",
+            ExpenseFilter(ListPeriod.ALL_TIME) to "period=ALL_TIME",
         )) {
-            val request = requestOf(500, "") { expenses.list(ExpenseFilter(period)) }
+            val request = requestOf(500, "") { expenses.list(filter) }
 
-            assertEquals("period=$sent", request.url.encodedQuery)
+            assertEquals(sent, request.url.encodedQuery)
         }
     }
 

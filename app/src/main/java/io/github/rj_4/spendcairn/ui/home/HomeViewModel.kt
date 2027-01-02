@@ -10,6 +10,8 @@ import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.data.SummaryFilter
 import io.github.rj_4.spendcairn.data.SummaryPeriod
 import io.github.rj_4.spendcairn.data.todayInIndia
+import io.github.rj_4.spendcairn.ui.expense.PeriodChoice
+import io.github.rj_4.spendcairn.ui.expense.back
 import java.time.LocalDate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,14 +81,7 @@ class HomeViewModel(
     fun openPeriods() = mutableState.update { it.copy(choosing = Choosing.PERIOD) }
 
     /**
-     * Opens the date range picker for a custom period.
-     *
-     * Throws no exceptions.
-     */
-    fun openDates() = mutableState.update { it.copy(choosing = Choosing.DATES) }
-
-    /**
-     * Closes the panel or the date picker, and leaves the period as it was.
+     * Closes the panel, and leaves the period as it was.
      *
      * Throws no exceptions.
      */
@@ -105,18 +100,27 @@ class HomeViewModel(
     }
 
     /**
-     * Shows the days that the user chose in the date picker.
+     * Shows the period that the user chose in the panel. It is counted from today.
      *
      * Throws no exceptions.
      *
-     * @param from first day.
-     * @param to last day, not before [from].
+     * @param choice the month, year, days or all time.
      */
-    fun chooseDates(from: LocalDate, to: LocalDate) =
-        choose(SummaryFilter(SummaryPeriod.CUSTOM, from = from, to = to))
+    internal fun choose(choice: PeriodChoice) {
+        val back = choice.back(today())
+        choose(
+            when (choice) {
+                is PeriodChoice.Month -> SummaryFilter(SummaryPeriod.CURRENT_MONTH, back)
+                is PeriodChoice.Year -> SummaryFilter(SummaryPeriod.CURRENT_YEAR, back)
+                is PeriodChoice.Custom ->
+                    SummaryFilter(SummaryPeriod.CUSTOM, from = choice.from, to = choice.to)
+                PeriodChoice.AllTime -> SummaryFilter(SummaryPeriod.ALL_TIME)
+            },
+        )
+    }
 
     /**
-     * Shows the week, month or year before the one shown, for the arrow back. "All time" and a
+     * Shows the month or year before the one shown, for the arrow back. "All time" and a
      * custom period have none. On another day than the one that was asked on, it only loads again (see [step]).
      *
      * Throws no exceptions.
@@ -127,7 +131,7 @@ class HomeViewModel(
     }
 
     /**
-     * Shows the week, month or year after the one shown, for the arrow forward. There is none
+     * Shows the month or year after the one shown, for the arrow forward. There is none
      * after the current one. On another day than the one that was asked on, it only loads again
      * (see [step]).
      *
@@ -140,7 +144,7 @@ class HomeViewModel(
 
     /**
      * Shows the period that an arrow leads to. The server counts `back` from today, so after
-     * midnight at the end of a week, month or year, one step from the shown period could show the
+     * midnight at the end of a month or year, one step from the shown period could show the
      * same days again, or skip some. So on a new day the tap only loads the shown choice again,
      * and the user steps from what then shows.
      *
@@ -153,11 +157,11 @@ class HomeViewModel(
     }
 
     /**
-     * The filter that makes the expense list show what a stone stands for: the same days and that
-     * category (HOME-5). The list has its own "All time", current month and current year. Every
-     * other period, and also the current month and year after midnight, goes to it as the days of
-     * the answer, so that its totals are of the days that Home shows. "All time" stays "All time"
-     * also then, and takes in the new day.
+     * The filter that makes the expense list show what a stone stands for: the same period and that
+     * category (HOME-5). The list has the same months, years, custom dates and "All time". After
+     * midnight a month or year that is counted from today may be another one than Home still
+     * shows, so it goes to the list as the days of the answer. "All time" stays "All time" also
+     * then, and takes in the new day.
      *
      * Throws no exceptions.
      *
@@ -167,18 +171,23 @@ class HomeViewModel(
     fun listFilter(category: Category): ExpenseFilter? {
         val now = state.value
         val summary = (now.content as? HomeContent.Loaded)?.summary ?: return null
-        val current = now.filter.back == 0 && today() == now.today
+        val sameDay = today() == now.today
+        val categories = setOf(category)
         val named = when (now.filter.period) {
-            SummaryPeriod.ALL_TIME -> ListPeriod.ALL_TIME
-            SummaryPeriod.CURRENT_MONTH -> ListPeriod.CURRENT_MONTH.takeIf { current }
-            SummaryPeriod.CURRENT_YEAR -> ListPeriod.CURRENT_YEAR.takeIf { current }
-            SummaryPeriod.WEEK, SummaryPeriod.CUSTOM -> null
+            SummaryPeriod.ALL_TIME -> ExpenseFilter(ListPeriod.ALL_TIME, categories)
+            SummaryPeriod.CURRENT_MONTH -> ExpenseFilter(
+                ListPeriod.CURRENT_MONTH,
+                categories,
+                back = now.filter.back,
+            ).takeIf { sameDay }
+            SummaryPeriod.CURRENT_YEAR -> ExpenseFilter(
+                ListPeriod.CURRENT_YEAR,
+                categories,
+                back = now.filter.back,
+            ).takeIf { sameDay }
+            SummaryPeriod.CUSTOM -> null
         }
-        return if (named != null) {
-            ExpenseFilter(named, setOf(category))
-        } else {
-            ExpenseFilter(ListPeriod.CUSTOM, setOf(category), summary.from, summary.to)
-        }
+        return named ?: ExpenseFilter(ListPeriod.CUSTOM, categories, summary.from, summary.to)
     }
 
     /**

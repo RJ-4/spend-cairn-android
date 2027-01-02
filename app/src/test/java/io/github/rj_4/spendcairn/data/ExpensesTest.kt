@@ -129,8 +129,28 @@ class ExpensesTest {
             { ExpenseFilter(ListPeriod.CUSTOM) },
             { ExpenseFilter(ListPeriod.CUSTOM, from = day) },
             { ExpenseFilter(ListPeriod.CUSTOM, to = day) },
-            { ExpenseFilter(ListPeriod.PREVIOUS_MONTH, from = day) },
-            { ExpenseFilter(ListPeriod.PREVIOUS_MONTH, to = day) },
+            { ExpenseFilter(ListPeriod.CURRENT_MONTH, from = day) },
+            { ExpenseFilter(ListPeriod.CURRENT_MONTH, to = day) },
+        )) {
+            assertThrows(IllegalArgumentException::class.java) { wrong() }
+        }
+    }
+
+    /**
+     * Only a month or year counts back, never forward, and the list asks for no "previous"
+     * period by name.
+     *
+     * @throws AssertionError if a wrong filter can be made.
+     */
+    @Test
+    fun `LIST-1 only a month or a year counts back`() {
+        ExpenseFilter(back = 2)
+        ExpenseFilter(ListPeriod.CURRENT_YEAR, back = 2)
+        for (wrong in listOf<() -> Unit>(
+            { ExpenseFilter(back = -1) },
+            { ExpenseFilter(ListPeriod.ALL_TIME, back = 1) },
+            { ExpenseFilter(ListPeriod.PREVIOUS_MONTH) },
+            { ExpenseFilter(ListPeriod.LAST_YEAR) },
         )) {
             assertThrows(IllegalArgumentException::class.java) { wrong() }
         }

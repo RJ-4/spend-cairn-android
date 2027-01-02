@@ -46,6 +46,7 @@ import io.github.rj_4.spendcairn.data.SummaryFilter
 import io.github.rj_4.spendcairn.data.madeUpExpense
 import io.github.rj_4.spendcairn.data.madeUpPage
 import io.github.rj_4.spendcairn.data.madeUpSummary
+import io.github.rj_4.spendcairn.data.todayInIndia
 import io.github.rj_4.spendcairn.ui.WithoutKeyboard
 import io.github.rj_4.spendcairn.ui.listTitle
 import io.github.rj_4.spendcairn.ui.openExpenses
@@ -488,10 +489,11 @@ class SessionRouteTest {
         }
         rule.setContent(screens)
         openList()
-        tap("Current month")
-        waitFor("Show expenses")
-        rule.onNodeWithText("Current year").performScrollTo().performClick()
-        tap("Show expenses")
+        val year = todayInIndia().year.toString()
+        // The stored expenses answer with December 2026 for every period.
+        tap("December 2026")
+        rule.onNode(hasText("Year") and isSelectable()).performClick()
+        rule.onNodeWithContentDescription(year).performClick()
         openForm()
         rule.onNodeWithText("Description").performTextInput("Made-up auto ride")
         rule.waitForIdle()
@@ -502,7 +504,6 @@ class SessionRouteTest {
         rule.onNodeWithText("Description").assertTextContains("Made-up auto ride")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
 
-        rule.onNodeWithText("Current year").assertIsDisplayed()
         rule.onNodeWithText("Made-up lunch").assertIsDisplayed()
         rule.onNodeWithText("Save expense").assertDoesNotExist()
         assertEquals(listOf(ListPeriod.CURRENT_MONTH, ListPeriod.CURRENT_YEAR), asked)

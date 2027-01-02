@@ -17,9 +17,6 @@ enum class Choosing {
 
     /** The panel of periods. */
     PERIOD,
-
-    /** The date range picker of a custom period. */
-    DATES,
 }
 
 /**
