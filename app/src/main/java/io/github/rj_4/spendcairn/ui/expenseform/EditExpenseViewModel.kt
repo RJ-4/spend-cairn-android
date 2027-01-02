@@ -219,12 +219,14 @@ class EditExpenseViewModel(
     }
 
     /**
-     * Asks whether to delete the expense (EXP-8).
+     * Asks whether to delete the expense (EXP-8). Nothing happens while a new collection is being
+     * created: its tick would be dropped while the question is open (COL-12).
      *
      * Throws no exceptions.
      */
     fun askToDelete() {
         val open = idle() ?: return
+        if (picker.state.creating) return
         state = open.copy(dialog = EditDialog.ConfirmDelete())
     }
 
