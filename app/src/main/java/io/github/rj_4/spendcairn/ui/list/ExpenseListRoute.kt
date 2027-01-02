@@ -34,6 +34,7 @@ import java.time.LocalDate
  * @param bottomBar the bar under the list. The filter screen has none.
  * @param modifier changes the size or place of the screen.
  * @param today gives the current date in India. Tests replace it.
+ * @param onShowCollections called when the user taps the Collections tab.
  */
 @Composable
 fun ExpenseListRoute(
@@ -45,6 +46,7 @@ fun ExpenseListRoute(
     bottomBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     today: () -> LocalDate = { todayInIndia() },
+    onShowCollections: () -> Unit = {},
 ) {
     val viewModel = viewModel { ExpenseListViewModel(expenses, drafts, today = today) }
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -72,6 +74,7 @@ fun ExpenseListRoute(
         state = state,
         initial = initialOf(displayName),
         position = position,
+        onShowCollections = onShowCollections,
         onEarlier = viewModel::earlier,
         onLater = viewModel::later,
         onChoosePeriod = { choosingPeriod = true },

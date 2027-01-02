@@ -73,12 +73,20 @@ internal enum class Tab(
  *
  * @param selected the screen that is shown.
  * @param onSelect called with the screen that the user taps.
+ * @param addsCollection whether the add button adds a collection, not an expense (COL-4).
  * @param onAdd called when the user taps the add button.
  */
 @Composable
-internal fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, onAdd: () -> Unit) {
+internal fun BottomBar(
+    selected: Tab,
+    onSelect: (Tab) -> Unit,
+    addsCollection: Boolean = false,
+    onAdd: () -> Unit,
+) {
     val colors = TaxiTheme.colors
-    val add = stringResource(R.string.add_expense)
+    val add = stringResource(
+        if (addsCollection) R.string.collections_new else R.string.add_expense,
+    )
     Column(Modifier.fillMaxWidth().background(colors.sf)) {
         HorizontalDivider(color = colors.line)
         Row(

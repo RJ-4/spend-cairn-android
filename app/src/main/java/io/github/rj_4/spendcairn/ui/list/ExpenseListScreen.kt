@@ -63,13 +63,13 @@ import io.github.rj_4.spendcairn.data.ExpenseSort
 import io.github.rj_4.spendcairn.data.ExpenseTotals
 import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.data.formatAmount
-import io.github.rj_4.spendcairn.ui.expense.ProfileButton
 import io.github.rj_4.spendcairn.ui.expense.CategoryBadge
+import io.github.rj_4.spendcairn.ui.expense.ExpensesTab
+import io.github.rj_4.spendcairn.ui.expense.ExpensesTitle
 import io.github.rj_4.spendcairn.ui.expense.DAY_AND_MONTH
 import io.github.rj_4.spendcairn.ui.expense.LoadFailed
 import io.github.rj_4.spendcairn.ui.expense.PeriodBar
 import io.github.rj_4.spendcairn.ui.expense.SearchBox
-import io.github.rj_4.spendcairn.ui.expense.SearchButton
 import io.github.rj_4.spendcairn.ui.expense.periodTitle
 import io.github.rj_4.spendcairn.ui.expense.Message
 import io.github.rj_4.spendcairn.ui.expense.Spinner
@@ -96,6 +96,7 @@ private val LOW_SCREEN = 560.dp
  * @param state the filter, the order, what the server answered and the date it was asked for.
  * @param initial letter of the user's avatar.
  * @param position where the list is scrolled to.
+ * @param onShowCollections called when the user taps the Collections tab.
  * @param onEarlier called when the user taps the arrow back.
  * @param onLater called when the user taps the arrow forward.
  * @param onChoosePeriod called when the user taps the period.
@@ -121,6 +122,7 @@ internal fun ExpenseListScreen(
     state: ExpenseListState,
     initial: String,
     position: LazyListState,
+    onShowCollections: () -> Unit,
     onEarlier: () -> Unit,
     onLater: () -> Unit,
     onChoosePeriod: () -> Unit,
@@ -190,10 +192,17 @@ internal fun ExpenseListScreen(
                 },
             )
         } else {
-            Header(initial, onProfile, onSearch = {
-                opening = true
-                onOpenSearch()
-            })
+            ExpensesTitle(
+                shown = ExpensesTab.EXPENSES,
+                onShow = { onShowCollections() },
+                searchName = stringResource(R.string.search_hint),
+                onSearch = {
+                    opening = true
+                    onOpenSearch()
+                },
+                initial = initial,
+                onProfile = onProfile,
+            )
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val topScrolls = largeText || maxHeight < LOW_SCREEN
@@ -233,32 +242,6 @@ internal fun ExpenseListScreen(
             }
         }
         if (!keyboardOpen) bottomBar()
-    }
-}
-
-/**
- * The title of the screen, the search icon, and the avatar that opens Profile.
- *
- * Throws no exceptions.
- *
- * @param initial letter of the avatar.
- * @param onProfile called when the user taps the avatar.
- * @param onSearch called when the user taps the search icon.
- */
-@Composable
-private fun Header(initial: String, onProfile: () -> Unit, onSearch: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.list_title),
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, lineHeight = 1.2.em),
-            color = TaxiTheme.colors.ink,
-            modifier = Modifier.weight(1f).padding(start = 12.dp).semantics { heading() },
-        )
-        SearchButton(stringResource(R.string.search_hint), onSearch)
-        ProfileButton(initial, onProfile, Modifier.padding(end = 6.dp))
     }
 }
 

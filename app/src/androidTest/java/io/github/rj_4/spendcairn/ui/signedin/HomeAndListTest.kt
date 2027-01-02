@@ -9,14 +9,19 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -40,6 +45,7 @@ import io.github.rj_4.spendcairn.data.madeUpExpense
 import io.github.rj_4.spendcairn.data.madeUpPage
 import io.github.rj_4.spendcairn.data.madeUpSummary
 import io.github.rj_4.spendcairn.ui.WithoutKeyboard
+import io.github.rj_4.spendcairn.ui.expense.EXPENSES_TABS_TAG
 import io.github.rj_4.spendcairn.ui.listTitle
 import io.github.rj_4.spendcairn.ui.noDeletion
 import io.github.rj_4.spendcairn.ui.openExpenses
@@ -128,6 +134,38 @@ class HomeAndListTest {
     }
 
     /**
+     * The Expenses page has two tabs. On the collections the add button adds a collection, the
+     * chosen tab stays over a visit to Home, and a stone of Home goes to the list.
+     *
+     * @throws AssertionError if the button or the tab is wrong.
+     */
+    @Test
+    fun col4_theCollectionsTabChangesTheAddButton() {
+        rule.setContent(screen)
+        rule.openExpenses()
+
+        rule.onNodeWithText("Collections").performClick()
+
+        rule.onNode(hasText("Collections") and isHeading()).assertIsSelected()
+        rule.onNodeWithContentDescription("New collection").performClick()
+        rule.onAllNodesWithText("Save expense").assertCountEquals(0)
+        rule.onAllNodesWithContentDescription("Add expense").assertCountEquals(0)
+        rule.onNode(tab("Home")).performClick()
+        rule.onNodeWithContentDescription("Add expense").assertIsDisplayed()
+        rule.openExpenses()
+        rule.onNodeWithContentDescription("New collection").assertIsDisplayed()
+
+        rule.onNode(hasText("Expenses") and hasAnyAncestor(hasTestTag(EXPENSES_TABS_TAG)))
+            .performClick()
+        rule.onNode(listTitle).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Add expense").assertIsDisplayed()
+        rule.onNodeWithText("Collections").performClick()
+        rule.onNode(tab("Home")).performClick()
+        tapStone("Groceries")
+        rule.onNode(listTitle).assertIsDisplayed()
+    }
+
+    /**
      * The bar goes to Analysis, and Back from there to Home.
      *
      * @throws AssertionError if another screen shows.
@@ -184,7 +222,7 @@ class HomeAndListTest {
                 LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f),
             ) {
                 TaxiTheme {
-                    Box(Modifier.requiredWidth(320.dp)) { BottomBar(Tab.EXPENSES, {}, {}) }
+                    Box(Modifier.requiredWidth(320.dp)) { BottomBar(Tab.EXPENSES, {}) {} }
                 }
             }
         }

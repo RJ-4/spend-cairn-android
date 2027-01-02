@@ -300,6 +300,7 @@ kover {
                 classes("io.github.rj_4.spendcairn.ui.analysis.MonthSheetKt*")
                 classes("io.github.rj_4.spendcairn.ui.expense.ProfileButtonKt*")
                 classes("io.github.rj_4.spendcairn.ui.expense.SearchBoxKt*")
+                classes("io.github.rj_4.spendcairn.ui.expense.ExpensesTitleKt*")
                 classes("io.github.rj_4.spendcairn.ui.expense.ChoiceSheetKt*")
                 classes("io.github.rj_4.spendcairn.ui.expense.FitWidthKt*")
                 classes("io.github.rj_4.spendcairn.ui.signedin.BottomBarKt*")
