@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.rj_4.spendcairn.R
 import io.github.rj_4.spendcairn.data.Category
+import io.github.rj_4.spendcairn.data.ExpenseTotals
 import io.github.rj_4.spendcairn.data.Summary
 import io.github.rj_4.spendcairn.data.formatAmount
 import io.github.rj_4.spendcairn.ui.expense.ProfileButton
@@ -120,7 +121,7 @@ internal fun HomeScreen(
                 is HomeContent.Failed -> LoadFailed(content.failure, onRetry)
                 is HomeContent.Loaded -> {
                     val summary = content.summary
-                    Totals(summary, state.view)
+                    Totals(summary.totals, state.view)
                     if (summary.hasExpenses) {
                         Views(state.view, onView)
                         CategoryPile(
@@ -277,12 +278,13 @@ private fun PeriodTitle(text: String, onClick: () -> Unit, modifier: Modifier) {
  *
  * Throws no exceptions.
  *
- * @param summary the server's answer.
+ * Home shows those of a period, and the screen of a collection those of the collection.
+ *
+ * @param totals the server's totals.
  * @param view which total is the main one.
  */
 @Composable
-private fun Totals(summary: Summary, view: HomeView) {
-    val totals = summary.totals
+internal fun Totals(totals: ExpenseTotals, view: HomeView) {
     val mine = view == HomeView.MY_EXPENSES
     Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 14.dp)) {
         MainTotal(

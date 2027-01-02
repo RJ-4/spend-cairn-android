@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- One collection -->
+    <string name="collection_edit_action">Edit collection</string>
+    <plurals name="collection_expenses">
+        <item quantity="one">%d expense</item>
+        <item quantity="other">%d expenses</item>
+    </plurals>
+    <string name="collection_none_title">No expenses yet</string>
+    <!-- Under a row: the other collections that the expense is in. -->
+    <string name="collection_also_in">Also in %1$s</string>
+
+    <!-- A new collection -->
+    <string name="collection_name_question">What is it for?</string>
+    <string name="collection_new_hint">Each expense you add becomes a stone.</string>
+    <string name="collection_start">Start adding expenses</string>
+
+    <!-- Editing and deleting -->
+    <string name="collection_edit_title">Edit collection</string>
+    <string name="collection_name">Name</string>
+    <string name="collection_delete_action">Delete collection</string>
+    <!-- %1$s is the name that is taken. -->
+    <string name="collection_name_used">You already have a collection called “%1$s”.</string>
+    <string name="collection_limit">You already have 200 collections. Delete one to add another.</string>
+    <string name="collection_delete_title">Delete this collection?</string>
+    <!-- %1$s is the name, %2$d how many expenses it has. -->
+    <plurals name="collection_delete_text">
+        <item quantity="one">%1$s is removed. Its %2$d expense stays in your expense list.</item>
+        <item quantity="other">%1$s is removed. Its %2$d expenses stay in your expense list.</item>
+    </plurals>
+    <string name="collection_delete_empty">%1$s is removed.</string>
+</resources>
