@@ -5,11 +5,14 @@ import io.github.rj_4.spendcairn.data.AmountProblem
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.Category
+import io.github.rj_4.spendcairn.data.CollectionRef
+import io.github.rj_4.spendcairn.data.FakeCollectionRepository
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.FakePaymentModeStore
 import io.github.rj_4.spendcairn.data.MovableClock
 import io.github.rj_4.spendcairn.data.PaymentMode
 import io.github.rj_4.spendcairn.data.RepaymentStatus
+import io.github.rj_4.spendcairn.data.StoredCollections
 import io.github.rj_4.spendcairn.data.StoredExpenses
 import java.math.BigDecimal
 import java.time.Duration
@@ -57,6 +60,8 @@ private class Invalid(
 class ExpenseFormViewModelTest {
     private val expenses = FakeExpenseRepository()
     private val server = StoredExpenses(expenses)
+    private val collections = FakeCollectionRepository(expenses)
+    private val storedCollections = StoredCollections(collections, server)
     private val saved = SavedStateHandle()
     private val modes = FakePaymentModeStore()
     private val clock = MovableClock(NOW)
@@ -78,7 +83,7 @@ class ExpenseFormViewModelTest {
      * @return the ViewModel.
      */
     private fun form(state: SavedStateHandle = saved) =
-        ExpenseFormViewModel(expenses, state, modes, clock)
+        ExpenseFormViewModel(expenses, collections, state, modes, clock)
 
     /**
      * Types the two required values.
@@ -789,5 +794,118 @@ class ExpenseFormViewModelTest {
         expenses.onAdd = { ApiResult.Failure(ApiFailure.NoConnection) }
         save(form)
         assertEquals(3, form.state.refusals)
+    }
+
+    /**
+     * Ticks a stored collection on the form.
+     *
+     * Throws no exceptions.
+     *
+     * @param collection the collection.
+     */
+    private fun ExpenseFormViewModel.tick(collection: CollectionRef) =
+        change { it.toggled(collection) }
+
+    /**
+     * COL-12: the ticked collections are sent with the new expense, by name.
+     *
+     * @throws AssertionError if other ones are sent.
+     */
+    @Test
+    fun `COL-12 a new expense is sent with the ticked collections`() = runTest {
+        val wedding = storedCollections.put("Made-up wedding")
+        val car = storedCollections.put("Made-up car")
+        val form = form()
+        form.type()
+        form.tick(wedding)
+        form.tick(car)
+
+        save(form)
+
+        assertEquals(listOf(car.id, wedding.id), server.added.single().collectionIds)
+        assertTrue(form.state.saved)
+    }
+
+    /**
+     * COL-12: without a tick, also after one was taken away again, no collections are sent.
+     *
+     * @throws AssertionError if a list is sent.
+     */
+    @Test
+    fun `COL-12 a new expense without collections sends none`() = runTest {
+        val trip = storedCollections.put()
+        val form = form()
+        form.type()
+        form.tick(trip)
+        form.tick(trip)
+
+        save(form)
+
+        assertNull(server.added.single().collectionIds)
+    }
+
+    /**
+     * COL-12, APP-3: after a lost answer the user takes the tick away, and the retry says so, or
+     * the stored expense would stay in the collection.
+     *
+     * @throws AssertionError if the stored expense keeps the collection.
+     */
+    @Test
+    fun `COL-12 a tick taken away after a lost answer is taken from the stored expense`() = runTest {
+        val trip = storedCollections.put()
+        val form = form()
+        form.type()
+        form.tick(trip)
+        server.answersToLose = 1
+        save(form)
+        form.tick(trip)
+
+        save(form)
+
+        assertEquals(emptyList<String>(), server.added.last().collectionIds)
+        assertTrue(server.stored.values.single().collections.isEmpty())
+        assertTrue(form.state.saved)
+    }
+
+    /**
+     * COL-12: a collection that was deleted meanwhile is refused. The app loads the collections,
+     * drops that tick, says so and opens the details.
+     *
+     * @throws AssertionError if the form does not do this.
+     */
+    @Test
+    fun `COL-12 a collection deleted meanwhile is said and loses its tick`() = runTest {
+        val gone = storedCollections.put("Made-up old trip")
+        val kept = storedCollections.put("Made-up new trip")
+        val form = form()
+        form.type()
+        form.tick(gone)
+        form.tick(kept)
+        storedCollections.names.remove(gone.id)
+
+        save(form)
+
+        assertEquals(FieldProblem.CollectionsGone, form.state.problems[Field.COLLECTIONS])
+        assertEquals(listOf(kept), form.state.draft.collections)
+        assertTrue(form.state.draft.expanded)
+        assertNull(form.state.problem)
+
+        save(form)
+
+        assertEquals(listOf(kept.id), server.added.last().collectionIds)
+        assertTrue(form.state.saved)
+    }
+
+    /**
+     * COL-12, APP-3: the ticks survive the end of the process, as the typed values do.
+     *
+     * @throws AssertionError if they are gone.
+     */
+    @Test
+    fun `COL-12 the ticks survive the end of the process`() = runTest {
+        val trip = storedCollections.put()
+        form().tick(trip)
+
+        assertEquals(listOf(trip), form().state.draft.collections)
     }
 }

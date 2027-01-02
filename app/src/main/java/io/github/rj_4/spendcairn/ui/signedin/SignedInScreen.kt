@@ -139,9 +139,9 @@ fun SignedInScreen(
                     },
                     form = { id, onClose ->
                         if (id == null) {
-                            AddExpenseRoute(expenses, drafts, paymentModes, onClose, modifier)
+                            AddExpenseRoute(expenses, collections, drafts, paymentModes, onClose, modifier)
                         } else {
-                            EditExpenseRoute(id, expenses, drafts, onClose, modifier)
+                            EditExpenseRoute(id, expenses, collections, drafts, onClose, modifier)
                         }
                     },
                 )

@@ -51,7 +51,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /** The row of a stored expense that opens its collapsed part. */
-private const val MORE = "Amount paid, sharing or notes"
+private const val MORE = "Amount paid, sharing and more"
 
 /** What is said when a save finds another version. */
 private const val CHANGED = "This expense was changed elsewhere"

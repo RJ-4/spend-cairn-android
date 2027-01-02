@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.rj_4.spendcairn.R
 import io.github.rj_4.spendcairn.data.ApiFailure
+import io.github.rj_4.spendcairn.data.CollectionRepository
 import io.github.rj_4.spendcairn.data.Expense
 import io.github.rj_4.spendcairn.data.ExpenseRepository
 import io.github.rj_4.spendcairn.data.formatAmount
@@ -71,6 +72,7 @@ import java.time.Clock
  *
  * @param id ID of the expense.
  * @param expenses where the expense is stored.
+ * @param collections the user's collections, for the panel that ticks them.
  * @param drafts saved state that keeps what was changed when Android ends the process.
  * @param onClose called when the expense is saved, deleted or gone, or the user closes the screen.
  * @param modifier changes the size or place of the screen.
@@ -80,12 +82,13 @@ import java.time.Clock
 internal fun EditExpenseRoute(
     id: String,
     expenses: ExpenseRepository,
+    collections: CollectionRepository,
     drafts: SavedStateHandle,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     clock: Clock = Clock.systemUTC(),
 ) {
-    val edit = viewModel { EditExpenseViewModel(id, expenses, drafts, clock) }
+    val edit = viewModel { EditExpenseViewModel(id, expenses, collections, drafts, clock) }
     // Back is taken also while the screen cannot close, so that nothing else closes it then.
     val close = { if (edit.discard()) onClose() }
     BackHandler(onBack = close)
@@ -107,6 +110,7 @@ internal fun EditExpenseRoute(
             }
             ExpenseFormScreen(
                 state = state.form,
+                picker = edit.picker,
                 onChange = edit::change,
                 onSave = edit::save,
                 onClose = close,
