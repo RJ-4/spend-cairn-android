@@ -76,6 +76,9 @@ class EditCollectionViewModel(
     var state: EditCollectionState by mutableStateOf(EditCollectionState.Loading)
         private set
 
+    /** Whether a rename may have been stored although no answer said so. */
+    private var renameUnknown = false
+
     init {
         load()
     }
@@ -118,7 +121,8 @@ class EditCollectionViewModel(
     }
 
     /**
-     * Sends the new name. A name that did not change closes the screen without a call.
+     * Sends the new name. A name that did not change closes the screen without a call, unless an
+     * earlier rename may have been stored: then the old name has to be sent again.
      *
      * Throws no exceptions.
      */
@@ -126,7 +130,7 @@ class EditCollectionViewModel(
         val open = open() ?: return
         if (!open.canSave) return
         val name = open.name.trim()
-        if (name == open.original.name) {
+        if (name == open.original.name && !renameUnknown) {
             state = EditCollectionState.Saved
             return
         }
@@ -137,6 +141,10 @@ class EditCollectionViewModel(
                 is ApiResult.Failure -> if (answer.failure == ApiFailure.NotFound) {
                     EditCollectionState.Gone
                 } else {
+                    // Without an answer, or with an error of the server, it may be stored.
+                    if (answer.failure == ApiFailure.NoConnection || answer.failure is ApiFailure.Other) {
+                        renameUnknown = true
+                    }
                     open.copy(saving = false, problem = answer.failure.nameProblem(name))
                 }
             }

@@ -281,4 +281,39 @@ class ChooseViewModelTest {
         assertEquals(1, asked)
         assertTrue(list.state.value.content is ListContent.Loaded)
     }
+
+    /** A collection that did not arrive is asked for again, for Retry. Throws no exceptions. */
+    @Test
+    fun col11LoadsTheNameAgainOnRetry() = runTest {
+        val gets = collections.onGet
+        collections.onGet = { ApiResult.Failure(ApiFailure.NoConnection) }
+        val model = open()
+        assertNull(model.state.name)
+        assertNull(model.state.count)
+
+        collections.onGet = gets
+        model.load()
+        advanceUntilIdle()
+
+        assertEquals("Made-up trip", model.state.name)
+        assertEquals(count(0, "0.00"), model.state.count)
+    }
+
+    /**
+     * While the name is not known, a saved tick has the server's count and asks for the name again.
+     * Throws no exceptions.
+     */
+    @Test
+    fun col11LoadsTheNameAfterASavedTick() = runTest {
+        val gets = collections.onGet
+        collections.onGet = { ApiResult.Failure(ApiFailure.NoConnection) }
+        val model = open()
+        collections.onGet = gets
+
+        model.toggle(lunch)
+        advanceUntilIdle()
+
+        assertEquals("Made-up trip", model.state.name)
+        assertEquals(count(1, "500.00"), model.state.count)
+    }
 }

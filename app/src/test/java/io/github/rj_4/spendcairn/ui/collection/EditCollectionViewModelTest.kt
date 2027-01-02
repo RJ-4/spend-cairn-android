@@ -181,4 +181,25 @@ class EditCollectionViewModelTest {
 
         assertEquals("Typed before", model.opened().name)
     }
+
+    /**
+     * After a rename whose answer was lost, the old name is sent again, not taken for unchanged.
+     * Throws no exceptions.
+     */
+    @Test
+    fun col3SendsTheOldNameAfterARenameWithAnUnknownOutcome() = runTest {
+        val id = trip()
+        val model = open(id)
+        model.type("Made-up journey")
+        stored.answersToLose = 1
+        model.save()
+        advanceUntilIdle()
+
+        model.type("Made-up trip")
+        model.save()
+        advanceUntilIdle()
+
+        assertEquals(EditCollectionState.Saved, model.state)
+        assertEquals("Made-up trip", stored.names[id])
+    }
 }

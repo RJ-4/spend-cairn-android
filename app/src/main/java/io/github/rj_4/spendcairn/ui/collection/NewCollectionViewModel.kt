@@ -8,8 +8,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
-import io.github.rj_4.spendcairn.data.CollectionDetails
 import io.github.rj_4.spendcairn.data.CollectionRepository
+import io.github.rj_4.spendcairn.data.createOrRename
 import java.util.UUID
 import kotlinx.coroutines.launch
 
@@ -77,32 +77,16 @@ class NewCollectionViewModel(
         val id = drafts.get<String>(NEW_ID_KEY) ?: newId().also { drafts[NEW_ID_KEY] = it }
         state = state.copy(saving = true, problem = null)
         viewModelScope.launch {
-            state = when (val answer = send(id, name)) {
+            val answer = collections.createOrRename(id, name)
+            if ((answer as? ApiResult.Failure)?.failure == ApiFailure.NotFound) {
+                // The ID is not this user's: the next try makes another.
+                drafts.remove<String>(NEW_ID_KEY)
+            }
+            state = when (answer) {
                 is ApiResult.Success -> state.copy(saving = false, created = answer.value.id)
                 is ApiResult.Failure ->
                     state.copy(saving = false, problem = answer.failure.nameProblem(name))
             }
         }
-    }
-
-    /**
-     * Sends the new collection. The ID can be taken although this screen made it: an earlier try
-     * was stored, its answer was lost, and the name was changed since. Then that collection gets
-     * the new name.
-     *
-     * @param id its ID.
-     * @param name its name.
-     * @return the collection, or why there is none.
-     * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
-     */
-    private suspend fun send(id: String, name: String): ApiResult<CollectionDetails> {
-        val answer = collections.create(id, name)
-        if ((answer as? ApiResult.Failure)?.failure != ApiFailure.CollectionIdConflict) return answer
-        val renamed = collections.rename(id, name)
-        if ((renamed as? ApiResult.Failure)?.failure == ApiFailure.NotFound) {
-            // The ID is not this user's: the next try makes another.
-            drafts.remove<String>(NEW_ID_KEY)
-        }
-        return renamed
     }
 }

@@ -908,4 +908,36 @@ class ExpenseFormViewModelTest {
 
         assertEquals(listOf(trip), form().state.draft.collections)
     }
+
+    /**
+     * COL-12: the expense is not saved while a new collection is being created, so that it is not
+     * saved without it.
+     *
+     * @throws AssertionError if it is sent too early or without the collection.
+     */
+    @Test
+    fun `COL-12 no save while a collection is being created`() = runTest {
+        val held = CompletableDeferred<Unit>()
+        val creates = collections.onCreate
+        collections.onCreate = { id, name ->
+            held.await()
+            creates(id, name)
+        }
+        val form = form()
+        form.type()
+        form.picker.startNew()
+        form.picker.type("Made-up trip")
+        form.picker.create()
+
+        save(form)
+        assertTrue(server.stored.isEmpty())
+        held.complete(Unit)
+        advanceUntilIdle()
+        save(form)
+
+        assertEquals(
+            listOf("Made-up trip"),
+            server.stored.values.single().collections.map { it.name },
+        )
+    }
 }

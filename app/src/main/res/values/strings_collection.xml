@@ -42,6 +42,11 @@
         <item quantity="one">%1$s, %2$d expense</item>
         <item quantity="other">%1$s, %2$d expenses</item>
     </plurals>
+    <!-- As choose_count, while the name is not known. %d is how many expenses there are. -->
+    <plurals name="choose_count_unnamed">
+        <item quantity="one">%d expense</item>
+        <item quantity="other">%d expenses</item>
+    </plurals>
     <string name="choose_done">Done</string>
     <!-- %1$s is the description of the expense, %2$s why it did not work. -->
     <string name="choose_failed">%1$s was not changed. %2$s</string>

@@ -301,3 +301,23 @@ class HttpCollectionRepository(
         return result
     }
 }
+
+/**
+ * Creates a collection with an ID that the caller keeps across tries. The ID can be taken although
+ * the caller made it: an earlier try was stored, its answer was lost, and the name was changed
+ * since. Then that collection gets the new name (APP-3). [ApiFailure.NotFound] means that the ID is
+ * not this user's, so the next try needs another.
+ *
+ * @param id its ID.
+ * @param name its name.
+ * @return the collection, or why there is none.
+ * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
+ */
+suspend fun CollectionRepository.createOrRename(
+    id: String,
+    name: String,
+): ApiResult<CollectionDetails> {
+    val answer = create(id, name)
+    if ((answer as? ApiResult.Failure)?.failure != ApiFailure.CollectionIdConflict) return answer
+    return rename(id, name)
+}

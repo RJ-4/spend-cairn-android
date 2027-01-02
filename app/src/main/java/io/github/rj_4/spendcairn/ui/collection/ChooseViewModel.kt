@@ -80,6 +80,17 @@ class ChooseViewModel(
     private var closed = false
 
     init {
+        load()
+    }
+
+    /**
+     * Asks for the collection's name, count and total while the name is not known: at the start,
+     * for the Retry button and after a tick that was saved.
+     *
+     * Throws no exceptions.
+     */
+    fun load() {
+        if (state.name != null) return
         viewModelScope.launch {
             when (val answer = collections.collection(id)) {
                 is ApiResult.Success -> state = state.copy(
@@ -166,6 +177,7 @@ class ChooseViewModel(
             is ApiResult.Success -> {
                 stored[expense.id] = wanted
                 state = state.copy(count = answer.value)
+                load()
             }
             is ApiResult.Failure -> failed(expense, answer.failure, tap)
         }
