@@ -1,6 +1,7 @@
 package io.github.rj_4.spendcairn.data
 
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -25,7 +26,8 @@ interface CollectionRepository {
      * The same number as [ExpenseRepository.changes], because a collection and the expenses in it
      * show each other. It goes up after every write through either repository, also one whose
      * outcome is unknown, and when the server says that something is gone. A refused write and a
-     * [list] do not raise it, so a screen can load on each value.
+     * [list] do not raise it, so a screen can load on each value. A tick ([addExpense] or
+     * [removeExpense]) raises it only at [announceTicks].
      */
     val changes: StateFlow<Int>
 
@@ -93,6 +95,15 @@ interface CollectionRepository {
     suspend fun delete(id: String): ApiResult<Unit>
 
     /**
+     * Raises [changes] once if a tick since the last call did something, or may have. Call it when
+     * the user is done ticking and every tick is answered, so that the other screens load once and
+     * not after each tick, which could reach the limit of requests (LIM-1).
+     *
+     * Throws no exceptions.
+     */
+    fun announceTicks()
+
+    /**
      * Puts an expense into a collection (COL-11). Nothing changes if it is in it already.
      *
      * @param id ID of the collection.
@@ -127,6 +138,9 @@ class HttpCollectionRepository(
 
     /** The IDs that [collection] already counted as gone, so that a reload does not loop. */
     private val gone = ConcurrentHashMap.newKeySet<String>()
+
+    /** Whether a tick may have changed something that [changes] has not said yet. */
+    private val ticked = AtomicBoolean()
 
     override val changes: StateFlow<Int> = changeCount.asStateFlow()
 
@@ -213,7 +227,7 @@ class HttpCollectionRepository(
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      */
     override suspend fun addExpense(id: String, expenseId: String): ApiResult<CollectionCount> =
-        written { apiCall { api.addExpense(id, expenseId) } }
+        written(::noteTick) { apiCall { api.addExpense(id, expenseId) } }
 
     /**
      * Asks the server to take the expense out.
@@ -226,25 +240,38 @@ class HttpCollectionRepository(
     override suspend fun removeExpense(
         id: String,
         expenseId: String,
-    ): ApiResult<CollectionCount> = written { apiCall { api.removeExpense(id, expenseId) } }
+    ): ApiResult<CollectionCount> =
+        written(::noteTick) { apiCall { api.removeExpense(id, expenseId) } }
+
+    /** Raises [changes] if [ticked] says so. Throws no exceptions. */
+    override fun announceTicks() {
+        if (ticked.getAndSet(false)) countChange()
+    }
+
+    /** Remembers that a tick is to be announced. Throws no exceptions. */
+    private fun noteTick() = ticked.set(true)
 
     /**
      * Makes a call that changes what is stored, and counts the change. The call is not cancelled
      * with its caller: the server may already be doing it. Only a definite refusal is not counted.
      *
      * @param T what the call gives.
+     * @param count what counts the change: at once, or for a tick at [announceTicks].
      * @param call the call.
      * @return what came of the call.
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller was cancelled,
      *   once the call has ended.
      */
-    private suspend fun <T> written(call: suspend () -> ApiResult<T>): ApiResult<T> {
+    private suspend fun <T> written(
+        count: () -> Unit = ::countChange,
+        call: suspend () -> ApiResult<T>,
+    ): ApiResult<T> {
         val result = withContext(NonCancellable) {
             reported(call()).also {
                 when ((it as? ApiResult.Failure)?.failure) {
                     null, ApiFailure.NoConnection, is ApiFailure.Other,
                     ApiFailure.NotFound, ApiFailure.CollectionIdConflict,
-                    -> countChange()
+                    -> count()
                     else -> Unit
                 }
             }

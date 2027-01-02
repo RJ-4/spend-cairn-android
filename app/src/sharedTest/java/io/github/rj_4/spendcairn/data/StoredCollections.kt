@@ -51,8 +51,9 @@ class StoredCollections(
                 },
             )
         }
-        repository.onAddExpense = { id, expenseId -> written(tick(id, expenseId, true)) }
-        repository.onRemoveExpense = { id, expenseId -> written(tick(id, expenseId, false)) }
+        val noted = { repository.unannounced = true }
+        repository.onAddExpense = { id, expenseId -> written(tick(id, expenseId, true), noted) }
+        repository.onRemoveExpense = { id, expenseId -> written(tick(id, expenseId, false), noted) }
     }
 
     /**
@@ -272,11 +273,15 @@ class StoredCollections(
      *
      * @param T what the write gives.
      * @param result what came of it.
+     * @param count what counts the change.
      * @return [result], or that there is no connection.
      */
-    private fun <T> written(result: ApiResult<T>): ApiResult<T> {
+    private fun <T> written(
+        result: ApiResult<T>,
+        count: () -> Unit = { repository.changes.value++ },
+    ): ApiResult<T> {
         if (result is ApiResult.Failure) return result
-        repository.changes.value++
+        count()
         if (answersToLose == 0) return result
         answersToLose--
         return ApiResult.Failure(ApiFailure.NoConnection)

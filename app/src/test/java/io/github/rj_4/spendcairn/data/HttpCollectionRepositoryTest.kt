@@ -269,11 +269,39 @@ class HttpCollectionRepositoryTest : FakeServerTest() {
         collections.delete(ID)
         answer(404, """{"code":"NOT_FOUND"}""")
         collections.addExpense(ID, EXPENSE)
-        assertEquals(7, expenses.changes.value)
+        // The ticks are not counted before they are announced.
+        assertEquals(4, expenses.changes.value)
+        collections.announceTicks()
+        assertEquals(5, expenses.changes.value)
 
         answer(204)
         expenses.delete(EXPENSE)
-        assertEquals(8, collections.changes.value)
+        assertEquals(6, collections.changes.value)
+    }
+
+    /**
+     * Any number of ticks is counted once, when it is announced, also when an outcome is unknown.
+     * Refused ticks, and an announcement without ticks, count nothing.
+     *
+     * @throws AssertionError if the number is wrong.
+     */
+    @Test
+    fun `COL-11 LIM-1 ticks are counted once, when announced`() = runBlocking {
+        collections.announceTicks()
+        answer(429, "")
+        collections.addExpense(ID, EXPENSE)
+        collections.announceTicks()
+        assertEquals(0, collections.changes.value)
+
+        answer(500)
+        collections.addExpense(ID, EXPENSE)
+        answer(200, COUNT)
+        collections.removeExpense(ID, EXPENSE)
+        assertEquals(0, collections.changes.value)
+        collections.announceTicks()
+        collections.announceTicks()
+
+        assertEquals(1, collections.changes.value)
     }
 
     /**
@@ -311,6 +339,7 @@ class HttpCollectionRepositoryTest : FakeServerTest() {
 
         answer(200, COUNT)
         caller.join()
+        collections.announceTicks()
 
         assertEquals(1, collections.changes.value)
         assertFalse(wentOn)
