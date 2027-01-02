@@ -7,6 +7,9 @@
         <item quantity="other">%d expenses</item>
     </plurals>
     <string name="collection_none_title">No expenses yet</string>
+    <string name="collection_none_text">Choose the expenses that belong here.</string>
+    <string name="collection_add_expenses">Add expenses</string>
+    <string name="collection_add_more">Add more</string>
     <!-- Under a row: the other collections that the expense is in. -->
     <string name="collection_also_in">Also in %1$s</string>
 
@@ -29,4 +32,21 @@
         <item quantity="other">%1$s is removed. Its %2$d expenses stay in your expense list.</item>
     </plurals>
     <string name="collection_delete_empty">%1$s is removed.</string>
+
+    <!-- Choosing expenses. %1$s is the name of the collection. -->
+    <string name="choose_title">Add to %1$s</string>
+    <string name="choose_title_unnamed">Add expenses</string>
+    <string name="choose_search">Search</string>
+    <string name="choose_search_close">Close search</string>
+    <!-- %1$s is the name of the collection, %2$d how many expenses it has. -->
+    <plurals name="choose_count">
+        <item quantity="one">%1$s, %2$d expense</item>
+        <item quantity="other">%1$s, %2$d expenses</item>
+    </plurals>
+    <string name="choose_done">Done</string>
+    <!-- %1$s is the description of the expense, %2$s why it did not work. -->
+    <string name="choose_failed">%1$s was not changed. %2$s</string>
+    <!-- %1$s is the period. -->
+    <string name="choose_none">No expenses in %1$s.</string>
+    <string name="choose_none_filtered">Nothing in %1$s matches.</string>
 </resources>

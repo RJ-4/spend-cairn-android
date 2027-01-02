@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -23,8 +24,8 @@ import java.time.LocalDate
 
 /**
  * Everything about one collection, over the main screens: a new one, which asks for its name, or
- * an existing one (COL-10), with the screen that renames and deletes it (COL-3). It takes the back
- * button, and forgets what was typed when it closes.
+ * an existing one (COL-10), with the screens that choose its expenses (COL-11) and that rename
+ * and delete it (COL-3). It takes the back button, and forgets what was typed when it closes.
  *
  * Throws no exceptions.
  *
@@ -82,8 +83,26 @@ fun CollectionRoute(
                 onLoadMore = view::loadMore,
                 onRetryMore = view::retryMore,
                 onOpen = onOpen,
+                onAdd = { steps.go(CollectionStep.CHOOSE) },
                 modifier = modifier,
             )
+        }
+        CollectionStep.CHOOSE -> {
+            DisposableEffect(view) {
+                view.hold(true)
+                onDispose { view.hold(false) }
+            }
+            Fresh {
+                ChooseRoute(
+                    shown,
+                    expenses,
+                    collections,
+                    onDone = { steps.go(CollectionStep.VIEW) },
+                    onGone = close,
+                    modifier = modifier,
+                    today = today,
+                )
+            }
         }
         CollectionStep.EDIT -> Fresh {
             EditCollectionRoute(
