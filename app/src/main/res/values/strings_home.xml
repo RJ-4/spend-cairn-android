@@ -4,6 +4,7 @@
     <string name="nav_home">Home</string>
     <string name="nav_expenses">Expenses</string>
     <string name="nav_analysis">Analysis</string>
+    <string name="nav_chat">Chat</string>
 
     <!-- Home -->
     <string name="home_choose_period">Choose period</string>
