@@ -61,6 +61,19 @@ enum class ListPeriod {
 }
 
 /**
+ * The orders of the expense list, in the order its menu shows them (LIST-7). The server sorts.
+ *
+ * @property byAmount whether it sorts by the user's own share, not by date. Such a list has no
+ *   days.
+ */
+enum class ExpenseSort(val byAmount: Boolean = false) {
+    NEWEST,
+    OLDEST,
+    AMOUNT_HIGH(byAmount = true),
+    AMOUNT_LOW(byAmount = true),
+}
+
+/**
  * A stored expense, as the server answers it. Compare its amounts with `compareTo`.
  *
  * @property id UUID that the app made when it added the expense.
@@ -206,15 +219,15 @@ data class DayTotal(
 )
 
 /**
- * One page of the expense list, newest first.
+ * One page of the expense list, in the order that was asked for.
  *
  * @property from first day of the period.
  * @property to last day of the period.
  * @property totals totals of all matching expenses.
  * @property expenses the expenses of this page.
  * @property nextCursor where the next page starts, or `null` if this is the last one.
- * @property days the total of each date that has expenses on this page. A server that does not
- *   send it leaves it empty.
+ * @property days the total of each date that has expenses on this page. It is empty in an order
+ *   by amount. A server that does not send it leaves it empty too.
  */
 @Serializable
 data class ExpensePage(

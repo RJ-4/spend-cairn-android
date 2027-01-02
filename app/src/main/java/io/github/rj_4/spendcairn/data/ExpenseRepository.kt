@@ -86,11 +86,16 @@ interface ExpenseRepository {
      * @param after the page before, for the next one, or `null` for the first page. The next page
      *   is asked for with the days of the page before, so that the period does not move at
      *   midnight.
+     * @param sort the order. A next page has to be asked for in the order of the page before.
      * @return the page, or why there is none.
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      * @throws IllegalArgumentException if [after] is the last page.
      */
-    suspend fun list(filter: ExpenseFilter, after: ExpensePage? = null): ApiResult<ExpensePage>
+    suspend fun list(
+        filter: ExpenseFilter,
+        after: ExpensePage? = null,
+        sort: ExpenseSort = ExpenseSort.NEWEST,
+    ): ApiResult<ExpensePage>
 
     /**
      * Gets the totals of a period and of its categories, for the home screen.
@@ -197,19 +202,25 @@ class HttpExpenseRepository(private val api: ExpenseApi) : ExpenseRepository {
      *
      * @param filter which expenses.
      * @param after the page before, or `null` for the first page.
+     * @param sort the order.
      * @return the page, or why there is none.
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      * @throws IllegalArgumentException if [after] is the last page.
      */
-    override suspend fun list(filter: ExpenseFilter, after: ExpensePage?): ApiResult<ExpensePage> {
+    override suspend fun list(
+        filter: ExpenseFilter,
+        after: ExpensePage?,
+        sort: ExpenseSort,
+    ): ApiResult<ExpensePage> {
         val cursor = after?.let { requireNotNull(it.nextCursor) { "There is no next page" } }
         val period = if (after == null) filter.period else ListPeriod.CUSTOM
         val from = if (after == null) filter.from else after.from
         val to = if (after == null) filter.to else after.to
         val search = filter.search.ifEmpty { null }
-        return reported(
-            apiCall { api.list(period, from, to, filter.categories.toList(), search, cursor) },
-        )
+        val categories = filter.categories.toList()
+        // Left out, it means newest first, which is what an app without the choice asks for.
+        val order = sort.takeIf { it != ExpenseSort.NEWEST }
+        return reported(apiCall { api.list(period, from, to, categories, search, cursor, order) })
     }
 
     /**

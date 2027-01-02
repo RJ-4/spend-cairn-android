@@ -18,6 +18,9 @@ class FakeExpenseRepository : ExpenseRepository {
     override val changes = MutableStateFlow(0)
     override val sessionFailures = MutableSharedFlow<ApiFailure>(extraBufferCapacity = 1)
 
+    /** The order of every list that was asked for, in turn. */
+    val sorts = mutableListOf<ExpenseSort>()
+
     var onAdd: suspend (NewExpense) -> ApiResult<Expense> = { OFFLINE }
     var onGet: suspend (String) -> ApiResult<Expense> = { OFFLINE }
     var onEdit: suspend (String, ExpenseEdit) -> ApiResult<Expense> = { _, _ -> OFFLINE }
@@ -67,14 +70,22 @@ class FakeExpenseRepository : ExpenseRepository {
     override suspend fun delete(id: String) = onDelete(id)
 
     /**
-     * Gives the test's answer to a list.
+     * Gives the test's answer to a list, and records its order in [sorts].
      *
      * @param filter which expenses.
      * @param after the page before, or `null`.
+     * @param sort the order.
      * @return what [onList] gives.
      * @throws kotlin.coroutines.cancellation.CancellationException if the caller is cancelled.
      */
-    override suspend fun list(filter: ExpenseFilter, after: ExpensePage?) = onList(filter, after)
+    override suspend fun list(
+        filter: ExpenseFilter,
+        after: ExpensePage?,
+        sort: ExpenseSort,
+    ): ApiResult<ExpensePage> {
+        sorts += sort
+        return onList(filter, after)
+    }
 
     /**
      * Gives the test's answer to a summary.

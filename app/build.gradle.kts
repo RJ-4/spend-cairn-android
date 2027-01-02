@@ -301,6 +301,7 @@ kover {
                 classes("io.github.rj_4.spendcairn.ui.expense.ChoiceSheetKt*")
                 classes("io.github.rj_4.spendcairn.ui.expense.FitWidthKt*")
                 classes("io.github.rj_4.spendcairn.ui.signedin.BottomBarKt*")
+                classes("io.github.rj_4.spendcairn.ui.list.SortButtonKt*")
                 // The outline of a category badge, a drawing that no unit test can run.
                 classes("io.github.rj_4.spendcairn.ui.expense.Pebble")
                 // The sizes of the drawn piles of stones, with no logic.

@@ -1,10 +1,12 @@
 package io.github.rj_4.spendcairn.ui.list
 
+import androidx.lifecycle.SavedStateHandle
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.Category
 import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.ExpensePage
+import io.github.rj_4.spendcairn.data.ExpenseSort
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.data.madeUpDayTotal
@@ -72,10 +74,11 @@ class ExpenseListViewModelTest {
      *
      * Throws no exceptions.
      *
+     * @param saved the saved state it starts with.
      * @return the ViewModel.
      */
-    private fun TestScope.open(): ExpenseListViewModel {
-        val viewModel = ExpenseListViewModel(expenses) { today }
+    private fun TestScope.open(saved: SavedStateHandle = SavedStateHandle()): ExpenseListViewModel {
+        val viewModel = ExpenseListViewModel(expenses, saved) { today }
         advanceUntilIdle()
         return viewModel
     }
@@ -567,7 +570,7 @@ class ExpenseListViewModelTest {
     fun home5_aListOpenedWithAFilterAsksOnlyForIt() = runTest {
         val dining = ExpenseFilter(categories = setOf(Category.DINING))
 
-        val viewModel = ExpenseListViewModel(expenses, dining) { today }
+        val viewModel = ExpenseListViewModel(expenses, SavedStateHandle(), dining) { today }
         advanceUntilIdle()
 
         assertEquals(listOf<Pair<ExpenseFilter, ExpensePage?>>(dining to null), asked)
@@ -777,5 +780,183 @@ class ExpenseListViewModelTest {
         advanceUntilIdle()
 
         assertEquals("😀".repeat(200), viewModel.state.value.filter.search)
+    }
+
+    /**
+     * Another order loads the first page again, for the same filter (LIST-7).
+     *
+     * @throws AssertionError if the order is not asked for, or the filter changes.
+     */
+    @Test
+    fun list7_anotherOrderLoadsTheFirstPageAgain() = runTest {
+        val viewModel = open()
+        val dining = ExpenseFilter(categories = setOf(Category.DINING), search = "swiggy")
+        viewModel.show(dining)
+        advanceUntilIdle()
+
+        viewModel.sortBy(ExpenseSort.AMOUNT_HIGH)
+        assertEquals(ListContent.Loading, viewModel.state.value.content)
+        advanceUntilIdle()
+
+        assertEquals(ExpenseSort.AMOUNT_HIGH, expenses.sorts.last())
+        assertEquals(ExpenseSort.AMOUNT_HIGH, viewModel.state.value.sort)
+        assertEquals(dining to null, asked.last())
+        assertEquals(3, asked.size)
+    }
+
+    /**
+     * Choosing the order that the list has asks for nothing.
+     *
+     * @throws AssertionError if the list is loaded again.
+     */
+    @Test
+    fun list7_theSameOrderAsksForNothing() = runTest {
+        val viewModel = open()
+
+        viewModel.sortBy(ExpenseSort.NEWEST)
+        advanceUntilIdle()
+
+        assertEquals(1, asked.size)
+    }
+
+    /**
+     * Words that were typed just before the order was chosen are searched for, once.
+     *
+     * @throws AssertionError if they are lost, or asked for twice.
+     */
+    @Test
+    fun list7_list6_anotherOrderTakesWhatWasJustTyped() = runTest {
+        val viewModel = open()
+
+        viewModel.type(" swiggy ")
+        viewModel.sortBy(ExpenseSort.OLDEST)
+        advanceUntilIdle()
+
+        assertEquals(SWIGGY, viewModel.state.value.filter)
+        assertEquals(" swiggy ", viewModel.state.value.typed)
+        assertEquals(2, asked.size)
+    }
+
+    /**
+     * A further page, and a retry of it, keep the order of the first one.
+     *
+     * @throws AssertionError if a page is asked for in another order.
+     */
+    @Test
+    fun list7_list4_furtherPagesKeepTheOrder() = runTest {
+        var online = true
+        answer = { _, after ->
+            when {
+                after == null ->
+                    ApiResult.Success(madeUpPage(LUNCH, nextCursor = "made-up-cursor"))
+                online -> ApiResult.Success(madeUpPage(RENT))
+                else -> ApiResult.Failure(ApiFailure.NoConnection)
+            }
+        }
+        val viewModel = open()
+        viewModel.sortBy(ExpenseSort.AMOUNT_LOW)
+        advanceUntilIdle()
+
+        online = false
+        viewModel.loadMore()
+        advanceUntilIdle()
+        online = true
+        viewModel.retryMore()
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(ExpenseSort.NEWEST) + List(3) { ExpenseSort.AMOUNT_LOW },
+            expenses.sorts,
+        )
+        assertEquals(listOf(LUNCH, RENT), viewModel.loaded().expenses)
+    }
+
+    /**
+     * The order stays when the filter changes in any way: the filter screen, "Clear filters",
+     * "Search all time" and a category from Home.
+     *
+     * @throws AssertionError if one of them goes back to newest first.
+     */
+    @Test
+    fun list7_theOrderStaysWhenTheFilterChanges() = runTest {
+        val viewModel = open()
+        viewModel.sortBy(ExpenseSort.AMOUNT_HIGH)
+        advanceUntilIdle()
+
+        show(viewModel, ExpenseFilter(ListPeriod.PREVIOUS_MONTH))
+        viewModel.clearFilters()
+        advanceUntilIdle()
+        viewModel.searchAllTime()
+        advanceUntilIdle()
+        viewModel.show(ExpenseFilter(categories = setOf(Category.DINING)))
+        advanceUntilIdle()
+
+        assertEquals(ExpenseSort.AMOUNT_HIGH, viewModel.state.value.sort)
+        assertEquals(
+            listOf(ExpenseSort.NEWEST) + List(5) { ExpenseSort.AMOUNT_HIGH },
+            expenses.sorts,
+        )
+    }
+
+    /**
+     * A late answer in the old order does not replace the answer in the new one.
+     *
+     * @throws AssertionError if the old answer shows.
+     */
+    @Test
+    fun list7_aLateAnswerOfTheOldOrderIsDropped() = runTest {
+        val late = CompletableDeferred<Unit>()
+        expenses.onList = { _, _ ->
+            if (expenses.sorts.last() == ExpenseSort.NEWEST) {
+                late.await()
+                ApiResult.Success(madeUpPage(RENT))
+            } else {
+                ApiResult.Success(madeUpPage(LUNCH))
+            }
+        }
+        val viewModel = open()
+
+        viewModel.sortBy(ExpenseSort.OLDEST)
+        advanceUntilIdle()
+        late.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(listOf(LUNCH), viewModel.loaded().expenses)
+    }
+
+    /**
+     * The order is there again after Android ended the process, and a list that Home then opens
+     * has it too.
+     *
+     * @throws AssertionError if the new ViewModel asks in another order.
+     */
+    @Test
+    fun list7_theOrderSurvivesTheEndOfTheProcess() = runTest {
+        val saved = SavedStateHandle()
+        open(saved).sortBy(ExpenseSort.OLDEST)
+        advanceUntilIdle()
+        // Android gives a new process a copy of what was saved.
+        val restored = SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) })
+
+        val viewModel = open(restored)
+
+        assertEquals(ExpenseSort.OLDEST, viewModel.state.value.sort)
+        assertEquals(ExpenseSort.OLDEST, expenses.sorts.last())
+    }
+
+    /**
+     * Logout empties the saved state, and the next list is newest first.
+     *
+     * @throws AssertionError if the order is still there.
+     */
+    @Test
+    fun list7_anEmptiedSavedStateIsNewestFirst() = runTest {
+        val saved = SavedStateHandle()
+        open(saved).sortBy(ExpenseSort.OLDEST)
+        advanceUntilIdle()
+
+        saved.keys().toList().forEach { saved.remove<Any>(it) }
+
+        assertEquals(ExpenseSort.NEWEST, open(saved).state.value.sort)
     }
 }
