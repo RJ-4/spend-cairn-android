@@ -67,6 +67,7 @@ fun ExpenseListRoute(
         )
         return
     }
+    BackHandler(enabled = state.searching, onBack = viewModel::closeSearch)
     ExpenseListScreen(
         state = state,
         initial = initialOf(displayName),
@@ -74,6 +75,8 @@ fun ExpenseListRoute(
         onEarlier = viewModel::earlier,
         onLater = viewModel::later,
         onChoosePeriod = { choosingPeriod = true },
+        onOpenSearch = viewModel::openSearch,
+        onCloseSearch = viewModel::closeSearch,
         onFilter = viewModel::openFilter,
         onClearFilters = viewModel::clearFilters,
         onType = viewModel::type,

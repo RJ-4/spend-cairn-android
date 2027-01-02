@@ -108,7 +108,24 @@ class ExpenseListViewModel(
     }
 
     /**
-     * Keeps what is typed in the search field, and searches for it when nothing more is typed for
+     * Opens the search box (LIST-6).
+     *
+     * Throws no exceptions.
+     */
+    fun openSearch() = mutableState.update { it.copy(searching = true) }
+
+    /**
+     * Closes the search box and shows the list without a search, at once (LIST-6).
+     *
+     * Throws no exceptions.
+     */
+    fun closeSearch() {
+        mutableState.update { it.copy(searching = false) }
+        clearSearch()
+    }
+
+    /**
+     * Keeps what is typed in the search box, and searches for it when nothing more is typed for
      * half a second (LIST-6). Characters after the 200th are dropped.
      *
      * Throws no exceptions.
@@ -145,7 +162,7 @@ class ExpenseListViewModel(
     }
 
     /**
-     * Empties the search field and shows the list without a search, at once.
+     * Empties the search box and shows the list without a search, at once.
      *
      * Throws no exceptions.
      */
@@ -180,7 +197,7 @@ class ExpenseListViewModel(
      */
     fun searchAllTime() {
         val typed = state.value
-        show(
+        replace(
             ExpenseFilter(
                 ListPeriod.ALL_TIME,
                 typed.filter.categories,
@@ -199,7 +216,7 @@ class ExpenseListViewModel(
      */
     internal fun choose(choice: PeriodChoice) {
         val now = state.value
-        show(now.filter.withPeriod(choice, today()).copy(search = now.typed.trim()))
+        replace(now.filter.withPeriod(choice, today()).copy(search = now.typed.trim()))
     }
 
     /**
@@ -235,7 +252,7 @@ class ExpenseListViewModel(
      */
     private fun step(next: ExpenseFilter) {
         if (today() == state.value.today) {
-            show(next.copy(search = state.value.typed.trim()))
+            replace(next.copy(search = state.value.typed.trim()))
         } else {
             load()
         }
@@ -276,29 +293,44 @@ class ExpenseListViewModel(
      * Throws no exceptions.
      */
     fun applyFilter() {
-        show(state.value.draft ?: return)
+        replace(state.value.draft ?: return)
     }
 
     /**
-     * Goes back to the current month and all categories, without a search. The order stays.
+     * Goes back to the current month and all categories, without a search and with the search box
+     * closed. The order stays.
      *
      * Throws no exceptions.
      */
     fun clearFilters() = show(ExpenseFilter())
 
     /**
-     * Closes the filter screen and asks for the expenses of a filter. The home screen calls it for a
-     * list that is already there (HOME-5).
+     * Shows the expenses of a filter, with the search box closed unless the filter searches. The
+     * home screen calls it for a list that is already there (HOME-5).
      *
      * Throws no exceptions.
      *
      * @param filter which expenses.
      */
-    fun show(filter: ExpenseFilter) {
+    fun show(filter: ExpenseFilter) = replace(filter, searching = filter.search.isNotEmpty())
+
+    /**
+     * Closes the filter screen and asks for the expenses of a filter.
+     *
+     * Throws no exceptions.
+     *
+     * @param filter which expenses.
+     * @param searching whether the search box is open. It stays as it is when not given.
+     */
+    private fun replace(filter: ExpenseFilter, searching: Boolean = state.value.searching) {
         // What was typed for the list before must not come back.
         typing?.cancel()
-        mutableState.value =
-            ExpenseListState(state.value.today, filter, sort = state.value.sort)
+        mutableState.value = ExpenseListState(
+            state.value.today,
+            filter,
+            sort = state.value.sort,
+            searching = searching,
+        )
         load()
     }
 
