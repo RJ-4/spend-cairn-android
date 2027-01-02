@@ -667,7 +667,6 @@ class ExpenseListTest {
         rule.onNodeWithText("Nothing in All time matches “geyser”.").assertIsDisplayed()
         rule.onAllNodesWithText("Search all time").assertCountEquals(0)
         assertEquals(ListPeriod.ALL_TIME, asked.last().first.period)
-        scrollTo("All categories")
         tap("All categories")
         tap("Clear")
         tap("Show expenses")

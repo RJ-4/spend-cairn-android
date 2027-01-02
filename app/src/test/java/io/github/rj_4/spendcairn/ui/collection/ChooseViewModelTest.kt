@@ -68,6 +68,21 @@ class ChooseViewModelTest {
     }
 
     /**
+     * Creates the ViewModel in a store that a test can clear, as closing the screen does.
+     *
+     * Throws no exceptions.
+     *
+     * @param store where it lives.
+     * @return it.
+     */
+    private fun TestScope.openIn(store: ViewModelStore): ChooseViewModel {
+        val factory = viewModelFactory { initializer { ChooseViewModel(trip, collections) } }
+        val model = ViewModelProvider(store, factory)[ChooseViewModel::class.java]
+        advanceUntilIdle()
+        return model
+    }
+
+    /**
      * A count with two decimals.
      *
      * Throws no exceptions.
@@ -170,6 +185,59 @@ class ChooseViewModelTest {
         advanceUntilIdle()
 
         assertEquals(setOf("lunch", "dinner"), stored.members(trip).map { it.id }.toSet())
+    }
+
+    /**
+     * Ticks raise the changes once, when the screen closes, so that the other screens load once.
+     */
+    @Test
+    fun col11Lim1TellsTheOtherScreensOnceWhenClosed() = runTest {
+        val store = ViewModelStore()
+        val model = openIn(store)
+
+        model.toggle(lunch)
+        model.toggle(dinner)
+        advanceUntilIdle()
+        assertEquals(0, collections.changes.value)
+        store.clear()
+
+        assertEquals(1, collections.changes.value)
+    }
+
+    /** A screen that closes while a tick is being saved tells the others when it is answered. */
+    @Test
+    fun col11TellsAfterTheLastAnswerWhenClosedEarly() = runTest {
+        val held = CompletableDeferred<Unit>()
+        val adds = collections.onAddExpense
+        collections.onAddExpense = { id, expenseId ->
+            held.await()
+            adds(id, expenseId)
+        }
+        val store = ViewModelStore()
+        val model = openIn(store)
+
+        model.toggle(lunch)
+        store.clear()
+        advanceUntilIdle()
+        assertEquals(0, collections.changes.value)
+        held.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(1, collections.changes.value)
+    }
+
+    /** A tick whose answer was lost may be stored, so the other screens load too. */
+    @Test
+    fun col11TellsAfterATickWithAnUnknownOutcome() = runTest {
+        val store = ViewModelStore()
+        val model = openIn(store)
+        stored.answersToLose = 1
+
+        model.toggle(lunch)
+        advanceUntilIdle()
+        store.clear()
+
+        assertEquals(1, collections.changes.value)
     }
 
     /** An expense that is gone makes the list load again, and a gone collection closes. */

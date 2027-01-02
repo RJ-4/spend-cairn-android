@@ -90,7 +90,7 @@ internal fun CollectionScreen(
         val loaded = content as? CollectionContent.Loaded
         ScreenHeader(loaded?.details?.name.orEmpty(), onBack, back = true) {
             if (loaded != null) {
-                IconButton(onClick = onEdit) {
+                IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
                     Icon(
                         painter = painterResource(R.drawable.ic_edit),
                         contentDescription = stringResource(R.string.collection_edit_action),

@@ -182,26 +182,4 @@ class CollectionViewModelTest {
 
         assertEquals(today, viewModel.state.value.today)
     }
-
-    /** While expenses are chosen, changes do not load it. It loads once afterwards. */
-    @Test
-    fun loadsOnceAfterChoosing() = runTest {
-        val id = trip()
-        val viewModel = open(id)
-        var asked = 0
-        val gets = collections.onGet
-        collections.onGet = { asked++; gets(it) }
-
-        viewModel.hold(true)
-        collections.rename(id, "Made-up journey")
-        advanceUntilIdle()
-        assertEquals(0, asked)
-        viewModel.hold(false)
-        advanceUntilIdle()
-        viewModel.hold(false)
-        advanceUntilIdle()
-
-        assertEquals(1, asked)
-        assertEquals("Made-up journey", viewModel.loaded().details.name)
-    }
 }

@@ -9,7 +9,8 @@ private val NO_ANSWER = ApiResult.Failure(ApiFailure.NoConnection)
  * Collections that answer what the test says, for the unit tests and the UI tests. A test replaces
  * the answer of the calls it needs, or gives it to [StoredCollections], which answers them all. As
  * with the real repositories, its [changes] are those of the expenses. A test raises them and
- * sends [sessionFailures] itself.
+ * sends [sessionFailures] itself. A fake tick sets [unannounced], as a real one is not counted
+ * before [announceTicks].
  *
  * @param expenses the fake expenses whose changes it shares.
  */
@@ -18,6 +19,9 @@ class FakeCollectionRepository(
 ) : CollectionRepository {
     override val changes = expenses.changes
     override val sessionFailures = MutableSharedFlow<ApiFailure>(extraBufferCapacity = 1)
+
+    /** Whether a tick is still to be announced. */
+    var unannounced = false
 
     var onList: suspend (CollectionFilter, ExpenseSort) -> ApiResult<CollectionList> =
         { _, _ -> NO_ANSWER }
@@ -29,6 +33,12 @@ class FakeCollectionRepository(
         { _, _ -> NO_ANSWER }
     var onRemoveExpense: suspend (String, String) -> ApiResult<CollectionCount> =
         { _, _ -> NO_ANSWER }
+
+    /** Raises [changes] once if [unannounced], as the real one does. Throws no exceptions. */
+    override fun announceTicks() {
+        if (unannounced) changes.value++
+        unannounced = false
+    }
 
     /**
      * Gives the test's answer to a list.

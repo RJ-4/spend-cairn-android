@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -87,22 +86,16 @@ fun CollectionRoute(
                 modifier = modifier,
             )
         }
-        CollectionStep.CHOOSE -> {
-            DisposableEffect(view) {
-                view.hold(true)
-                onDispose { view.hold(false) }
-            }
-            Fresh {
-                ChooseRoute(
-                    shown,
-                    expenses,
-                    collections,
-                    onDone = { steps.go(CollectionStep.VIEW) },
-                    onGone = close,
-                    modifier = modifier,
-                    today = today,
-                )
-            }
+        CollectionStep.CHOOSE -> Fresh {
+            ChooseRoute(
+                shown,
+                expenses,
+                collections,
+                onDone = { steps.go(CollectionStep.VIEW) },
+                onGone = close,
+                modifier = modifier,
+                today = today,
+            )
         }
         CollectionStep.EDIT -> Fresh {
             EditCollectionRoute(

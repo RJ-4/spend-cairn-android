@@ -160,6 +160,7 @@ internal fun ChooseScreen(
             onOpen = { onTick(expense) },
             date = date,
             ticked = ticked(expense),
+            search = filter.search,
         )
     }
     Column(
@@ -182,7 +183,7 @@ internal fun ChooseScreen(
             val title = choice.name?.let { stringResource(R.string.choose_title, it) }
                 ?: stringResource(R.string.choose_title_unnamed)
             ScreenHeader(title, actions.onDone) {
-                IconButton(onClick = { actions.onSearchOpen(true) }) {
+                IconButton(onClick = { actions.onSearchOpen(true) }, modifier = Modifier.size(48.dp)) {
                     Icon(
                         painter = painterResource(R.drawable.ic_search),
                         contentDescription = stringResource(R.string.choose_search),

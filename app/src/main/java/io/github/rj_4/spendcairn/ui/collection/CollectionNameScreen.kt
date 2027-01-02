@@ -34,7 +34,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -54,11 +58,15 @@ import io.github.rj_4.spendcairn.ui.expenseform.ButtonText
 import io.github.rj_4.spendcairn.ui.expenseform.DeleteProblem
 import io.github.rj_4.spendcairn.ui.expenseform.Slip
 import io.github.rj_4.spendcairn.ui.expenseform.SlipText
+import io.github.rj_4.spendcairn.ui.list.LARGE_TEXT
 import io.github.rj_4.spendcairn.ui.session.Corners
 import io.github.rj_4.spendcairn.ui.session.ErrorMessage
 import io.github.rj_4.spendcairn.ui.session.FootButton
 import io.github.rj_4.spendcairn.ui.session.stonePath
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
+
+/** Where each stone of [StonesToCome] starts and how wide it is, in dp, from the top. */
+private val STONES = listOf(59 to 65, 52 to 95, 28 to 125, 22 to 156, 0 to 190)
 
 /**
  * The screen that creates a collection (COL-1): one stone on the ground, the question, the name
@@ -85,12 +93,11 @@ internal fun NewCollectionScreen(
         ScreenHeader("", onClose, enabled = !state.saving)
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
             modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
         ) {
-            // Decoration only, so TalkBack skips it.
-            Canvas(Modifier.padding(top = 48.dp).size(100.dp, 27.dp)) {
-                drawPath(stonePath(size.width, 28.dp.toPx(), seed = 4), colors.s3)
-            }
+            // With large text the room is for the name and what is said about it.
+            if (LocalDensity.current.fontScale < LARGE_TEXT) StonesToCome()
             Box(Modifier.fillMaxWidth().height(14.dp).background(colors.gr))
             NameField(
                 label = stringResource(R.string.collection_name_question),
@@ -155,7 +162,7 @@ internal fun EditCollectionScreen(
             back = true,
         ) {
             if (open != null) {
-                IconButton(onClick = onDelete, enabled = !open.saving) {
+                IconButton(onClick = onDelete, enabled = !open.saving, modifier = Modifier.size(48.dp)) {
                     Icon(
                         painter = painterResource(R.drawable.ic_trash),
                         contentDescription = stringResource(R.string.collection_delete_action),
@@ -177,6 +184,7 @@ internal fun EditCollectionScreen(
                         onType = onType,
                         onDone = onSave,
                         wrong = state.problem != null,
+                        plain = true,
                     )
                     state.problem?.let { Problem(it) }
                 }
@@ -191,6 +199,34 @@ internal fun EditCollectionScreen(
                 enabled = open.canSave,
             )
             open.question?.let { DeleteQuestionSlip(open, it, onConfirm, onKeep) }
+        }
+    }
+}
+
+/**
+ * The drawing of a new collection, as in the design: a first stone and the outlines of those that
+ * its expenses become. Decoration only, so TalkBack skips it.
+ *
+ * Throws no exceptions.
+ */
+@Composable
+private fun StonesToCome() {
+    val colors = TaxiTheme.colors
+    Canvas(Modifier.size(190.dp, 175.dp)) {
+        val height = 35.dp.toPx()
+        val outline = Stroke(
+            width = 1.5.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())),
+        )
+        STONES.forEachIndexed { index, (left, width) ->
+            translate(left.dp.toPx(), index * height) {
+                val path = stonePath(width.dp.toPx(), height, seed = index)
+                if (index == STONES.lastIndex) {
+                    drawPath(path, colors.s2)
+                } else {
+                    drawPath(path, colors.edge, style = outline)
+                }
+            }
         }
     }
 }
@@ -219,8 +255,9 @@ private fun NameFrame(
 }
 
 /**
- * The field of a name, in large writing over a line, under its label. The label is part of the
- * field, so that TalkBack keeps naming it when it has text.
+ * The field of a name over a line, under its label: in large writing in the middle for a new
+ * collection, and plain as the fields of a form to rename one. The label is part of the field, so
+ * that TalkBack keeps naming it when it has text.
  *
  * Throws no exceptions.
  *
@@ -229,6 +266,7 @@ private fun NameFrame(
  * @param onType called with the new text.
  * @param onDone called for the keyboard's Done key.
  * @param wrong whether the name was refused, which the line shows with a message below it.
+ * @param plain whether it is the field of a form, small and at the start.
  */
 @Composable
 private fun NameField(
@@ -237,15 +275,25 @@ private fun NameField(
     onType: (String) -> Unit,
     onDone: () -> Unit,
     wrong: Boolean,
+    plain: Boolean = false,
 ) {
     val colors = TaxiTheme.colors
-    val line = if (wrong) colors.red else colors.act
-    val style: TextStyle = MaterialTheme.typography.titleLarge.copy(
-        fontSize = 26.sp,
-        lineHeight = 1.3.em,
-        color = colors.ink,
-        textAlign = TextAlign.Center,
-    )
+    val line = when {
+        wrong -> colors.red
+        plain -> colors.line
+        else -> colors.act
+    }
+    val style: TextStyle = if (plain) {
+        MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, color = colors.ink)
+    } else {
+        MaterialTheme.typography.titleLarge.copy(
+            fontSize = 26.sp,
+            lineHeight = 1.3.em,
+            color = colors.ink,
+            textAlign = TextAlign.Center,
+        )
+    }
+    val across = if (plain) Alignment.Start else Alignment.CenterHorizontally
     BasicTextField(
         value = name,
         onValueChange = onType,
@@ -259,17 +307,16 @@ private fun NameField(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
         decorationBox = { field ->
             Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalAlignment = across,
+                verticalArrangement = Arrangement.spacedBy(if (plain) 0.dp else 5.dp),
             ) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.mute,
-                    textAlign = TextAlign.Center,
                 )
                 Box(
-                    contentAlignment = Alignment.Center,
+                    contentAlignment = if (plain) Alignment.CenterStart else Alignment.Center,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)

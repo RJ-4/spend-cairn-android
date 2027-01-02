@@ -74,6 +74,11 @@ class ChooseViewModel(
 
     private var taps = 0
 
+    /** How many taps are still to be answered. */
+    private var unanswered = 0
+
+    private var closed = false
+
     init {
         viewModelScope.launch {
             when (val answer = collections.collection(id)) {
@@ -115,10 +120,31 @@ class ChooseViewModel(
         val tap = ++taps
         lastTap[expense.id] = tap
         state = state.copy(ticks = state.ticks + (expense.id to wanted), problem = null)
+        unanswered++
         // Started at once, so that closing the screen cannot drop it.
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            withContext(NonCancellable) { save(expense, wanted, tap) }
+            withContext(NonCancellable) {
+                save(expense, wanted, tap)
+                unanswered--
+                announceWhenDone()
+            }
         }
+    }
+
+    /** The screen is closed: the other screens may load what was ticked. Throws no exceptions. */
+    override fun onCleared() {
+        closed = true
+        announceWhenDone()
+    }
+
+    /**
+     * Announces the ticks once the screen is closed and the last one is answered, so that the
+     * other screens load once.
+     *
+     * Throws no exceptions.
+     */
+    private fun announceWhenDone() {
+        if (closed && unanswered == 0) collections.announceTicks()
     }
 
     /**

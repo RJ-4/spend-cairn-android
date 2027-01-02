@@ -47,7 +47,7 @@ import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
  */
 @Composable
 internal fun SearchButton(name: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
         Icon(
             painter = painterResource(R.drawable.ic_search),
             contentDescription = name,
@@ -128,7 +128,7 @@ internal fun SearchBox(
                     if (text.isEmpty()) Text(hint, style = style, color = colors.mute)
                     field()
                 }
-                IconButton(onClick = onClose) {
+                IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                     Icon(
                         painter = painterResource(R.drawable.ic_close),
                         contentDescription = stringResource(R.string.search_close),
