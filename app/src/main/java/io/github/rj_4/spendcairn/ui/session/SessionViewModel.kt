@@ -17,6 +17,8 @@ import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.AuthApi
 import io.github.rj_4.spendcairn.data.AuthRepository
+import io.github.rj_4.spendcairn.data.CollectionApi
+import io.github.rj_4.spendcairn.data.CollectionRepository
 import io.github.rj_4.spendcairn.data.CredentialManagerState
 import io.github.rj_4.spendcairn.data.CredentialState
 import io.github.rj_4.spendcairn.data.ExpenseApi
@@ -25,6 +27,7 @@ import io.github.rj_4.spendcairn.data.GoogleSignIn
 import io.github.rj_4.spendcairn.data.GoogleSignInResult
 import io.github.rj_4.spendcairn.data.HttpAccountRepository
 import io.github.rj_4.spendcairn.data.HttpAuthRepository
+import io.github.rj_4.spendcairn.data.HttpCollectionRepository
 import io.github.rj_4.spendcairn.data.HttpExpenseRepository
 import io.github.rj_4.spendcairn.data.HttpProfileRepository
 import io.github.rj_4.spendcairn.data.Notice
@@ -58,6 +61,8 @@ private const val DELETION_KEY = "deletionUnknown"
  *   screens.
  * @property profiles the profile, for the signed-in screens. A new display name is shown at once,
  *   and its session failures leave those screens.
+ * @property collections the collections, for the signed-in screens. Its session failures leave
+ *   those screens.
  * @property drafts saved state of the signed-in screens, such as typed text and the chosen tab,
  *   which is there again if Android ends the process. It is emptied when the session ends, so that
  *   another account never sees it.
@@ -70,6 +75,7 @@ class SessionViewModel(
     private val accounts: AccountRepository,
     val expenses: ExpenseRepository,
     val profiles: ProfileRepository,
+    val collections: CollectionRepository,
     val drafts: SavedStateHandle,
     private val paymentModes: PaymentModeStore,
     private val credentials: CredentialState,
@@ -117,7 +123,11 @@ class SessionViewModel(
 
     init {
         viewModelScope.launch {
-            merge(expenses.sessionFailures, profiles.sessionFailures).collect { sessionFailed(it) }
+            merge(
+                expenses.sessionFailures,
+                profiles.sessionFailures,
+                collections.sessionFailures,
+            ).collect { sessionFailed(it) }
         }
         viewModelScope.launch { profiles.names.collect { renamed(it) } }
         retry()
@@ -461,6 +471,8 @@ class SessionViewModel(
             is ApiFailure.RateLimited, is ApiFailure.Other, is ApiFailure.InvalidExpense,
             ApiFailure.ExpenseChanged, ApiFailure.ExpenseIdConflict, ApiFailure.NotFound,
             is ApiFailure.InvalidName,
+            ApiFailure.CollectionNameUsed, ApiFailure.CollectionLimit,
+            ApiFailure.CollectionIdConflict, is ApiFailure.InvalidCollection,
             -> current = SessionState.Unavailable(failure)
         }
     }
@@ -585,11 +597,14 @@ class SessionViewModel(
                 initializer {
                     val tokens = keystoreTokenStore(app)
                     val client = apiClient(serverUrl, appVersion, tokens)
+                    // One count for both, so that a write in either reloads what shows both.
+                    val changes = MutableStateFlow(0)
                     SessionViewModel(
                         HttpAuthRepository(client.create(AuthApi::class.java), tokens),
                         HttpAccountRepository(client.create(AccountApi::class.java)),
-                        HttpExpenseRepository(client.create(ExpenseApi::class.java)),
+                        HttpExpenseRepository(client.create(ExpenseApi::class.java), changes),
                         HttpProfileRepository(client.create(AccountApi::class.java)),
+                        HttpCollectionRepository(client.create(CollectionApi::class.java), changes),
                         createSavedStateHandle(),
                         paymentModeStore(app),
                         CredentialManagerState(app),

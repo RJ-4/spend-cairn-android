@@ -26,6 +26,7 @@ import androidx.lifecycle.SavedStateHandle
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.Category
 import io.github.rj_4.spendcairn.data.ExpenseFilter
+import io.github.rj_4.spendcairn.data.FakeCollectionRepository
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.FakeProfileRepository
 import io.github.rj_4.spendcairn.data.ListPeriod
@@ -67,7 +68,7 @@ class HomeAndListTest {
     private val screen: @Composable () -> Unit = {
         WithoutKeyboard {
             TaxiTheme {
-                SignedInScreen("Asha", expenses, FakeProfileRepository(), drafts, "1.0.0", {}, noDeletion())
+                SignedInScreen("Asha", expenses, FakeProfileRepository(), FakeCollectionRepository(expenses), drafts, "1.0.0", {}, noDeletion())
             }
         }
     }

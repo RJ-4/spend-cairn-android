@@ -7,13 +7,17 @@ import java.time.LocalDate
  * Makes a fake repository store expenses as the server does: adding the same ID with the same
  * values again adds nothing, and with other values it is refused (EXP-10, decision 0013). An edit
  * of an older version is refused (EXP-7). An answer can be lost after the server did the work. As
- * the real repository does, it raises the repository's changes after a write.
+ * the real repository does, it raises the repository's changes after a write. A collection that an
+ * add or edit names must be one of [collectionNames], which [StoredCollections] fills.
  *
  * @param repository the fake whose add, view, edit, delete and list it answers.
  */
 class StoredExpenses(private val repository: FakeExpenseRepository) {
     /** What is stored, by ID. */
     val stored = mutableMapOf<String, Expense>()
+
+    /** The name of each collection of the user by its ID. */
+    var collectionNames: Map<String, String> = emptyMap()
 
     /** Every add that arrived, in order. */
     val added = mutableListOf<NewExpense>()
@@ -30,14 +34,24 @@ class StoredExpenses(private val repository: FakeExpenseRepository) {
     init {
         repository.onAdd = { new ->
             added += new
-            val expense = new.asStored()
-            written(
-                when (val old = stored[new.id]) {
-                    null -> answer(expense.also { stored[new.id] = it })
-                    expense.copy(version = old.version) -> answer(old)
-                    else -> ApiResult.Failure(ApiFailure.ExpenseIdConflict)
-                },
-            )
+            if (unknown(new.collectionIds)) {
+                refused()
+            } else {
+                val expense = new.asStored()
+                val old = stored[new.id]
+                written(
+                    when {
+                        old == null -> answer(expense.also { stored[new.id] = it })
+                        // Collections that are not sent match any (design section 4).
+                        old == expense.copy(
+                            version = old.version,
+                            collections = if (new.collectionIds == null) old.collections
+                            else expense.collections,
+                        ) -> answer(old)
+                        else -> ApiResult.Failure(ApiFailure.ExpenseIdConflict)
+                    },
+                )
+            }
         }
         repository.onGet = { id ->
             stored[id]?.let { ApiResult.Success(it) } ?: ApiResult.Failure(ApiFailure.NotFound)
@@ -45,13 +59,17 @@ class StoredExpenses(private val repository: FakeExpenseRepository) {
         repository.onEdit = { id, edit ->
             edits += edit
             val old = stored[id]
-            written(
-                when {
-                    old == null -> ApiResult.Failure(ApiFailure.NotFound)
-                    old.version != edit.version -> ApiResult.Failure(ApiFailure.ExpenseChanged)
-                    else -> answer(old.edited(edit).also { stored[id] = it })
-                },
-            )
+            if (old != null && old.version == edit.version && unknown(edit.collectionIds)) {
+                refused()
+            } else {
+                written(
+                    when {
+                        old == null -> ApiResult.Failure(ApiFailure.NotFound)
+                        old.version != edit.version -> ApiResult.Failure(ApiFailure.ExpenseChanged)
+                        else -> answer(old.edited(edit).also { stored[id] = it })
+                    },
+                )
+            }
         }
         repository.onDelete = { id ->
             deletes += id
@@ -60,8 +78,46 @@ class StoredExpenses(private val repository: FakeExpenseRepository) {
                 else answer(Unit),
             )
         }
-        repository.onList = { _, _ -> ApiResult.Success(page()) }
+        repository.onList = { filter, _ ->
+            val collection = filter.collection
+            if (collection != null && collection !in collectionNames) {
+                ApiResult.Failure(ApiFailure.NotFound)
+            } else {
+                ApiResult.Success(page(collection))
+            }
+        }
     }
+
+    /**
+     * Says whether an add or edit names a collection that the user does not have.
+     *
+     * Throws no exceptions.
+     *
+     * @param ids the collections that it names, or `null`.
+     * @return whether one is unknown.
+     */
+    private fun unknown(ids: List<String>?): Boolean = ids.orEmpty().any { it !in collectionNames }
+
+    /**
+     * The refusal of an unknown collection.
+     *
+     * Throws no exceptions.
+     *
+     * @return the refusal.
+     */
+    private fun refused() = ApiResult.Failure(
+        ApiFailure.InvalidExpense(mapOf("collectionIds" to "Choose your own collections.")),
+    )
+
+    /**
+     * The collections as an expense names them, by name.
+     *
+     * @param ids IDs of collections in [collectionNames].
+     * @return them.
+     * @throws NoSuchElementException if one is unknown.
+     */
+    private fun refs(ids: List<String>): List<CollectionRef> =
+        ids.distinct().map { CollectionRef(it, collectionNames.getValue(it)) }.sortedBy { it.name }
 
     /**
      * Stores an expense of ₹500 or the given one, as if it had been added earlier.
@@ -90,22 +146,28 @@ class StoredExpenses(private val repository: FakeExpenseRepository) {
     }
 
     /**
-     * Every stored expense on one page, with their totals.
+     * The stored expenses on one page, with their totals.
      *
      * Throws no exceptions.
      *
+     * @param collection only the expenses of this collection, or `null` for all.
      * @return the page.
      */
-    private fun page() = ExpensePage(
-        from = LocalDate.of(2026, 12, 1),
-        to = LocalDate.of(2026, 12, 31),
-        totals = ExpenseTotals(
-            myExpenseAmount = stored.values.sumOf { it.myExpenseAmount },
-            totalPaidAmount = stored.values.sumOf { it.paidAmount },
-            pendingBackAmount = stored.values.sumOf { it.pendingBackAmount },
-        ),
-        expenses = stored.values.sortedByDescending { it.date },
-    )
+    private fun page(collection: String?): ExpensePage {
+        val matching = stored.values.filter { expense ->
+            collection == null || expense.collections.any { it.id == collection }
+        }
+        return ExpensePage(
+            from = LocalDate.of(2026, 12, 1),
+            to = LocalDate.of(2026, 12, 31),
+            totals = ExpenseTotals(
+                myExpenseAmount = matching.sumOf { it.myExpenseAmount },
+                totalPaidAmount = matching.sumOf { it.paidAmount },
+                pendingBackAmount = matching.sumOf { it.pendingBackAmount },
+            ),
+            expenses = matching.sortedByDescending { it.date },
+        )
+    }
 
     /**
      * Counts a write, so that the app's list loads again.
@@ -158,6 +220,7 @@ class StoredExpenses(private val repository: FakeExpenseRepository) {
             repaymentStatus = (edit.repaymentStatus ?: repaymentStatus ?: RepaymentStatus.PENDING)
                 .takeIf { back.signum() > 0 },
             category = edit.category ?: category,
+            collections = edit.collectionIds?.let { refs(it) } ?: collections,
             version = version + 1,
         )
         return edited.copy(myExpenseAmount = mine(edited), pendingBackAmount = pending(edited))
@@ -208,6 +271,7 @@ class StoredExpenses(private val repository: FakeExpenseRepository) {
         pendingBackAmount = BigDecimal.ZERO,
         category = category ?: Category.OTHER,
         version = 0,
+        collections = refs(collectionIds.orEmpty()),
     ).let { it.copy(myExpenseAmount = mine(it), pendingBackAmount = pending(it)) }
 
     /**

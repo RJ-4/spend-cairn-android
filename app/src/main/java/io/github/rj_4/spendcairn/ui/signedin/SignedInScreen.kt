@@ -19,6 +19,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.rj_4.spendcairn.data.CollectionRepository
 import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.ExpenseRepository
 import io.github.rj_4.spendcairn.data.ProfileRepository
@@ -55,6 +56,7 @@ private const val SESSION_KEY = "session"
  * @param displayName the user's name.
  * @param expenses the user's expenses, for the screens.
  * @param profiles the user's profile, for the Profile screen.
+ * @param collections the user's collections, for the screens that show them.
  * @param drafts saved state that keeps what is typed, and which main screen is shown, when
  *   Android ends the process. Logout empties it, so the next session also gets nothing that the
  *   screens kept with `rememberSaveable`, such as the open form.
@@ -68,6 +70,7 @@ fun SignedInScreen(
     displayName: String,
     expenses: ExpenseRepository,
     profiles: ProfileRepository,
+    collections: CollectionRepository,
     drafts: SavedStateHandle,
     installedVersion: String,
     onLogOut: () -> Unit,

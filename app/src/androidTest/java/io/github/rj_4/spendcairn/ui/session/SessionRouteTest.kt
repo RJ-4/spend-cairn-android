@@ -35,6 +35,7 @@ import io.github.rj_4.spendcairn.data.AccountRepository
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.AuthRepository
+import io.github.rj_4.spendcairn.data.FakeCollectionRepository
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.FakePaymentModeStore
 import io.github.rj_4.spendcairn.data.FakeProfileRepository
@@ -196,6 +197,7 @@ class SessionRouteTest {
     private val server = FakeSession()
     private val expenses = FakeExpenseRepository()
     private val profiles = FakeProfileRepository()
+    private val collections = FakeCollectionRepository(expenses)
 
     /**
      * Makes the ViewModel of the session with the fakes.
@@ -206,7 +208,9 @@ class SessionRouteTest {
      * @return the ViewModel.
      */
     private fun session(drafts: SavedStateHandle = SavedStateHandle()) =
-        SessionViewModel(server, server, expenses, profiles, drafts, FakePaymentModeStore()) {
+        SessionViewModel(
+            server, server, expenses, profiles, collections, drafts, FakePaymentModeStore(),
+        ) {
             server.asked += "clearGoogle"
         }
 
@@ -387,7 +391,7 @@ class SessionRouteTest {
         val factory = viewModelFactory {
             initializer {
                 SessionViewModel(
-                    server, server, expenses, profiles, createSavedStateHandle(),
+                    server, server, expenses, profiles, collections, createSavedStateHandle(),
                     FakePaymentModeStore(),
                 ) {}
             }

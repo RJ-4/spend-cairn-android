@@ -89,6 +89,7 @@ enum class ExpenseSort(val byAmount: Boolean = false) {
  * @property pendingBackAmount what is still to come back. The server calculates it (MON-6).
  * @property category what it was for.
  * @property version goes up with every edit. An edit says which one it started from (EXP-7).
+ * @property collections the collections that it is in, by name (COL-2).
  */
 @Serializable
 data class Expense(
@@ -105,6 +106,7 @@ data class Expense(
     val pendingBackAmount: BigDecimal,
     val category: Category,
     val version: Int,
+    val collections: List<CollectionRef> = emptyList(),
 )
 
 /**
@@ -122,6 +124,7 @@ data class Expense(
  * @property repaymentStatus whether it came back. Only with an expected back above 0, where `null`
  *   means pending.
  * @property category what the user chose, or `null` if the user chose none (CAT-1).
+ * @property collectionIds the collections that it is in, or `null` for none (COL-12).
  */
 @Serializable
 data class NewExpense(
@@ -135,6 +138,7 @@ data class NewExpense(
     val expectedBackAmount: BigDecimal? = null,
     val repaymentStatus: RepaymentStatus? = null,
     val category: Category? = null,
+    val collectionIds: List<String>? = null,
 )
 
 /**
@@ -151,6 +155,8 @@ data class NewExpense(
  * @property expectedBackAmount the new expected back. With 0, the server removes the status.
  * @property repaymentStatus the new repayment status.
  * @property category the category that the user chose now.
+ * @property collectionIds the collections that it is in afterwards. An empty list takes it out of
+ *   all.
  */
 @Serializable
 data class ExpenseEdit(
@@ -164,6 +170,7 @@ data class ExpenseEdit(
     val expectedBackAmount: BigDecimal? = null,
     val repaymentStatus: RepaymentStatus? = null,
     val category: Category? = null,
+    val collectionIds: List<String>? = null,
 )
 
 /**
@@ -175,7 +182,7 @@ data class ExpenseEdit(
  *
  * @param values what the form holds, with the text trimmed as it is to be stored. Its `id` is not
  *   used. A `null` leaves that field as it is, so a form passes every amount it has. Notes are the
- *   exception: `null` or an empty text removes them.
+ *   exception: `null` or an empty text removes them. Collection IDs are compared as a set.
  * @return the body for the edit, from this expense's version.
  */
 fun Expense.editTo(values: NewExpense): ExpenseEdit = ExpenseEdit(
@@ -189,6 +196,9 @@ fun Expense.editTo(values: NewExpense): ExpenseEdit = ExpenseEdit(
     expectedBackAmount = values.expectedBackAmount?.takeIf { it.compareTo(expectedBackAmount) != 0 },
     repaymentStatus = values.repaymentStatus?.takeIf { it != repaymentStatus },
     category = values.category?.takeIf { it != category },
+    collectionIds = values.collectionIds?.takeIf { ids ->
+        ids.toSet() != collections.map { it.id }.toSet()
+    },
 )
 
 /**
@@ -248,6 +258,7 @@ data class ExpensePage(
  * @property to last day, only with [ListPeriod.CUSTOM].
  * @property search words that the description must hold, without spaces around them. Empty means no
  *   search. The server does the matching.
+ * @property collection ID of a collection, to list only its expenses, or `null` for all.
  * @throws IllegalArgumentException if a custom period lacks a date, or another period has one.
  */
 data class ExpenseFilter(
@@ -256,6 +267,7 @@ data class ExpenseFilter(
     val from: LocalDate? = null,
     val to: LocalDate? = null,
     val search: String = "",
+    val collection: String? = null,
 ) {
     init {
         val custom = period == ListPeriod.CUSTOM

@@ -73,6 +73,7 @@ interface ExpenseApi {
      * @param search words that the description must hold.
      * @param cursor where a further page starts.
      * @param sort the order. Not sent means newest first.
+     * @param collection only expenses of this collection.
      * @return the whole response, so that errors can be read.
      * @throws java.io.IOException if the server cannot be reached or does not answer in time.
      * @throws kotlinx.serialization.SerializationException if a successful answer is not the
@@ -87,6 +88,7 @@ interface ExpenseApi {
         @Query("search") search: String?,
         @Query("cursor") cursor: String?,
         @Query("sort") sort: ExpenseSort?,
+        @Query("collection") collection: String?,
     ): Response<ExpensePage>
 
     /**
