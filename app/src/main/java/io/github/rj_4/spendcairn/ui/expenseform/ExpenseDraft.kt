@@ -3,6 +3,7 @@ package io.github.rj_4.spendcairn.ui.expenseform
 import io.github.rj_4.spendcairn.data.AmountInput
 import io.github.rj_4.spendcairn.data.AmountProblem
 import io.github.rj_4.spendcairn.data.Category
+import io.github.rj_4.spendcairn.data.CollectionRef
 import io.github.rj_4.spendcairn.data.DateSerializer
 import io.github.rj_4.spendcairn.data.Expense
 import io.github.rj_4.spendcairn.data.NewExpense
@@ -37,6 +38,9 @@ private val EARLIEST_DATE: LocalDate = LocalDate.of(1900, 1, 1)
  * @property category what the user chose, or `null` if nothing (CAT-1).
  * @property notes further text.
  * @property expanded whether the collapsed parts are open (EXP-3).
+ * @property collections the collections that are ticked, by name (COL-12).
+ * @property collectionsSent whether a try to add the expense sent collections. A later try then
+ *   sends them also when there are none, or the server would keep those of the earlier one.
  */
 @Serializable
 data class ExpenseDraft(
@@ -51,7 +55,13 @@ data class ExpenseDraft(
     val category: Category? = null,
     val notes: String = "",
     val expanded: Boolean = false,
+    val collections: List<CollectionRef> = emptyList(),
+    val collectionsSent: Boolean = false,
 ) {
+    /** The IDs of the ticked collections. */
+    val collectionIds: List<String>
+        get() = collections.map { it.id }
+
     /** What the amount paid field shows: the bill, until the user changes it (EXP-4). */
     val paidText: String
         get() = paid ?: bill
@@ -80,6 +90,34 @@ data class ExpenseDraft(
             val back = (expected() as? AmountInput.Valid)?.amount
             return !samePaid || back == null || back.signum() != 0
         }
+
+    /**
+     * Ticks a collection, or takes the tick away (COL-12).
+     *
+     * Throws no exceptions.
+     *
+     * @param collection the collection.
+     * @return the changed draft.
+     */
+    fun toggled(collection: CollectionRef): ExpenseDraft =
+        if (collection.id in collectionIds) {
+            copy(collections = collections.filter { it.id != collection.id })
+        } else {
+            with(collection)
+        }
+
+    /**
+     * Ticks a collection.
+     *
+     * Throws no exceptions.
+     *
+     * @param collection the collection.
+     * @return the draft with it, once, among the others by name.
+     */
+    fun with(collection: CollectionRef): ExpenseDraft = copy(
+        collections = (collections.filter { it.id != collection.id } + collection)
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }),
+    )
 
     /**
      * What the user really spends if this is saved (MON-5). It is only a preview in the form: the
@@ -148,7 +186,8 @@ data class ExpenseDraft(
      * it too. Only call it when [problems] is empty.
      *
      * @param today the date in India, for a day that was not chosen.
-     * @return the request. It has no category unless the draft has one (CAT-1).
+     * @return the request. It has no category unless the draft has one (CAT-1), and no
+     *   collections unless some are ticked (COL-12).
      * @throws ClassCastException if an amount is not valid.
      */
     fun toExpense(today: LocalDate): NewExpense {
@@ -164,6 +203,7 @@ data class ExpenseDraft(
             expectedBackAmount = back,
             repaymentStatus = status.takeIf { back.signum() > 0 },
             category = category,
+            collectionIds = collectionIds.ifEmpty { null },
         )
     }
 
@@ -198,6 +238,7 @@ fun Expense.toDraft(): ExpenseDraft {
         date = date,
         category = category,
         notes = notes.orEmpty(),
+        collections = collections,
     )
     return draft.copy(expanded = draft.amountsDiffer || draft.notes.isNotBlank())
 }
@@ -237,6 +278,7 @@ enum class Field(val inRequest: String, val collapsed: Boolean = false) {
     DATE("date"),
     MODE("paymentMode"),
     CATEGORY("category", collapsed = true),
+    COLLECTIONS("collectionIds", collapsed = true),
     NOTES("notes", collapsed = true),
     ;
 
@@ -257,6 +299,7 @@ enum class Field(val inRequest: String, val collapsed: Boolean = false) {
         DATE -> draft.date
         MODE -> draft.mode
         CATEGORY -> draft.category
+        COLLECTIONS -> draft.collections
         NOTES -> draft.notes
     }
 }
@@ -285,6 +328,9 @@ sealed interface FieldProblem {
      * @property paid the amount paid.
      */
     data class ExpectedAbovePaid(val paid: BigDecimal) : FieldProblem
+
+    /** A ticked collection was deleted meanwhile (COL-12). */
+    data object CollectionsGone : FieldProblem
 
     /** There is no description. */
     data object DescriptionMissing : FieldProblem

@@ -49,9 +49,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -65,6 +67,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.rj_4.spendcairn.R
 import io.github.rj_4.spendcairn.data.AmountProblem
 import io.github.rj_4.spendcairn.data.Category
+import io.github.rj_4.spendcairn.data.CollectionRef
+import io.github.rj_4.spendcairn.data.CollectionRepository
 import io.github.rj_4.spendcairn.data.ExpenseRepository
 import io.github.rj_4.spendcairn.data.PaymentMode
 import io.github.rj_4.spendcairn.data.PaymentModeStore
@@ -91,6 +95,7 @@ import java.time.LocalDate
  * Throws no exceptions.
  *
  * @param expenses where the expense is stored.
+ * @param collections the user's collections, for the panel that ticks them.
  * @param drafts saved state that keeps what was typed when Android ends the process.
  * @param paymentModes remembers the last used payment mode.
  * @param onClose called when the expense is saved, or the user closes the form.
@@ -100,13 +105,14 @@ import java.time.LocalDate
 @Composable
 internal fun AddExpenseRoute(
     expenses: ExpenseRepository,
+    collections: CollectionRepository,
     drafts: SavedStateHandle,
     paymentModes: PaymentModeStore,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     clock: Clock = Clock.systemUTC(),
 ) {
-    val form = viewModel { ExpenseFormViewModel(expenses, drafts, paymentModes, clock) }
+    val form = viewModel { ExpenseFormViewModel(expenses, collections, drafts, paymentModes, clock) }
     // Back is taken also while the form cannot close, so that nothing else closes it then.
     val close = { if (form.discard()) onClose() }
     BackHandler(onBack = close)
@@ -118,6 +124,7 @@ internal fun AddExpenseRoute(
         LaunchedEffect(Unit) { onClose() }
     }
     ExpenseFormScreen(
+        picker = form.picker,
         state = form.state,
         onChange = form::change,
         onSave = form::save,
@@ -140,6 +147,7 @@ internal fun AddExpenseRoute(
  * Throws no exceptions.
  *
  * @param state what to show.
+ * @param picker the panel that ticks collections.
  * @param onChange called when the user types or chooses something.
  * @param onSave called when the user taps "Save expense" or "Retry".
  * @param onClose called when the user closes the form. It cannot while the expense is sent.
@@ -152,6 +160,7 @@ internal fun AddExpenseRoute(
 @Composable
 internal fun ExpenseFormScreen(
     state: ExpenseFormState,
+    picker: CollectionPicker,
     onChange: ((ExpenseDraft) -> ExpenseDraft) -> Unit,
     onSave: () -> Unit,
     onClose: () -> Unit,
@@ -199,7 +208,7 @@ internal fun ExpenseFormScreen(
                 .padding(start = 18.dp, end = 18.dp, bottom = 12.dp),
         ) {
             val bill = Modifier.focusRequester(billFocus)
-            FormFields(state, stored, onChange, onYesterday, onPickDate, bill)
+            FormFields(state, picker, stored, onChange, onYesterday, onPickDate, bill)
         }
         state.problem?.let { ProblemBanner(it) }
         FootButton(
@@ -245,13 +254,15 @@ private fun DeleteAction(onClick: () -> Unit, enabled: Boolean) {
 }
 
 /**
- * The fields, in the order of the design. The amounts, category and notes of the collapsed part
- * show only when the form is expanded (EXP-3), but the category of a stored expense shows always.
+ * The fields, in the order of the design. The amounts, category, collections and notes of the
+ * collapsed part show only when the form is expanded (EXP-3, COL-12), but the category of a
+ * stored expense shows always.
  * A refused "Save" scrolls to the first message, and typing never scrolls to one.
  *
  * Throws no exceptions.
  *
  * @param state what to show.
+ * @param picker the panel that ticks collections.
  * @param stored whether the expense is stored already.
  * @param onChange called when the user types or chooses something.
  * @param onYesterday called when the user chooses "Yesterday".
@@ -261,6 +272,7 @@ private fun DeleteAction(onClick: () -> Unit, enabled: Boolean) {
 @Composable
 private fun FormFields(
     state: ExpenseFormState,
+    picker: CollectionPicker,
     stored: Boolean,
     onChange: ((ExpenseDraft) -> ExpenseDraft) -> Unit,
     onYesterday: () -> Unit,
@@ -345,6 +357,10 @@ private fun FormFields(
         messageOf(Field.CATEGORY)
     }
     if (draft.expanded) {
+        CollectionsChoice(draft.collections, picker, enabled) { made ->
+            onChange { it.toggled(made) }
+        }
+        messageOf(Field.COLLECTIONS)
         LineField(
             label = stringResource(R.string.notes),
             value = draft.notes,
@@ -601,6 +617,81 @@ private fun CategoryChoice(category: Category?, enabled: Boolean, onChoose: (Cat
 }
 
 /**
+ * The row that names the first ticked collection and how many more there are, and opens the
+ * panel that ticks them (COL-12).
+ *
+ * Throws no exceptions.
+ *
+ * @param ticked the ticked collections, by name.
+ * @param picker the panel.
+ * @param enabled whether they can be changed.
+ * @param onToggle called when the user ticks one or takes a tick away.
+ */
+@Composable
+private fun CollectionsChoice(
+    ticked: List<CollectionRef>,
+    picker: CollectionPicker,
+    enabled: Boolean,
+    onToggle: (CollectionRef) -> Unit,
+) {
+    val focus = LocalFocusManager.current
+    val colors = TaxiTheme.colors
+    val value = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp)
+    FlowRow(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Center,
+        itemVerticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .bottomLine(colors.line, 1f)
+            .clickable(enabled = enabled, role = Role.Button) {
+                focus.clearFocus()
+                picker.open()
+            }
+            .heightIn(min = 56.dp)
+            .padding(vertical = 6.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.form_collections),
+            style = labelStyle(),
+            modifier = Modifier.padding(end = 8.dp),
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = ticked.firstOrNull()?.name
+                    ?: stringResource(R.string.form_collections_none),
+                style = value,
+                color = colors.ink,
+                // The count and the arrow are measured first, so that a long name leaves them.
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            val more = ticked.size - 1
+            if (more > 0) {
+                val spoken = pluralStringResource(R.plurals.form_collections_more_spoken, more, more)
+                Text(
+                    text = stringResource(R.string.form_collections_more, more),
+                    style = value,
+                    color = colors.mute,
+                    modifier = Modifier.semantics { contentDescription = spoken },
+                )
+            }
+            Icon(
+                painter = painterResource(R.drawable.ic_down),
+                contentDescription = null,
+                tint = colors.ink,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+    if (picker.state.open) {
+        WhichCollections(picker, ticked.map { it.id }, onToggle)
+    }
+}
+
+/**
  * The sheet from the bottom with the 13 categories and their icons. The chosen one has a tick.
  *
  * Throws no exceptions.
@@ -787,6 +878,7 @@ private fun FieldProblem.words(): String = when (this) {
     )
     is FieldProblem.ExpectedAbovePaid ->
         stringResource(R.string.expected_above_paid, formatAmount(paid))
+    FieldProblem.CollectionsGone -> stringResource(R.string.form_collections_gone)
     FieldProblem.DescriptionMissing -> stringResource(R.string.description_missing)
     FieldProblem.DescriptionTooLong -> stringResource(R.string.description_too_long)
     FieldProblem.NotesTooLong -> stringResource(R.string.notes_too_long)

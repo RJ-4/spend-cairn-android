@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Collections on the expense form (COL-12). -->
+    <string name="form_collections">Collections</string>
+    <string name="form_collections_none">None</string>
+    <string name="form_collections_more">+%1$d</string>
+    <plurals name="form_collections_more_spoken">
+        <item quantity="one">and %1$d more</item>
+        <item quantity="other">and %1$d more</item>
+    </plurals>
+    <string name="form_which_collections">Which collections?</string>
+    <plurals name="form_collection_expenses">
+        <item quantity="one">%1$d expense</item>
+        <item quantity="other">%1$d expenses</item>
+    </plurals>
+    <string name="form_collection_empty">No expenses yet</string>
+    <string name="form_new_collection">New collection</string>
+    <string name="form_collection_name">Name</string>
+    <string name="form_collection_create">Create</string>
+    <string name="form_collection_creating">Creating…</string>
+    <string name="form_collection_cancel">Cancel</string>
+    <string name="form_collections_done">Done</string>
+    <string name="form_collection_too_long">Use 50 characters or fewer.</string>
+    <string name="form_collection_used">You already have a collection called “%1$s”.</string>
+    <string name="form_collection_limit">You have as many collections as you can have.</string>
+    <string name="form_collection_offline">Not created. Check your connection and try again.</string>
+    <string name="form_collection_failed">Not created. Try again.</string>
+    <string name="form_collections_gone">A collection no longer exists. Choose the collections again.</string>
+</resources>

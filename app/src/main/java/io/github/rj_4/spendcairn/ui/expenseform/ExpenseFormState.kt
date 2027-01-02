@@ -1,6 +1,7 @@
 package io.github.rj_4.spendcairn.ui.expenseform
 
 import io.github.rj_4.spendcairn.data.ApiFailure
+import io.github.rj_4.spendcairn.data.CollectionRow
 import java.time.LocalDate
 
 /** Why a save did not work, when it is not about one field. */
@@ -59,6 +60,23 @@ data class ExpenseFormState(
     }
 
     /**
+     * Takes the ticks from collections that are gone, after the server refused one. What was said
+     * about it stays.
+     *
+     * Throws no exceptions.
+     *
+     * @param now the user's collections as they are now.
+     * @return the new state.
+     */
+    fun stillThere(now: List<CollectionRow>): ExpenseFormState {
+        val names = now.associate { it.id to it.name }
+        val left = draft.collections.mapNotNull { ticked ->
+            names[ticked.id]?.let { ticked.copy(name = it) }
+        }
+        return copy(draft = draft.copy(collections = left))
+    }
+
+    /**
      * Answers a tap on "Save" or "Retry". Invalid values are shown and nothing is to be sent
      * (EXP-5). Otherwise the state is [saving], and the day is fixed, because a retry after
      * midnight must send the same one.
@@ -87,7 +105,11 @@ data class ExpenseFormState(
     fun failed(failure: ApiFailure): ExpenseFormState {
         val messages = (failure as? ApiFailure.InvalidExpense)?.errors.orEmpty()
         val refused = Field.entries.filter { it.inRequest in messages }
-            .associateWith { FieldProblem.Server(messages.getValue(it.inRequest)) }
+            .associateWith {
+                // The server refuses only a collection that the user no longer has.
+                if (it == Field.COLLECTIONS) FieldProblem.CollectionsGone
+                else FieldProblem.Server(messages.getValue(it.inRequest))
+            }
         val problem = when (failure) {
             ApiFailure.NoConnection -> SaveProblem.NO_CONNECTION
             is ApiFailure.RateLimited -> SaveProblem.TOO_MANY_TRIES

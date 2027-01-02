@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
+import io.github.rj_4.spendcairn.data.CollectionRepository
 import io.github.rj_4.spendcairn.data.Expense
 import io.github.rj_4.spendcairn.data.ExpenseEdit
 import io.github.rj_4.spendcairn.data.ExpenseRepository
@@ -110,6 +111,7 @@ sealed interface EditDialog {
  *
  * @property id ID of the expense.
  * @property expenses where the expense is stored.
+ * @param collections the user's collections, for the panel that ticks them.
  * @property saved saved state that outlives the process. It must be emptied at logout.
  * @property clock gives the current moment. Tests replace it.
  * @throws kotlinx.serialization.SerializationException if the saved text is not a changed form.
@@ -117,12 +119,18 @@ sealed interface EditDialog {
 class EditExpenseViewModel(
     private val id: String,
     private val expenses: ExpenseRepository,
+    collections: CollectionRepository,
     private val saved: SavedStateHandle,
     private val clock: Clock = Clock.systemUTC(),
 ) : ViewModel() {
     /** What the screen shows. It is Compose state for the same reason as in the add form. */
     var state: EditState by mutableStateOf(restored() ?: EditState.Loading)
         private set
+
+    /** The panel that ticks collections (COL-12). */
+    val picker = CollectionPicker(collections, saved, viewModelScope) { made ->
+        change { it.with(made) }
+    }
 
     init {
         if (state == EditState.Loading) load()
@@ -271,6 +279,7 @@ class EditExpenseViewModel(
     fun discard(): Boolean {
         if ((state as? EditState.Open)?.busy == true) return false
         saved.remove<String>(KEPT_EDIT)
+        picker.forget()
         return true
     }
 
@@ -287,7 +296,8 @@ class EditExpenseViewModel(
     /**
      * What the form holds, as the values that the expense is to have. The category is among them
      * only if the user changed it: a sent one counts as the user's choice (CAT-1), and one that
-     * the server set later is no difference.
+     * the server set later is no difference. The collections too are among them only if the ticks
+     * changed (COL-12).
      *
      * @param original the expense as it was opened.
      * @param draft what the form holds, without problems.
@@ -296,7 +306,10 @@ class EditExpenseViewModel(
      * @throws ClassCastException if an amount is not valid.
      */
     private fun valuesOf(original: Expense, draft: ExpenseDraft, today: LocalDate): NewExpense =
-        draft.toExpense(today).copy(category = draft.category.takeIf { it != original.category })
+        draft.toExpense(today).copy(
+            category = draft.category.takeIf { it != original.category },
+            collectionIds = draft.collectionIds.takeIf { !original.hasExactly(it) },
+        )
 
     /**
      * Sends the edit and shows what came of it.
@@ -324,8 +337,8 @@ class EditExpenseViewModel(
      * since [EditState.Open.original] has the values of an earlier save, the form's later changes
      * are saved on top of it (APP-3). Otherwise the user is told that it was changed elsewhere.
      *
-     * A category that the user set back after sending another one is compared too, or the sent
-     * one would stay stored without a word.
+     * A category or collections that the user set back after sending others are compared too, or
+     * the sent ones would stay stored without a word.
      *
      * @param values what the form holds, as the refused save sent it.
      * @throws kotlin.coroutines.cancellation.CancellationException if the user is no longer in.
@@ -338,12 +351,13 @@ class EditExpenseViewModel(
             is ApiResult.Success -> {
                 val latest = answer.value
                 val open = state as? EditState.Open ?: return
-                val all =
-                    if (open.sent.any { it.category != null }) {
-                        values.copy(category = open.form.draft.category)
-                    } else {
-                        values
-                    }
+                var all = values
+                if (open.sent.any { it.category != null }) {
+                    all = all.copy(category = open.form.draft.category)
+                }
+                if (open.sent.any { it.collectionIds != null }) {
+                    all = all.copy(collectionIds = open.form.draft.collectionIds)
+                }
                 // Each edit raises the version by 1, so a higher one holds a change that is not
                 // this form's.
                 val own = latest.version == open.original.version + 1 &&
@@ -365,7 +379,7 @@ class EditExpenseViewModel(
      * the form starts from.
      *
      * A category that the user never chose stays as it is stored, because the server may have set
-     * it since (CAT-1).
+     * it since (CAT-1). Collections that the user never changed stay as stored too.
      *
      * @param latest the stored expense, which is that earlier save.
      * @param values what the form holds.
@@ -377,10 +391,17 @@ class EditExpenseViewModel(
         val chosen =
             typed.category != open.original.category || open.sent.any { it.category != null }
         val category = if (chosen) typed.category else latest.category
-        val rest = values.copy(category = category.takeIf { it != latest.category })
+        val ticked = !open.original.hasExactly(typed.collectionIds) ||
+            open.sent.any { it.collectionIds != null }
+        val kept = if (ticked) typed.collections else latest.collections
+        val draft = typed.copy(category = category, collections = kept)
+        val rest = values.copy(
+            category = category.takeIf { it != latest.category },
+            collectionIds = draft.collectionIds.takeIf { !latest.hasExactly(it) },
+        )
         state = open.copy(
             original = latest,
-            form = open.form.copy(draft = typed.copy(category = category)),
+            form = open.form.copy(draft = draft),
             sent = listOf(rest),
         )
         keep()
@@ -396,6 +417,17 @@ class EditExpenseViewModel(
      * @return whether an edit to them would change nothing.
      */
     private fun Expense.has(values: NewExpense): Boolean = editTo(values) == ExpenseEdit(version)
+
+    /**
+     * Whether the expense is in these collections and in no other.
+     *
+     * Throws no exceptions.
+     *
+     * @param ids IDs of collections.
+     * @return whether they are its collections, in any order.
+     */
+    private fun Expense.hasExactly(ids: List<String>): Boolean =
+        collections.map { it.id }.toSet() == ids.toSet()
 
     /**
      * Puts a dialog over the form, which is then not being sent any more.
@@ -420,11 +452,28 @@ class EditExpenseViewModel(
         val open = state as? EditState.Open ?: return
         state = open.copy(form = open.form.failed(failure))
         keep()
+        if (Field.COLLECTIONS in open.form.failed(failure).refused) {
+            viewModelScope.launch { loadTicks() }
+        }
+    }
+
+    /**
+     * Loads the collections again after one was refused, and drops the ticks of those that are
+     * gone.
+     *
+     * @throws kotlin.coroutines.cancellation.CancellationException if the user is no longer in.
+     */
+    private suspend fun loadTicks() {
+        val now = picker.load() ?: return
+        val open = idle() ?: return
+        state = open.copy(form = open.form.stillThere(now))
+        keep()
     }
 
     /** Forgets the changes and closes the screen. Throws no exceptions. */
     private fun done() {
         saved.remove<String>(KEPT_EDIT)
+        picker.forget()
         state = EditState.Done
     }
 

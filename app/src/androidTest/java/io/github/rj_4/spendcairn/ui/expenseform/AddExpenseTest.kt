@@ -78,7 +78,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /** The row that opens the collapsed part of the form. */
-private const val MORE = "Amount paid, sharing, category or notes"
+private const val MORE = "Amount paid, sharing, category and more"
 
 /**
  * Tests adding an expense: from the add button of the list, through the form, to what
@@ -136,7 +136,16 @@ class AddExpenseTest {
         val modes = FakePaymentModeStore()
         rule.setContent {
             WithoutKeyboard {
-                TaxiTheme { AddExpenseRoute(expenses, drafts, modes, onClose = {}, clock = clock) }
+                TaxiTheme {
+                    AddExpenseRoute(
+                        expenses,
+                        FakeCollectionRepository(expenses),
+                        drafts,
+                        modes,
+                        onClose = {},
+                        clock = clock,
+                    )
+                }
             }
         }
         return clock

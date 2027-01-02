@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
+import io.github.rj_4.spendcairn.data.CollectionRepository
 import io.github.rj_4.spendcairn.data.Expense
 import io.github.rj_4.spendcairn.data.ExpenseRepository
 import io.github.rj_4.spendcairn.data.NewExpense
@@ -33,12 +34,14 @@ private const val DRAFT = "expenseDraft"
  * back late.
  *
  * @property expenses where the expense is stored.
+ * @param collections the user's collections, for the panel that ticks them.
  * @property saved saved state that outlives the process. It must be emptied at logout.
  * @property paymentModes remembers the last used payment mode (EXP-2).
  * @property clock gives the current moment. Tests replace it.
  */
 class ExpenseFormViewModel(
     private val expenses: ExpenseRepository,
+    collections: CollectionRepository,
     private val saved: SavedStateHandle,
     private val paymentModes: PaymentModeStore,
     private val clock: Clock = Clock.systemUTC(),
@@ -46,6 +49,11 @@ class ExpenseFormViewModel(
     /** What the screen shows. */
     var state by mutableStateOf(ExpenseFormState(restored() ?: newDraft(), todayInIndia(clock)))
         private set
+
+    /** The panel that ticks collections (COL-12). */
+    val picker = CollectionPicker(collections, saved, viewModelScope) { made ->
+        change { it.with(made) }
+    }
 
     init {
         keep()
@@ -94,8 +102,15 @@ class ExpenseFormViewModel(
         val today = todayInIndia(clock)
         state = state.tapped(today)
         if (!state.saving) return
+        if (state.draft.collections.isNotEmpty()) {
+            state = state.copy(draft = state.draft.copy(collectionsSent = true))
+        }
         keep()
-        val expense = state.draft.toExpense(today)
+        var expense = state.draft.toExpense(today)
+        // Also an empty list, after an earlier try that may be stored with some.
+        if (state.draft.collectionsSent) {
+            expense = expense.copy(collectionIds = state.draft.collectionIds)
+        }
         viewModelScope.launch { finish(send(expense)) }
     }
 
@@ -112,6 +127,7 @@ class ExpenseFormViewModel(
     fun discard(): Boolean {
         if (state.saving) return false
         saved.remove<String>(DRAFT)
+        picker.forget()
         return true
     }
 
@@ -154,13 +170,28 @@ class ExpenseFormViewModel(
             is ApiResult.Success -> {
                 paymentModes.remember(state.draft.mode)
                 saved.remove<String>(DRAFT)
+                picker.forget()
                 state = state.copy(saving = false, saved = true)
             }
             is ApiResult.Failure -> {
                 state = state.failed(result.failure)
                 keep()
+                if (Field.COLLECTIONS in state.refused) viewModelScope.launch { loadTicks() }
             }
         }
+    }
+
+    /**
+     * Loads the collections again after one was refused, and drops the ticks of those that are
+     * gone.
+     *
+     * @throws kotlin.coroutines.cancellation.CancellationException if the user is no longer in.
+     */
+    private suspend fun loadTicks() {
+        val now = picker.load() ?: return
+        if (state.saving || state.saved) return
+        state = state.stillThere(now)
+        keep()
     }
 
     /**
