@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.rj_4.spendcairn.R
 import io.github.rj_4.spendcairn.data.ApiFailure
+import io.github.rj_4.spendcairn.data.CollectionRepository
 import io.github.rj_4.spendcairn.data.Expense
 import io.github.rj_4.spendcairn.data.ExpenseRepository
 import io.github.rj_4.spendcairn.data.formatAmount
@@ -71,6 +72,7 @@ import java.time.Clock
  *
  * @param id ID of the expense.
  * @param expenses where the expense is stored.
+ * @param collections the user's collections, for the panel that ticks them.
  * @param drafts saved state that keeps what was changed when Android ends the process.
  * @param onClose called when the expense is saved, deleted or gone, or the user closes the screen.
  * @param modifier changes the size or place of the screen.
@@ -80,12 +82,13 @@ import java.time.Clock
 internal fun EditExpenseRoute(
     id: String,
     expenses: ExpenseRepository,
+    collections: CollectionRepository,
     drafts: SavedStateHandle,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     clock: Clock = Clock.systemUTC(),
 ) {
-    val edit = viewModel { EditExpenseViewModel(id, expenses, drafts, clock) }
+    val edit = viewModel { EditExpenseViewModel(id, expenses, collections, drafts, clock) }
     // Back is taken also while the screen cannot close, so that nothing else closes it then.
     val close = { if (edit.discard()) onClose() }
     BackHandler(onBack = close)
@@ -107,6 +110,7 @@ internal fun EditExpenseRoute(
             }
             ExpenseFormScreen(
                 state = state.form,
+                picker = edit.picker,
                 onChange = edit::change,
                 onSave = edit::save,
                 onClose = close,
@@ -234,7 +238,7 @@ private fun DeleteDialog(
  * @param failure why the delete did not work.
  */
 @Composable
-private fun DeleteProblem(failure: ApiFailure) {
+internal fun DeleteProblem(failure: ApiFailure) {
     val colors = TaxiTheme.colors
     val offline = failure == ApiFailure.NoConnection
     Row(
@@ -316,7 +320,7 @@ private fun GoneDialog(onClose: () -> Unit) {
  * @param content the words and buttons.
  */
 @Composable
-private fun Slip(
+internal fun Slip(
     title: String,
     stripe: Color,
     onDismiss: () -> Unit,
@@ -366,7 +370,7 @@ private fun Slip(
  * @param text the words.
  */
 @Composable
-private fun SlipText(text: String) {
+internal fun SlipText(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
@@ -400,6 +404,6 @@ private fun MainButton(text: String, onClick: () -> Unit) {
  * @param text the words.
  */
 @Composable
-private fun ButtonText(text: String) {
+internal fun ButtonText(text: String) {
     Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
 }

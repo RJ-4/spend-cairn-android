@@ -42,13 +42,13 @@ import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 private val AddShape = RoundedCornerShape(28.dp, 24.dp, 28.dp, 23.dp)
 
 /**
- * The largest size of the words of the bar. The three of them still fit side by side at it on a
- * phone 320 dp wide. A fourth would need a smaller limit.
+ * The largest size of the words of the bar. The four of them still fit side by side at it on a
+ * phone 320 dp wide: each then has 59.5 dp, and "Expenses" in bold is 4.1 times the size wide.
  */
-private val LargestLabel = 18.dp
+private val LargestLabel = 14.dp
 
 /**
- * The screens that the bottom bar switches between. The design's Chat comes later.
+ * The screens that the bottom bar switches between. Chat only says that it is coming (CHAT-1).
  *
  * @property label the string of its name.
  * @property icon its icon.
@@ -62,22 +62,31 @@ internal enum class Tab(
     HOME(R.string.nav_home, R.drawable.ic_home, R.drawable.ic_home_selected),
     EXPENSES(R.string.nav_expenses, R.drawable.ic_list, R.drawable.ic_list_selected),
     ANALYSIS(R.string.nav_analysis, R.drawable.ic_chart, R.drawable.ic_chart_selected),
+    CHAT(R.string.nav_chat, R.drawable.ic_chat, R.drawable.ic_chat_selected),
 }
 
 /**
- * The bar at the bottom of Home, the expense list and Analysis, `.nav` in the design: Home and
- * the list, the add button, and Analysis.
+ * The bar at the bottom of Home, the expense list, Analysis and Chat, `.nav` in the design: Home
+ * and the list, the add button, and Analysis and Chat.
  *
  * Throws no exceptions.
  *
  * @param selected the screen that is shown.
  * @param onSelect called with the screen that the user taps.
+ * @param addsCollection whether the add button adds a collection, not an expense (COL-4).
  * @param onAdd called when the user taps the add button.
  */
 @Composable
-internal fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, onAdd: () -> Unit) {
+internal fun BottomBar(
+    selected: Tab,
+    onSelect: (Tab) -> Unit,
+    addsCollection: Boolean = false,
+    onAdd: () -> Unit,
+) {
     val colors = TaxiTheme.colors
-    val add = stringResource(R.string.add_expense)
+    val add = stringResource(
+        if (addsCollection) R.string.collections_new else R.string.add_expense,
+    )
     Column(Modifier.fillMaxWidth().background(colors.sf)) {
         HorizontalDivider(color = colors.line)
         Row(
@@ -109,6 +118,7 @@ internal fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, onAdd: () -> Unit
                 )
             }
             TabButton(Tab.ANALYSIS, selected == Tab.ANALYSIS, onSelect, Modifier.weight(1f))
+            TabButton(Tab.CHAT, selected == Tab.CHAT, onSelect, Modifier.weight(1f))
         }
     }
 }

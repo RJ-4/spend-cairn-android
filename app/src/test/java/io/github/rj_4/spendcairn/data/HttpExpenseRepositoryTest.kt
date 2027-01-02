@@ -10,7 +10,9 @@ import kotlinx.coroutines.runBlocking
 import mockwebserver3.RecordedRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The ID of the made-up expense. */
@@ -141,6 +143,68 @@ class HttpExpenseRepositoryTest : FakeServerTest() {
                 """"repaymentStatus":"NOT_COMING_BACK","category":"FUEL_TRANSPORT"}""",
             body,
         )
+    }
+
+    /**
+     * The chosen collections are sent with an add and an edit, and an empty list too.
+     *
+     * @throws AssertionError if a body is wrong.
+     * @throws InterruptedException if interrupted while reading the request.
+     */
+    @Test
+    fun `COL-12 the chosen collections are sent with an expense`() {
+        val added = requestOf(201, DINNER) {
+            expenses.add(SMALLEST.copy(collectionIds = listOf("a", "b")))
+        }.body?.utf8().orEmpty()
+        val edited = requestOf(200, DINNER) {
+            expenses.edit(ID, ExpenseEdit(version = 2, collectionIds = emptyList()))
+        }.body?.utf8()
+
+        assertTrue(added, added.endsWith(""","collectionIds":["a","b"]}"""))
+        assertEquals("""{"version":2,"collectionIds":[]}""", edited)
+    }
+
+    /**
+     * An expense names its collections.
+     *
+     * @throws AssertionError if they are not read.
+     */
+    @Test
+    fun `COL-10 the collections of an expense are read`() {
+        answer(200, DINNER.dropLast(1) + ""","collections":[{"id":"a","name":"Made-up trip"}]}""")
+
+        val result = runBlocking { expenses.expense(ID) }
+
+        assertEquals(
+            ApiResult.Success(
+                EXPECTED_DINNER.copy(collections = listOf(CollectionRef("a", "Made-up trip"))),
+            ),
+            result,
+        )
+    }
+
+    /**
+     * The list of one collection is asked for with its ID, also for further pages.
+     *
+     * @throws AssertionError if the query is wrong.
+     * @throws InterruptedException if interrupted while reading the request.
+     */
+    @Test
+    fun `COL-10 the list of a collection is asked for by its ID`() {
+        val filter = ExpenseFilter(period = ListPeriod.ALL_TIME, collection = "a")
+        var first: ApiResult<ExpensePage>? = null
+        val url = requestOf(200, page("\"next\"")) {
+            expenses.list(filter).also { first = it }
+        }.url
+        val next = requestOf(200, page("null")) {
+            expenses.list(filter, (first as ApiResult.Success).value)
+        }.url
+
+        assertEquals("a", url.queryParameter("collection"))
+        assertEquals("ALL_TIME", url.queryParameter("period"))
+        assertEquals("a", next.queryParameter("collection"))
+        assertNull(requestOf(200, page("null")) { expenses.list(ExpenseFilter()) }
+            .url.queryParameter("collection"))
     }
 
     /**
@@ -298,22 +362,23 @@ class HttpExpenseRepositoryTest : FakeServerTest() {
     }
 
     /**
-     * The previous month, the previous year and "All time" are sent by the server's names, the year
-     * as `LAST_YEAR`.
+     * A month or year is sent as the current one, with `back` for an earlier one, and "All time"
+     * by its name.
      *
      * @throws AssertionError if another value is sent.
      * @throws InterruptedException if interrupted while reading the request.
      */
     @Test
     fun `LIST-1 the periods without dates are sent by the server's names`() {
-        for ((period, sent) in listOf(
-            ListPeriod.PREVIOUS_MONTH to "PREVIOUS_MONTH",
-            ListPeriod.LAST_YEAR to "LAST_YEAR",
-            ListPeriod.ALL_TIME to "ALL_TIME",
+        for ((filter, sent) in listOf(
+            ExpenseFilter() to "period=CURRENT_MONTH",
+            ExpenseFilter(back = 1) to "period=CURRENT_MONTH&back=1",
+            ExpenseFilter(ListPeriod.CURRENT_YEAR, back = 3) to "period=CURRENT_YEAR&back=3",
+            ExpenseFilter(ListPeriod.ALL_TIME) to "period=ALL_TIME",
         )) {
-            val request = requestOf(500, "") { expenses.list(ExpenseFilter(period)) }
+            val request = requestOf(500, "") { expenses.list(filter) }
 
-            assertEquals("period=$sent", request.url.encodedQuery)
+            assertEquals(sent, request.url.encodedQuery)
         }
     }
 

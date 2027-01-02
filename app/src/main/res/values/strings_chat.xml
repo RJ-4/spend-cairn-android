@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Chat tab, until chat is built (CHAT-1). -->
+    <string name="chat_title">Chat</string>
+    <string name="chat_coming_soon">Coming soon</string>
+</resources>

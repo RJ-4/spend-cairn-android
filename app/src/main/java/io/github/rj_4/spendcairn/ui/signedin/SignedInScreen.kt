@@ -19,22 +19,33 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.rj_4.spendcairn.data.CollectionRepository
 import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.ExpenseRepository
 import io.github.rj_4.spendcairn.data.ProfileRepository
 import io.github.rj_4.spendcairn.data.paymentModeStore
 import io.github.rj_4.spendcairn.ui.analysis.AnalysisRoute
+import io.github.rj_4.spendcairn.ui.chat.ChatScreen
+import io.github.rj_4.spendcairn.ui.collection.CollectionOver
+import io.github.rj_4.spendcairn.ui.collection.CollectionRoute
+import io.github.rj_4.spendcairn.ui.collection.rememberCollectionHost
+import io.github.rj_4.spendcairn.ui.collections.CollectionsRoute
+import io.github.rj_4.spendcairn.ui.expense.ExpensesTab
 import io.github.rj_4.spendcairn.ui.expenseform.AddExpenseRoute
 import io.github.rj_4.spendcairn.ui.expenseform.EditExpenseRoute
 import io.github.rj_4.spendcairn.ui.home.HomeRoute
 import io.github.rj_4.spendcairn.ui.list.ExpenseListRoute
 import io.github.rj_4.spendcairn.ui.list.ExpenseListViewModel
+import io.github.rj_4.spendcairn.ui.list.initialOf
 import io.github.rj_4.spendcairn.ui.profile.AccountDeletion
 import io.github.rj_4.spendcairn.ui.profile.ProfileRoute
 import java.util.UUID
 
-/** Key of the shown screen, Home, the list or Analysis, in the saved state. */
+/** Key of the shown screen, Home, the list, Analysis or Chat, in the saved state. */
 private const val TAB_KEY = "tab"
+
+/** Key of the tab of the Expenses page, in the saved state. */
+private const val EXPENSES_TAB_KEY = "expensesTab"
 
 /** Key of whether Profile is open, in the saved state. */
 private const val PROFILE_KEY = "profileOpen"
@@ -43,9 +54,9 @@ private const val PROFILE_KEY = "profileOpen"
 private const val SESSION_KEY = "session"
 
 /**
- * Everything a user who is in sees. The screens of the expenses plug in here: Home, the list and
- * Analysis in [MainTabs], and the expense form over them in [ExpenseScreens]. Home is the first screen. The add
- * button of the bottom bar opens the form for a new expense, and a tap on a row of the list the
+ * Everything a user who is in sees. The main screens plug in here: Home, the list, Analysis and
+ * Chat in [MainTabs], and the expense form over them in [ExpenseScreens]. Home is the first screen.
+ * The add button of the bottom bar opens the form for a new expense, and a tap on a row of the list the
  * form of that expense. A tap on the avatar opens Profile over them.
  *
  * A ViewModel made here or below lives until the user is no longer in.
@@ -55,6 +66,7 @@ private const val SESSION_KEY = "session"
  * @param displayName the user's name.
  * @param expenses the user's expenses, for the screens.
  * @param profiles the user's profile, for the Profile screen.
+ * @param collections the user's collections, for the screens that show them.
  * @param drafts saved state that keeps what is typed, and which main screen is shown, when
  *   Android ends the process. Logout empties it, so the next session also gets nothing that the
  *   screens kept with `rememberSaveable`, such as the open form.
@@ -68,6 +80,7 @@ fun SignedInScreen(
     displayName: String,
     expenses: ExpenseRepository,
     profiles: ProfileRepository,
+    collections: CollectionRepository,
     drafts: SavedStateHandle,
     installedVersion: String,
     onLogOut: () -> Unit,
@@ -82,53 +95,92 @@ fun SignedInScreen(
         ProfileOver(
             saved = drafts,
             main = { onProfile ->
+                // Above the form, so that an open collection keeps its place under it.
+                val collectionHost = rememberCollectionHost(drafts)
                 ExpenseScreens(
                     main = { onAdd, onOpen ->
-                        MainTabs(
-                            saved = drafts,
-                            onAdd = onAdd,
-                            home = { bottomBar, showExpenses ->
-                                HomeRoute(
-                                    displayName = displayName,
+                        CollectionOver(
+                            host = collectionHost,
+                            collection = { id, onClose ->
+                                CollectionRoute(
+                                    id = id,
                                     expenses = expenses,
-                                    onAdd = onAdd,
-                                    onCategory = { filter ->
-                                        filterList(owner, expenses, drafts, filter)
-                                        showExpenses()
-                                    },
-                                    onProfile = onProfile,
-                                    bottomBar = bottomBar,
-                                    modifier = modifier,
-                                )
-                            },
-                            list = { bottomBar ->
-                                ExpenseListRoute(
-                                    displayName = displayName,
-                                    expenses = expenses,
+                                    collections = collections,
                                     drafts = drafts,
                                     onOpen = onOpen,
-                                    onProfile = onProfile,
-                                    bottomBar = bottomBar,
+                                    onClose = onClose,
                                     modifier = modifier,
                                 )
                             },
-                            analysis = { bottomBar ->
-                                AnalysisRoute(
-                                    displayName = displayName,
-                                    expenses = expenses,
-                                    drafts = drafts,
-                                    onProfile = onProfile,
-                                    bottomBar = bottomBar,
-                                    modifier = modifier,
-                                )
-                            },
-                        )
+                        ) { onOpenCollection, onNewCollection ->
+                            MainTabs(
+                                saved = drafts,
+                                onAdd = onAdd,
+                                onNewCollection = onNewCollection,
+                                home = { bottomBar, showExpenses ->
+                                    HomeRoute(
+                                        displayName = displayName,
+                                        expenses = expenses,
+                                        onAdd = onAdd,
+                                        onCategory = { filter ->
+                                            filterList(owner, expenses, drafts, filter)
+                                            showExpenses()
+                                        },
+                                        onProfile = onProfile,
+                                        bottomBar = bottomBar,
+                                        modifier = modifier,
+                                    )
+                                },
+                                list = { bottomBar, showCollections ->
+                                    ExpenseListRoute(
+                                        displayName = displayName,
+                                        expenses = expenses,
+                                        drafts = drafts,
+                                        onOpen = onOpen,
+                                        onProfile = onProfile,
+                                        bottomBar = bottomBar,
+                                        modifier = modifier,
+                                        onShowCollections = showCollections,
+                                    )
+                                },
+                                collections = { bottomBar, showList ->
+                                    CollectionsRoute(
+                                        displayName = displayName,
+                                        collections = collections,
+                                        drafts = drafts,
+                                        onOpen = onOpenCollection,
+                                        onShowExpenses = showList,
+                                        onProfile = onProfile,
+                                        bottomBar = bottomBar,
+                                        modifier = modifier,
+                                    )
+                                },
+                                analysis = { bottomBar ->
+                                    AnalysisRoute(
+                                        displayName = displayName,
+                                        expenses = expenses,
+                                        drafts = drafts,
+                                        onProfile = onProfile,
+                                        bottomBar = bottomBar,
+                                        modifier = modifier,
+                                    )
+                                },
+                                chat = { bottomBar ->
+                                    ChatScreen(
+                                        initial = initialOf(displayName),
+                                        onProfile = onProfile,
+                                        bottomBar = bottomBar,
+                                        modifier = modifier,
+                                    )
+                                },
+                            )
+                        }
                     },
                     form = { id, onClose ->
                         if (id == null) {
-                            AddExpenseRoute(expenses, drafts, paymentModes, onClose, modifier)
+                            AddExpenseRoute(expenses, collections, drafts, paymentModes, onClose, modifier)
                         } else {
-                            EditExpenseRoute(id, expenses, drafts, onClose, modifier)
+                            EditExpenseRoute(id, expenses, collections, drafts, onClose, modifier)
                         }
                     },
                 )
@@ -236,8 +288,8 @@ private fun ProfileOver(
 }
 
 /**
- * Home, the expense list and Analysis, switched by the bottom bar. A plain state says which one.
- * The back button on the list or on Analysis goes to Home, unless that screen has something of its
+ * Home, the expense list, Analysis and Chat, switched by the bottom bar. A plain state says which
+ * one. The back button on any of them but Home goes to Home, unless that screen has something of its
  * own to close first.
  *
  * Each keeps its saved state, such as the scroll position, while the other is shown.
@@ -245,40 +297,67 @@ private fun ProfileOver(
  * Which of them is shown is kept in [saved], which survives the end of the process and which
  * logout empties.
  *
+ * The Expenses page has two tabs, the list and the collections (COL-4). Which of them is shown is
+ * kept in [saved] too, and each keeps its own saved state.
+ *
  * Throws no exceptions.
  *
  * @param saved saved state that logout empties.
- * @param onAdd called when the user taps the add button of the bar.
+ * @param onAdd called when the user taps the add button of the bar, except on the collections.
  * @param home the first screen. It shows `bottomBar` and calls `showExpenses` to go to the list
  *   with a new filter.
- * @param list the expense list. It shows `bottomBar`.
+ * @param list the expense list. It shows `bottomBar` and calls `showCollections` for the other tab.
+ * @param collections the list of collections. It shows `bottomBar` and calls `showExpenses` for the
+ *   other tab.
+ * @param onNewCollection called when the user taps the add button on the collections.
  * @param analysis the Analysis screen. It shows `bottomBar`.
+ * @param chat the Chat screen. It shows `bottomBar`.
  */
 @Composable
 fun MainTabs(
     saved: SavedStateHandle,
     onAdd: () -> Unit,
     home: @Composable (bottomBar: @Composable () -> Unit, showExpenses: () -> Unit) -> Unit,
-    list: @Composable (bottomBar: @Composable () -> Unit) -> Unit,
+    list: @Composable (bottomBar: @Composable () -> Unit, showCollections: () -> Unit) -> Unit,
+    collections: @Composable (bottomBar: @Composable () -> Unit, showExpenses: () -> Unit) -> Unit,
+    onNewCollection: () -> Unit,
     analysis: @Composable (bottomBar: @Composable () -> Unit) -> Unit,
+    chat: @Composable (bottomBar: @Composable () -> Unit) -> Unit,
 ) {
     // Survives a turned phone, the form and the end of the process, and starts at Home after a
     // logout.
     val tabs = remember(saved) { saved.getStateFlow(TAB_KEY, Tab.HOME) }
     val tab by tabs.collectAsStateWithLifecycle()
+    val pages = remember(saved) { saved.getStateFlow(EXPENSES_TAB_KEY, ExpensesTab.EXPENSES) }
+    val page by pages.collectAsStateWithLifecycle()
+    val onCollections = tab == Tab.EXPENSES && page == ExpensesTab.COLLECTIONS
     val kept = rememberSaveableStateHolder()
-    val bottomBar: @Composable () -> Unit = { BottomBar(tab, { saved[TAB_KEY] = it }, onAdd) }
+    val bottomBar: @Composable () -> Unit = {
+        BottomBar(
+            selected = tab,
+            onSelect = { saved[TAB_KEY] = it },
+            addsCollection = onCollections,
+            onAdd = if (onCollections) onNewCollection else onAdd,
+        )
+    }
     // Before the screens, so that theirs, such as closing the filter screen, come first.
     BackHandler(enabled = tab != Tab.HOME) { saved[TAB_KEY] = Tab.HOME }
-    kept.SaveableStateProvider(tab) {
+    // The collections keep a saved state of their own, beside that of the list.
+    kept.SaveableStateProvider(if (onCollections) ExpensesTab.COLLECTIONS else tab) {
         when (tab) {
             Tab.HOME -> home(bottomBar) {
                 // A new filter starts at the top of the list.
                 kept.removeState(Tab.EXPENSES)
+                saved[EXPENSES_TAB_KEY] = ExpensesTab.EXPENSES
                 saved[TAB_KEY] = Tab.EXPENSES
             }
-            Tab.EXPENSES -> list(bottomBar)
+            Tab.EXPENSES -> if (onCollections) {
+                collections(bottomBar) { saved[EXPENSES_TAB_KEY] = ExpensesTab.EXPENSES }
+            } else {
+                list(bottomBar) { saved[EXPENSES_TAB_KEY] = ExpensesTab.COLLECTIONS }
+            }
             Tab.ANALYSIS -> analysis(bottomBar)
+            Tab.CHAT -> chat(bottomBar)
         }
     }
 }
@@ -293,7 +372,7 @@ fun MainTabs(
  *
  * Throws no exceptions.
  *
- * @param main Home, the list and Analysis. It calls `onAdd` for a new expense and `onOpen` with the ID of
+ * @param main Home, the list, Analysis and Chat. It calls `onAdd` for a new expense and `onOpen` with the ID of
  *   one to edit.
  * @param form the expense form. Its `id` is `null` for a new expense. It calls `onClose` when it
  *   is done.

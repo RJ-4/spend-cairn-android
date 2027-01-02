@@ -30,8 +30,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import io.github.rj_4.spendcairn.ui.expense.PeriodChoice
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.YearMonth
 
 /** Two made-up expenses of different days. */
 private val LUNCH = madeUpExpense("lunch")
@@ -235,7 +237,7 @@ class ExpenseListViewModelTest {
     @Test
     fun list2_periodAndCategoriesAreCombined() = runTest {
         val viewModel = open()
-        val filter = ExpenseFilter(ListPeriod.LAST_YEAR, setOf(Category.DINING, Category.HEALTH))
+        val filter = ExpenseFilter(ListPeriod.ALL_TIME, setOf(Category.DINING, Category.HEALTH))
 
         viewModel.openFilter()
         viewModel.editFilter(filter)
@@ -259,10 +261,10 @@ class ExpenseListViewModelTest {
         val viewModel = open()
 
         viewModel.openFilter()
-        viewModel.editFilter(ExpenseFilter(ListPeriod.PREVIOUS_MONTH))
+        viewModel.editFilter(ExpenseFilter(back = 1))
         viewModel.closeFilter()
         // A choice that arrives after the screen is closed does not open it again.
-        viewModel.editFilter(ExpenseFilter(ListPeriod.LAST_YEAR))
+        viewModel.editFilter(ExpenseFilter(ListPeriod.ALL_TIME))
         viewModel.applyFilter()
         advanceUntilIdle()
 
@@ -279,7 +281,7 @@ class ExpenseListViewModelTest {
     @Test
     fun list1_clearingTheFiltersReturnsToTheCurrentMonth() = runTest {
         val viewModel = open()
-        show(viewModel, ExpenseFilter(ListPeriod.PREVIOUS_MONTH, setOf(Category.TRAVEL)))
+        show(viewModel, ExpenseFilter(categories = setOf(Category.TRAVEL), back = 1))
 
         viewModel.clearFilters()
         advanceUntilIdle()
@@ -480,7 +482,7 @@ class ExpenseListViewModelTest {
     @Test
     fun exp9_loadsAgainWithTheChosenFilter() = runTest {
         val viewModel = open()
-        val filter = ExpenseFilter(ListPeriod.PREVIOUS_MONTH, setOf(Category.DINING))
+        val filter = ExpenseFilter(categories = setOf(Category.DINING), back = 1)
         show(viewModel, filter)
 
         expenses.changes.value++
@@ -499,7 +501,7 @@ class ExpenseListViewModelTest {
     @Test
     fun list1_loadsAgainWhenTheDateHasChanged() = runTest {
         val viewModel = open()
-        val filter = ExpenseFilter(ListPeriod.PREVIOUS_MONTH)
+        val filter = ExpenseFilter(back = 1)
         show(viewModel, filter)
 
         viewModel.checkDate()
@@ -518,25 +520,172 @@ class ExpenseListViewModelTest {
     }
 
     /**
-     * The date picker opens over the filter screen only, and closes with it.
+     * A month chosen by name stays that month when the month turns, also on the open filter screen.
      *
-     * @throws AssertionError if it is open without the filter screen.
+     * @throws AssertionError if another month is asked for.
      */
     @Test
-    fun list1_theDatePickerBelongsToTheFilterScreen() = runTest {
+    fun list1_aChosenMonthStaysTheSameOnANewMonth() = runTest {
+        today = LocalDate.of(2026, 12, 31)
+        val viewModel = open()
+        viewModel.choose(PeriodChoice.Month(YearMonth.of(2026, 11)))
+        advanceUntilIdle()
+        viewModel.openFilter()
+
+        today = LocalDate.of(2027, 1, 1)
+        viewModel.checkDate()
+        advanceUntilIdle()
+
+        assertEquals(ExpenseFilter(back = 2) to null, asked.last())
+        assertEquals(ExpenseFilter(back = 2), viewModel.state.value.draft)
+        viewModel.applyFilter()
+        advanceUntilIdle()
+        assertEquals(ExpenseFilter(back = 2) to null, asked.last())
+    }
+
+    /**
+     * A year chosen by name stays that year when the list loads again in the next one, such as
+     * after a save. The current month stays the current one.
+     *
+     * @throws AssertionError if another period is asked for.
+     */
+    @Test
+    fun list1_aChosenYearStaysTheSameOnANewYear() = runTest {
+        today = LocalDate.of(2026, 12, 31)
+        val viewModel = open()
+        viewModel.choose(PeriodChoice.Year(2025))
+        advanceUntilIdle()
+
+        today = LocalDate.of(2027, 1, 1)
+        expenses.changes.value++
+        advanceUntilIdle()
+
+        assertEquals(ExpenseFilter(ListPeriod.CURRENT_YEAR, back = 2) to null, asked.last())
+
+        viewModel.clearFilters()
+        advanceUntilIdle()
+        today = LocalDate.of(2027, 2, 1)
+        viewModel.checkDate()
+        advanceUntilIdle()
+
+        assertEquals(ExpenseFilter() to null, asked.last())
+    }
+
+    /**
+     * A period chosen after midnight, before the list loaded again, is counted from the new day
+     * only once.
+     *
+     * @throws AssertionError if it is counted twice.
+     */
+    @Test
+    fun list1_aPeriodChosenOnANewDayIsCountedOnce() = runTest {
+        today = LocalDate.of(2026, 12, 31)
         val viewModel = open()
 
-        viewModel.openDates()
-        assertFalse(viewModel.state.value.choosingDates)
-        viewModel.openFilter()
-        viewModel.openDates()
-        assertTrue(viewModel.state.value.choosingDates)
-        viewModel.closeDates()
-        assertFalse(viewModel.state.value.choosingDates)
-        viewModel.openDates()
-        viewModel.closeFilter()
+        today = LocalDate.of(2027, 1, 1)
+        viewModel.choose(PeriodChoice.Month(YearMonth.of(2026, 12)))
+        advanceUntilIdle()
 
-        assertFalse(viewModel.state.value.choosingDates)
+        assertEquals(ExpenseFilter(back = 1) to null, asked.last())
+    }
+
+    /**
+     * A chosen month or year is asked for as the current one counted back, custom days with their
+     * dates and "All time" by its name. Categories and what was typed stay.
+     *
+     * @throws AssertionError if another filter is asked for.
+     */
+    @Test
+    fun list1_aChosenPeriodKeepsTheCategoriesAndTheSearch() = runTest {
+        val viewModel = open()
+        val dining = setOf(Category.DINING)
+        show(viewModel, ExpenseFilter(categories = dining))
+        viewModel.type("tea")
+        val from = today.minusDays(3)
+
+        val choices = listOf(
+            PeriodChoice.Month(YearMonth.from(today).minusMonths(2)) to
+                ExpenseFilter(categories = dining, search = "tea", back = 2),
+            PeriodChoice.Year(today.year - 1) to
+                ExpenseFilter(ListPeriod.CURRENT_YEAR, dining, search = "tea", back = 1),
+            PeriodChoice.Custom(from, today) to
+                ExpenseFilter(ListPeriod.CUSTOM, dining, from, today, "tea"),
+            PeriodChoice.AllTime to ExpenseFilter(ListPeriod.ALL_TIME, dining, search = "tea"),
+        )
+        choices.forEach { (choice, expected) ->
+            viewModel.choose(choice)
+            advanceUntilIdle()
+
+            assertEquals("$choice", expected to null, asked.last())
+        }
+    }
+
+    /**
+     * The arrows step by a month or a year, and not past the current one.
+     *
+     * @throws AssertionError if another period is asked for.
+     */
+    @Test
+    fun list1_theArrowsStepAndStopAtTheCurrentOne() = runTest {
+        val viewModel = open()
+        viewModel.choose(PeriodChoice.Year(today.year))
+        advanceUntilIdle()
+        asked.clear()
+
+        viewModel.earlier()
+        advanceUntilIdle()
+        viewModel.earlier()
+        advanceUntilIdle()
+        repeat(3) {
+            viewModel.later()
+            advanceUntilIdle()
+        }
+
+        assertEquals(listOf(1, 2, 1, 0), asked.map { it.first.back })
+    }
+
+    /**
+     * "All time" and custom days have no period before or after.
+     *
+     * @throws AssertionError if an arrow asks for something.
+     */
+    @Test
+    fun list1_allTimeAndCustomDaysHaveNoArrows() = runTest {
+        val viewModel = open()
+        listOf(PeriodChoice.AllTime, PeriodChoice.Custom(today, today)).forEach {
+            viewModel.choose(it)
+            advanceUntilIdle()
+            val count = asked.size
+
+            viewModel.earlier()
+            viewModel.later()
+            advanceUntilIdle()
+
+            assertEquals(count, asked.size)
+        }
+    }
+
+    /**
+     * The date changed while the list was open, so a step would be counted from another day than
+     * the title says. The first tap then only loads the shown choice again.
+     *
+     * @throws AssertionError if the first tap steps.
+     */
+    @Test
+    fun list1_anArrowAfterMidnightOnlyLoadsAgain() = runTest {
+        val viewModel = open()
+        today = today.plusDays(1)
+
+        viewModel.earlier()
+        advanceUntilIdle()
+
+        assertEquals(ExpenseFilter() to null, asked.last())
+        assertEquals(2, asked.size)
+
+        viewModel.earlier()
+        advanceUntilIdle()
+
+        assertEquals(ExpenseFilter(back = 1) to null, asked.last())
     }
 
     /**
@@ -685,6 +834,45 @@ class ExpenseListViewModelTest {
         advanceUntilIdle()
 
         assertEquals(SWIGGY to first, asked.last())
+    }
+
+    /**
+     * The box opens and closes, and closing it loads the list without a search, at once.
+     *
+     * @throws AssertionError if the box is in the wrong state or the search stays.
+     */
+    @Test
+    fun list6_closingTheSearchClearsIt() = runTest {
+        val viewModel = open()
+        viewModel.openSearch()
+        viewModel.type("swiggy")
+        viewModel.search()
+        runCurrent()
+        assertTrue(viewModel.state.value.searching)
+
+        viewModel.closeSearch()
+        runCurrent()
+
+        assertFalse(viewModel.state.value.searching)
+        assertEquals("", viewModel.state.value.typed)
+        assertEquals("", asked.last().first.search)
+    }
+
+    /**
+     * Another period keeps the box open, also while it is empty, and a filter from Home closes it.
+     *
+     * @throws AssertionError if the box closes with a period or stays with Home's filter.
+     */
+    @Test
+    fun list6_home5_thePeriodKeepsTheBoxAndHomeClosesIt() = runTest {
+        val viewModel = open()
+        viewModel.openSearch()
+
+        viewModel.earlier()
+        assertTrue(viewModel.state.value.searching)
+
+        viewModel.show(ExpenseFilter(categories = setOf(Category.DINING)))
+        assertFalse(viewModel.state.value.searching)
     }
 
     /**
@@ -883,7 +1071,7 @@ class ExpenseListViewModelTest {
         viewModel.sortBy(ExpenseSort.AMOUNT_HIGH)
         advanceUntilIdle()
 
-        show(viewModel, ExpenseFilter(ListPeriod.PREVIOUS_MONTH))
+        show(viewModel, ExpenseFilter(back = 1))
         viewModel.clearFilters()
         advanceUntilIdle()
         viewModel.searchAllTime()

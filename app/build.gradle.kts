@@ -66,8 +66,8 @@ android {
         applicationId = "io.github.rj_4.spendcairn"
         minSdk = 29
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GOOGLE_CLIENT_ID", "\"${googleClientId()}\"")
     }
@@ -295,9 +295,12 @@ kover {
                 // Composables of Home and of the screens' shared parts. Their lambdas are not left
                 // out by the annotation filter, and the UI tests check them.
                 classes("io.github.rj_4.spendcairn.ui.home.CategoryPileKt*")
-                classes("io.github.rj_4.spendcairn.ui.home.PeriodSheetKt*")
+                classes("io.github.rj_4.spendcairn.ui.expense.PeriodBarKt*")
+                classes("io.github.rj_4.spendcairn.ui.expense.PeriodSheetKt*")
                 classes("io.github.rj_4.spendcairn.ui.analysis.MonthSheetKt*")
                 classes("io.github.rj_4.spendcairn.ui.expense.ProfileButtonKt*")
+                classes("io.github.rj_4.spendcairn.ui.expense.SearchBoxKt*")
+                classes("io.github.rj_4.spendcairn.ui.expense.ExpensesTitleKt*")
                 classes("io.github.rj_4.spendcairn.ui.expense.ChoiceSheetKt*")
                 classes("io.github.rj_4.spendcairn.ui.expense.FitWidthKt*")
                 classes("io.github.rj_4.spendcairn.ui.signedin.BottomBarKt*")

@@ -9,16 +9,24 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -26,6 +34,7 @@ import androidx.lifecycle.SavedStateHandle
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.Category
 import io.github.rj_4.spendcairn.data.ExpenseFilter
+import io.github.rj_4.spendcairn.data.FakeCollectionRepository
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.FakeProfileRepository
 import io.github.rj_4.spendcairn.data.ListPeriod
@@ -36,16 +45,17 @@ import io.github.rj_4.spendcairn.data.madeUpExpense
 import io.github.rj_4.spendcairn.data.madeUpPage
 import io.github.rj_4.spendcairn.data.madeUpSummary
 import io.github.rj_4.spendcairn.ui.WithoutKeyboard
+import io.github.rj_4.spendcairn.ui.expense.EXPENSES_TABS_TAG
 import io.github.rj_4.spendcairn.ui.listTitle
 import io.github.rj_4.spendcairn.ui.noDeletion
 import io.github.rj_4.spendcairn.ui.openExpenses
 import io.github.rj_4.spendcairn.ui.tab
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
-import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import java.time.LocalDate
 
 /** Tests the main screens together: the bottom bar, Back, and a tap on a category. */
 class HomeAndListTest {
@@ -67,7 +77,7 @@ class HomeAndListTest {
     private val screen: @Composable () -> Unit = {
         WithoutKeyboard {
             TaxiTheme {
-                SignedInScreen("Asha", expenses, FakeProfileRepository(), drafts, "1.0.0", {}, noDeletion())
+                SignedInScreen("Asha", expenses, FakeProfileRepository(), FakeCollectionRepository(expenses), drafts, "1.0.0", {}, noDeletion())
             }
         }
     }
@@ -124,6 +134,40 @@ class HomeAndListTest {
     }
 
     /**
+     * The Expenses page has two tabs. On the collections the add button adds a collection, the
+     * chosen tab stays over a visit to Home, and a stone of Home goes to the list.
+     *
+     * @throws AssertionError if the button or the tab is wrong.
+     */
+    @Test
+    fun col4_theCollectionsTabChangesTheAddButton() {
+        rule.setContent(screen)
+        rule.openExpenses()
+
+        rule.onNodeWithText("Collections").performClick()
+
+        rule.onNode(hasText("Collections") and isHeading()).assertIsSelected()
+        rule.onNodeWithContentDescription("New collection").performClick()
+        rule.onAllNodesWithText("Save expense").assertCountEquals(0)
+        rule.onAllNodesWithContentDescription("Add expense").assertCountEquals(0)
+        // The screen of the new collection covers the bar.
+        rule.onNodeWithContentDescription("Close").performClick()
+        rule.onNode(tab("Home")).performClick()
+        rule.onNodeWithContentDescription("Add expense").assertIsDisplayed()
+        rule.openExpenses()
+        rule.onNodeWithContentDescription("New collection").assertIsDisplayed()
+
+        rule.onNode(hasText("Expenses") and hasAnyAncestor(hasTestTag(EXPENSES_TABS_TAG)))
+            .performClick()
+        rule.onNode(listTitle).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Add expense").assertIsDisplayed()
+        rule.onNodeWithText("Collections").performClick()
+        rule.onNode(tab("Home")).performClick()
+        tapStone("Groceries")
+        rule.onNode(listTitle).assertIsDisplayed()
+    }
+
+    /**
      * The bar goes to Analysis, and Back from there to Home.
      *
      * @throws AssertionError if another screen shows.
@@ -143,7 +187,33 @@ class HomeAndListTest {
     }
 
     /**
-     * On a narrow phone with the largest font, no word of the bar breaks.
+     * The bar goes to Chat, which says that it is coming. The add button opens the form from
+     * there too, and Back goes to Home.
+     *
+     * @throws AssertionError if another screen shows.
+     */
+    @Test
+    fun chat1_theBarOpensChatWhichIsComingSoon() {
+        rule.setContent(screen)
+
+        rule.onNode(tab("Chat")).performClick()
+        rule.onNode(tab("Chat")).assertIsSelected()
+        rule.onNode(hasText("Chat") and isHeading()).assertIsDisplayed()
+        rule.onNodeWithText("Coming soon").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Profile").assertIsDisplayed()
+
+        rule.onNodeWithContentDescription("Add expense").performClick()
+        rule.onNodeWithText("Save expense").assertIsDisplayed()
+        back()
+        rule.onNodeWithText("Coming soon").assertIsDisplayed()
+        back()
+
+        rule.onNode(tab("Home")).assertIsSelected()
+    }
+
+    /**
+     * On a narrow phone with the largest font, no word of the bar breaks. The chosen word is
+     * bold, so the longest one is chosen.
      *
      * @throws AssertionError if one takes two lines.
      */
@@ -154,12 +224,12 @@ class HomeAndListTest {
                 LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f),
             ) {
                 TaxiTheme {
-                    Box(Modifier.requiredWidth(320.dp)) { BottomBar(Tab.ANALYSIS, {}, {}) }
+                    Box(Modifier.requiredWidth(320.dp)) { BottomBar(Tab.EXPENSES, {}) {} }
                 }
             }
         }
 
-        listOf("Home", "Expenses", "Analysis").forEach { word ->
+        listOf("Home", "Expenses", "Analysis", "Chat").forEach { word ->
             val layouts = mutableListOf<TextLayoutResult>()
             rule.onNodeWithText(word, useUnmergedTree = true)
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
@@ -176,7 +246,7 @@ class HomeAndListTest {
     fun home1_backOnTheListGoesHome() {
         rule.setContent(screen)
         rule.openExpenses()
-        rule.onNodeWithText("Current month").performClick()
+        rule.onNodeWithText("All categories").performClick()
         rule.onNodeWithText("Show expenses").assertIsDisplayed()
 
         back()
@@ -222,7 +292,7 @@ class HomeAndListTest {
         tapStone("Groceries")
 
         rule.onNode(listTitle).assertIsDisplayed()
-        rule.onNodeWithText("Current month").assertIsDisplayed()
+        rule.onNodeWithText("December 2026").assertIsDisplayed()
         rule.onNodeWithText("Groceries").assertIsDisplayed()
         val groceries = ExpenseFilter(ListPeriod.CURRENT_MONTH, setOf(Category.GROCERIES))
         assertEquals(listOf(groceries), listed)
@@ -236,13 +306,13 @@ class HomeAndListTest {
     }
 
     /**
-     * From an earlier period the list gets the days of Home's answer. Back returns to Home, which
-     * still shows that period.
+     * From an earlier month the list opens on that month. Back returns to Home, which still shows
+     * it.
      *
-     * @throws AssertionError if the days or the period are wrong.
+     * @throws AssertionError if the period is wrong.
      */
     @Test
-    fun home5_mon10_anEarlierPeriodOpensTheListWithTheSameDays() {
+    fun home5_anEarlierMonthOpensTheListOnThatMonth() {
         val november = madeUpSummary().copy(
             from = LocalDate.of(2026, 11, 1),
             to = LocalDate.of(2026, 11, 30),
@@ -259,15 +329,14 @@ class HomeAndListTest {
         assertEquals(
             listOf(
                 ExpenseFilter(
-                    ListPeriod.CUSTOM,
+                    ListPeriod.CURRENT_MONTH,
                     setOf(Category.GROCERIES),
-                    november.from,
-                    november.to,
+                    back = 1,
                 ),
             ),
             listed,
         )
-        rule.onNodeWithText("1 Nov - 30 Nov 2026").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Next period").assertIsEnabled()
 
         back()
 
@@ -285,7 +354,7 @@ class HomeAndListTest {
     fun home5_allTimeOpensTheListOnAllTime() {
         rule.setContent(screen)
         rule.onNodeWithText("December 2026").performClick()
-        rule.onNodeWithText("All time").performClick()
+        rule.onNode(hasText("All time") and isSelectable()).performClick()
 
         tapStone("Groceries")
 

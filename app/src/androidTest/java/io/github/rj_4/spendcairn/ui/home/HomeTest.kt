@@ -38,12 +38,13 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.test.espresso.Espresso
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.Category
@@ -63,15 +64,13 @@ import io.github.rj_4.spendcairn.ui.signedin.BottomBar
 import io.github.rj_4.spendcairn.ui.signedin.Tab
 import io.github.rj_4.spendcairn.ui.theme.DarkTaxiColors
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
-import java.math.BigDecimal
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.math.BigDecimal
+import java.time.LocalDate
 
 /** The date that the tests take for today, a Tuesday. */
 private val TODAY = LocalDate.of(2026, 12, 29)
@@ -169,16 +168,14 @@ class HomeTest {
     private fun view(name: String) = rule.onNode(hasText(name) and isSelectable())
 
     /**
-     * Taps the title of the period and then a choice of the panel.
+     * Finds a kind of period in the panel.
      *
-     * @param title the title that shows.
-     * @param choice the choice.
-     * @throws AssertionError if one of them is not there.
+     * Throws no exceptions.
+     *
+     * @param name its name.
+     * @return the node.
      */
-    private fun choose(title: String, choice: String) {
-        rule.onNodeWithText(title).performClick()
-        rule.onNodeWithText(choice).performScrollTo().performClick()
-    }
+    private fun kind(name: String) = rule.onNode(hasText(name) and isSelectable())
 
     /**
      * Checks that a text is laid out on one line.
@@ -369,8 +366,8 @@ class HomeTest {
     }
 
     /**
-     * The title opens a panel with the current and previous week, month and year, "All time" and a
-     * custom range. The current month is the chosen one.
+     * The title opens a panel with a month, a year, custom dates and all time, and no weeks. The
+     * current month is the chosen one.
      *
      * @throws AssertionError if a choice is missing or another one is chosen.
      */
@@ -380,46 +377,46 @@ class HomeTest {
 
         rule.onNodeWithText("December 2026").performClick()
 
-        rule.onNodeWithText("Current month").assertIsSelected()
-        listOf(
-            "Current week",
-            "Previous week",
-            "Previous month",
-            "Current year",
-            "Previous year",
-            "All time",
-            "Custom date range",
-        ).forEach { rule.onNodeWithText(it).assertIsNotSelected().assertHasClickAction() }
+        kind("Month").assertIsSelected()
+        listOf("Year", "Custom", "All time").forEach {
+            kind(it).assertIsNotSelected().assertHasClickAction()
+        }
+        rule.onNodeWithContentDescription("December 2026").assertIsSelected()
+        rule.onAllNodesWithText("Current week").assertCountEquals(0)
         assertEquals(1, asked.size)
     }
 
     /**
-     * A week is titled with its dates and a year with its number, both from the answer.
+     * A month is titled with its name and a year with its number, both from the answer.
      *
      * @throws AssertionError if another period is asked for or the title differs.
      */
     @Test
     fun home1_aChosenPeriodIsAskedForAndTitledFromTheAnswer() {
-        val monday = LocalDate.of(2026, 12, 21)
         show { filter ->
             ApiResult.Success(
-                when (filter.period) {
-                    SummaryPeriod.WEEK -> ANSWER.copy(from = monday, to = monday.plusDays(6))
+                when {
+                    filter.period == SummaryPeriod.CURRENT_YEAR ->
+                        ANSWER.copy(from = LocalDate.of(2025, 1, 1))
+                    filter.back == 1 -> ANSWER.copy(from = LocalDate.of(2026, 11, 1))
                     else -> ANSWER
                 },
             )
         }
 
-        choose("December 2026", "Previous week")
-        rule.onNodeWithText(datesText(monday, monday.plusDays(6))).assertIsDisplayed()
+        rule.onNodeWithText("December 2026").performClick()
+        rule.onNodeWithContentDescription("November 2026").performClick()
+        rule.onNodeWithText("November 2026").assertIsDisplayed()
 
-        choose(datesText(monday, monday.plusDays(6)), "Previous year")
-        rule.onNodeWithText("2026").assertIsDisplayed()
+        rule.onNodeWithText("November 2026").performClick()
+        kind("Year").performClick()
+        rule.onNodeWithContentDescription("2025").performClick()
+        rule.onNodeWithText("2025").assertIsDisplayed()
 
         assertEquals(
             listOf(
                 SummaryFilter(),
-                SummaryFilter(SummaryPeriod.WEEK, back = 1),
+                SummaryFilter(back = 1),
                 SummaryFilter(SummaryPeriod.CURRENT_YEAR, back = 1),
             ),
             asked,
@@ -467,7 +464,8 @@ class HomeTest {
             ApiResult.Success(if (filter.period == SummaryPeriod.ALL_TIME) all else ANSWER)
         }
 
-        choose("December 2026", "All time")
+        rule.onNodeWithText("December 2026").performClick()
+        kind("All time").performClick()
 
         rule.onNodeWithText("All time").assertIsDisplayed()
         rule.onAllNodesWithContentDescription("Previous period").assertCountEquals(0)
@@ -476,17 +474,15 @@ class HomeTest {
     }
 
     /**
-     * A custom range is chosen with the date range picker, titled with its dates, and has no
+     * Custom dates are chosen in the panel's calendar, titled with their dates, and have no
      * arrows.
      *
      * @throws AssertionError if other days are asked for or an arrow shows.
      */
     @Test
-    fun home1_aCustomRangeIsChosenWithTheDatePickerAndHasNoArrows() {
-        // The picker opens on the month of the phone's date.
-        val first = LocalDate.now().withDayOfMonth(1)
+    fun home1_aCustomRangeIsChosenInTheCalendarAndHasNoArrows() {
+        val first = LocalDate.of(2026, 12, 1)
         val second = first.plusDays(1)
-        val day = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
         show { filter ->
             ApiResult.Success(
                 if (filter.period == SummaryPeriod.CUSTOM) {
@@ -497,10 +493,11 @@ class HomeTest {
             )
         }
 
-        choose("December 2026", "Custom date range")
-        rule.onNodeWithText(day.format(first), substring = true).performClick()
-        rule.onNodeWithText(day.format(second), substring = true).performClick()
-        rule.onNodeWithText("Use these dates").performClick()
+        rule.onNodeWithText("December 2026").performClick()
+        kind("Custom").performClick()
+        rule.onNodeWithContentDescription("1 December 2026").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("2 December 2026").performScrollTo().performClick()
+        rule.onNodeWithText("Show ${datesText(first, second)}").performScrollTo().performClick()
 
         rule.onNodeWithText(datesText(first, second)).assertIsDisplayed()
         rule.onAllNodesWithContentDescription("Previous period").assertCountEquals(0)
@@ -512,19 +509,21 @@ class HomeTest {
     }
 
     /**
-     * Back closes the date picker and keeps the period.
+     * Back closes the panel and keeps the period.
      *
-     * @throws AssertionError if Home does not come back or asks again.
+     * @throws AssertionError if the panel stays or Home asks again.
      */
     @Test
-    fun home1_backClosesTheDatePickerAndKeepsThePeriod() {
+    fun home1_backClosesThePanelAndKeepsThePeriod() {
         show()
-        choose("December 2026", "Custom date range")
-        rule.onNodeWithText("Choose a first and a last day").assertIsDisplayed()
+        rule.onNodeWithText("December 2026").performClick()
+        kind("Custom").performClick()
+        rule.onNodeWithText("Choose a first and a last day").assertExists()
 
-        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        Espresso.pressBack()
 
         rule.onNodeWithText("December 2026").assertIsDisplayed()
+        rule.onAllNodesWithText("Choose a first and a last day").assertCountEquals(0)
         assertEquals(1, asked.size)
     }
 

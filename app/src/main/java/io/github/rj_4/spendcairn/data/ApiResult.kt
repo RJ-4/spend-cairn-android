@@ -80,7 +80,23 @@ sealed interface ApiFailure {
     /** The new expense's ID is already used by an expense with other values. */
     data object ExpenseIdConflict : ApiFailure
 
-    /** There is no such expense, or no longer. */
+    /** Another collection of the user has this name, ignoring capitals (COL-1). */
+    data object CollectionNameUsed : ApiFailure
+
+    /** The user has as many collections as one may have (COL-1). */
+    data object CollectionLimit : ApiFailure
+
+    /** The new collection's ID is already used. */
+    data object CollectionIdConflict : ApiFailure
+
+    /**
+     * The server refused a collection.
+     *
+     * @property errors one short message for each refused field, `name` or `id`.
+     */
+    data class InvalidCollection(val errors: Map<String, String>) : ApiFailure
+
+    /** There is no such expense or collection, or no longer. */
     data object NotFound : ApiFailure
 
     /**
@@ -99,7 +115,8 @@ internal val apiJson = Json { ignoreUnknownKeys = true }
  *
  * @property code stable name of the error.
  * @property minimumVersion oldest accepted app version, only with `UPDATE_REQUIRED`.
- * @property errors message for each refused field, with `INVALID_EXPENSE` and `INVALID_REQUEST`.
+ * @property errors message for each refused field, with `INVALID_EXPENSE`,
+ *   `INVALID_COLLECTION` and `INVALID_REQUEST`.
  */
 @Serializable
 private data class Problem(
@@ -184,6 +201,10 @@ private fun failureOf(response: Response<*>): ApiFailure {
         problem.code == "INVALID_EXPENSE" -> ApiFailure.InvalidExpense(problem.errors)
         problem.code == "EXPENSE_CHANGED" -> ApiFailure.ExpenseChanged
         problem.code == "EXPENSE_ID_CONFLICT" -> ApiFailure.ExpenseIdConflict
+        problem.code == "COLLECTION_NAME_USED" -> ApiFailure.CollectionNameUsed
+        problem.code == "COLLECTION_LIMIT" -> ApiFailure.CollectionLimit
+        problem.code == "COLLECTION_ID_CONFLICT" -> ApiFailure.CollectionIdConflict
+        problem.code == "INVALID_COLLECTION" -> ApiFailure.InvalidCollection(problem.errors)
         problem.code == "NOT_FOUND" -> ApiFailure.NotFound
         else -> ApiFailure.Other(problem.code)
     }

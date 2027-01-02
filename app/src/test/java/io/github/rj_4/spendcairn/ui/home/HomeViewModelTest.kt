@@ -10,7 +10,9 @@ import io.github.rj_4.spendcairn.data.Summary
 import io.github.rj_4.spendcairn.data.SummaryFilter
 import io.github.rj_4.spendcairn.data.SummaryPeriod
 import io.github.rj_4.spendcairn.data.madeUpSummary
+import io.github.rj_4.spendcairn.ui.expense.PeriodChoice
 import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -119,7 +121,7 @@ class HomeViewModelTest {
     @Test
     fun home1_theArrowsStepByTheUnitAndStopAtTheCurrentOne() = runTest {
         val viewModel = open()
-        viewModel.choose(SummaryFilter(SummaryPeriod.WEEK, back = 1))
+        viewModel.choose(SummaryFilter(SummaryPeriod.CURRENT_YEAR, back = 1))
         advanceUntilIdle()
 
         viewModel.earlier()
@@ -132,7 +134,7 @@ class HomeViewModelTest {
         }
 
         assertEquals(
-            listOf(1, 2, 3, 2, 1, 0).map { SummaryFilter(SummaryPeriod.WEEK, back = it) },
+            listOf(1, 2, 3, 2, 1, 0).map { SummaryFilter(SummaryPeriod.CURRENT_YEAR, back = it) },
             asked.drop(1),
         )
         assertEquals(0, viewModel.state.value.filter.back)
@@ -156,16 +158,60 @@ class HomeViewModelTest {
         viewModel.earlier()
         advanceUntilIdle()
 
-        assertEquals(listOf(SummaryFilter(back = 1)), asked)
+        // The same month as before, which is now one further back.
+        assertEquals(listOf(SummaryFilter(back = 2)), asked)
         assertEquals(today, viewModel.state.value.today)
 
-        today = today.plusDays(1)
         viewModel.later()
         advanceUntilIdle()
 
-        assertEquals(List(2) { SummaryFilter(back = 1) }, asked)
+        assertEquals(SummaryFilter(back = 1), asked.last())
+    }
 
-        viewModel.later()
+    /**
+     * A month chosen by name stays that month when the month turns, and the stone's list is the
+     * same month.
+     *
+     * @throws AssertionError if another month is asked for.
+     */
+    @Test
+    fun home1_aChosenMonthStaysTheSameOnANewMonth() = runTest {
+        today = LocalDate.of(2026, 12, 31)
+        val viewModel = open()
+        viewModel.choose(PeriodChoice.Month(YearMonth.of(2026, 11)))
+        advanceUntilIdle()
+
+        today = LocalDate.of(2027, 1, 1)
+        viewModel.checkDate()
+        advanceUntilIdle()
+
+        assertEquals(SummaryFilter(back = 2), asked.last())
+        assertEquals(2, viewModel.listFilter(Category.DINING)?.back)
+    }
+
+    /**
+     * A year chosen by name stays that year when Home loads again in the next one, and the current
+     * month stays the current one.
+     *
+     * @throws AssertionError if another period is asked for.
+     */
+    @Test
+    fun home1_aChosenYearStaysTheSameOnANewYear() = runTest {
+        today = LocalDate.of(2026, 12, 31)
+        val viewModel = open()
+        viewModel.choose(PeriodChoice.Year(2025))
+        advanceUntilIdle()
+
+        today = LocalDate.of(2027, 1, 1)
+        expenses.changes.value++
+        advanceUntilIdle()
+
+        assertEquals(SummaryFilter(SummaryPeriod.CURRENT_YEAR, back = 2), asked.last())
+
+        viewModel.choose(SummaryFilter())
+        advanceUntilIdle()
+        today = LocalDate.of(2027, 2, 1)
+        viewModel.checkDate()
         advanceUntilIdle()
 
         assertEquals(SummaryFilter(), asked.last())
@@ -179,10 +225,9 @@ class HomeViewModelTest {
     @Test
     fun home1_aCustomPeriodHasNoArrows() = runTest {
         val viewModel = open()
-        viewModel.openDates()
-        assertEquals(Choosing.DATES, viewModel.state.value.choosing)
+        viewModel.openPeriods()
 
-        viewModel.chooseDates(FIRST_DAY, LAST_DAY)
+        viewModel.choose(PeriodChoice.Custom(FIRST_DAY, LAST_DAY))
         advanceUntilIdle()
         viewModel.earlier()
         viewModel.later()
@@ -191,6 +236,33 @@ class HomeViewModelTest {
         val custom = SummaryFilter(SummaryPeriod.CUSTOM, from = FIRST_DAY, to = LAST_DAY)
         assertEquals(listOf(SummaryFilter(), custom), asked)
         assertEquals(Choosing.NOTHING, viewModel.state.value.choosing)
+    }
+
+    /**
+     * A month or year of the panel is asked for as the current one counted back from today.
+     *
+     * @throws AssertionError if it counts wrongly.
+     */
+    @Test
+    fun home1_aChosenMonthOrYearIsCountedFromToday() = runTest {
+        val viewModel = open()
+
+        viewModel.choose(PeriodChoice.Month(YearMonth.of(2025, 11)))
+        advanceUntilIdle()
+        viewModel.choose(PeriodChoice.Year(2024))
+        advanceUntilIdle()
+        viewModel.choose(PeriodChoice.AllTime)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(
+                SummaryFilter(),
+                SummaryFilter(back = 13),
+                SummaryFilter(SummaryPeriod.CURRENT_YEAR, back = 2),
+                SummaryFilter(SummaryPeriod.ALL_TIME),
+            ),
+            asked,
+        )
     }
 
     /**
@@ -310,59 +382,46 @@ class HomeViewModelTest {
     }
 
     /**
-     * For the current month and year the list is opened with its own period of that name, and the
-     * category.
+     * A month and a year, also an earlier one, open the list with the same period and category.
      *
      * @throws AssertionError if the filter differs.
      */
     @Test
-    fun home5_theCurrentMonthAndYearOpenTheListsOwnPeriod() = runTest {
+    fun home5_aMonthOrYearOpensTheListWithTheSamePeriod() = runTest {
         val viewModel = open()
+        val dining = setOf(Category.DINING)
 
-        assertEquals(
-            ExpenseFilter(ListPeriod.CURRENT_MONTH, setOf(Category.DINING)),
-            viewModel.listFilter(Category.DINING),
-        )
+        assertEquals(ExpenseFilter(categories = dining), viewModel.listFilter(Category.DINING))
 
-        viewModel.choose(SummaryFilter(SummaryPeriod.CURRENT_YEAR))
+        viewModel.choose(SummaryFilter(SummaryPeriod.CURRENT_YEAR, back = 2))
         advanceUntilIdle()
 
         assertEquals(
-            ExpenseFilter(ListPeriod.CURRENT_YEAR, setOf(Category.OTHER)),
-            viewModel.listFilter(Category.OTHER),
+            ExpenseFilter(ListPeriod.CURRENT_YEAR, dining, back = 2),
+            viewModel.listFilter(Category.DINING),
         )
     }
 
     /**
-     * Every other period opens the list with the days of the answer, so that its totals are of the
-     * same days.
+     * Custom days open the list with the days of the answer.
      *
      * @throws AssertionError if the filter has other days.
      */
     @Test
-    fun home5_mon10_otherPeriodsOpenTheListWithTheDaysOfTheAnswer() = runTest {
-        val summary = madeUpSummary().copy(from = FIRST_DAY, to = LAST_DAY)
-        answer = { ApiResult.Success(summary) }
+    fun home5_mon10_customDaysOpenTheListWithTheDaysOfTheAnswer() = runTest {
+        answer = { ApiResult.Success(madeUpSummary().copy(from = FIRST_DAY, to = LAST_DAY)) }
         val viewModel = open()
-        val expected = ExpenseFilter(ListPeriod.CUSTOM, setOf(Category.DINING), FIRST_DAY, LAST_DAY)
+        viewModel.choose(PeriodChoice.Custom(FIRST_DAY, LAST_DAY))
+        advanceUntilIdle()
 
-        val others = listOf(
-            SummaryFilter(SummaryPeriod.WEEK),
-            SummaryFilter(SummaryPeriod.WEEK, back = 1),
-            SummaryFilter(back = 1),
-            SummaryFilter(SummaryPeriod.CURRENT_YEAR, back = 2),
-            SummaryFilter(SummaryPeriod.CUSTOM, from = FIRST_DAY, to = LAST_DAY),
+        assertEquals(
+            ExpenseFilter(ListPeriod.CUSTOM, setOf(Category.DINING), FIRST_DAY, LAST_DAY),
+            viewModel.listFilter(Category.DINING),
         )
-        others.forEach { filter ->
-            viewModel.choose(filter)
-            advanceUntilIdle()
-
-            assertEquals("$filter", expected, viewModel.listFilter(Category.DINING))
-        }
     }
 
     /**
-     * After midnight the list's "Current month" may be another month than the one that Home still
+     * After midnight the list's month counted from today may be another one than Home still
      * shows, so the days of the answer are used.
      *
      * @throws AssertionError if the named period is used.

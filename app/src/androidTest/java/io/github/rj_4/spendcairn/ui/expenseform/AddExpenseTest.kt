@@ -48,6 +48,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.Category
+import io.github.rj_4.spendcairn.data.FakeCollectionRepository
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.FakePaymentModeStore
 import io.github.rj_4.spendcairn.data.FakeProfileRepository
@@ -56,6 +57,7 @@ import io.github.rj_4.spendcairn.data.PaymentMode
 import io.github.rj_4.spendcairn.data.RepaymentStatus
 import io.github.rj_4.spendcairn.data.StoredExpenses
 import io.github.rj_4.spendcairn.data.todayInIndia
+import io.github.rj_4.spendcairn.ui.collection.CollectionStep
 import io.github.rj_4.spendcairn.ui.WithoutKeyboard
 import io.github.rj_4.spendcairn.ui.listTitle
 import io.github.rj_4.spendcairn.ui.noDeletion
@@ -77,7 +79,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /** The row that opens the collapsed part of the form. */
-private const val MORE = "Amount paid, sharing, category or notes"
+private const val MORE = "Amount paid, sharing, category and more"
 
 /**
  * Tests adding an expense: from the add button of the list, through the form, to what
@@ -96,7 +98,7 @@ class AddExpenseTest {
     private val screen: @Composable () -> Unit = {
         WithoutKeyboard {
             TaxiTheme {
-                SignedInScreen("Asha", expenses, FakeProfileRepository(), drafts, "1.0.0", {}, noDeletion())
+                SignedInScreen("Asha", expenses, FakeProfileRepository(), FakeCollectionRepository(expenses), drafts, "1.0.0", {}, noDeletion())
             }
         }
     }
@@ -135,7 +137,16 @@ class AddExpenseTest {
         val modes = FakePaymentModeStore()
         rule.setContent {
             WithoutKeyboard {
-                TaxiTheme { AddExpenseRoute(expenses, drafts, modes, onClose = {}, clock = clock) }
+                TaxiTheme {
+                    AddExpenseRoute(
+                        expenses,
+                        FakeCollectionRepository(expenses),
+                        drafts,
+                        modes,
+                        onClose = {},
+                        clock = clock,
+                    )
+                }
             }
         }
         return clock
@@ -673,7 +684,17 @@ class AddExpenseTest {
         assertFormClosed()
 
         // Nothing that was typed is left, only which screens are shown and the session's ID.
-        assertEquals(setOf("tab", "profileOpen", "session"), drafts.keys())
+        assertEquals(
+            setOf(
+                "tab", "profileOpen", "session", "expensesTab",
+                "collectionOpen", "collectionStep", "collectionCreated",
+            ),
+            drafts.keys(),
+        )
+        // The ones of the collections say that none is open.
+        assertEquals(null, drafts.get<String>("collectionOpen"))
+        assertEquals(CollectionStep.VIEW, drafts.get<CollectionStep>("collectionStep"))
+        assertEquals(null, drafts.get<String>("collectionCreated"))
         assertEquals(0, server.added.size)
     }
 

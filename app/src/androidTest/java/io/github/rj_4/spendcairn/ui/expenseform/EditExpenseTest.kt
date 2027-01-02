@@ -27,6 +27,7 @@ import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.Category
 import io.github.rj_4.spendcairn.data.Expense
 import io.github.rj_4.spendcairn.data.ExpenseEdit
+import io.github.rj_4.spendcairn.data.FakeCollectionRepository
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.FakeProfileRepository
 import io.github.rj_4.spendcairn.data.PaymentMode
@@ -34,6 +35,7 @@ import io.github.rj_4.spendcairn.data.RepaymentStatus
 import io.github.rj_4.spendcairn.data.StoredExpenses
 import io.github.rj_4.spendcairn.data.madeUpExpense
 import io.github.rj_4.spendcairn.data.todayInIndia
+import io.github.rj_4.spendcairn.ui.collection.CollectionStep
 import io.github.rj_4.spendcairn.ui.WithoutKeyboard
 import io.github.rj_4.spendcairn.ui.listTitle
 import io.github.rj_4.spendcairn.ui.noDeletion
@@ -50,7 +52,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /** The row of a stored expense that opens its collapsed part. */
-private const val MORE = "Amount paid, sharing or notes"
+private const val MORE = "Amount paid, sharing and more"
 
 /** What is said when a save finds another version. */
 private const val CHANGED = "This expense was changed elsewhere"
@@ -91,7 +93,7 @@ class EditExpenseTest {
     private val screen: @Composable () -> Unit = {
         WithoutKeyboard {
             TaxiTheme {
-                SignedInScreen("Asha", expenses, FakeProfileRepository(), drafts, "1.0.0", {}, noDeletion())
+                SignedInScreen("Asha", expenses, FakeProfileRepository(), FakeCollectionRepository(expenses), drafts, "1.0.0", {}, noDeletion())
             }
         }
     }
@@ -638,7 +640,17 @@ class EditExpenseTest {
         node("Made-up dinner").assertIsDisplayed()
         assertEquals(0, server.edits.size)
         // Nothing that was typed is left, only which screens are shown and the session's ID.
-        assertEquals(setOf("tab", "profileOpen", "session"), drafts.keys())
+        assertEquals(
+            setOf(
+                "tab", "profileOpen", "session", "expensesTab",
+                "collectionOpen", "collectionStep", "collectionCreated",
+            ),
+            drafts.keys(),
+        )
+        // The ones of the collections say that none is open.
+        assertEquals(null, drafts.get<String>("collectionOpen"))
+        assertEquals(CollectionStep.VIEW, drafts.get<CollectionStep>("collectionStep"))
+        assertEquals(null, drafts.get<String>("collectionCreated"))
     }
 
     /**

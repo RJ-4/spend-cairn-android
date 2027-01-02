@@ -1,19 +1,15 @@
 package io.github.rj_4.spendcairn.ui.list
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,19 +20,15 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,8 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -62,7 +52,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -75,12 +64,18 @@ import io.github.rj_4.spendcairn.data.ExpenseSort
 import io.github.rj_4.spendcairn.data.ExpenseTotals
 import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.data.formatAmount
-import io.github.rj_4.spendcairn.ui.expense.ProfileButton
 import io.github.rj_4.spendcairn.ui.expense.CategoryBadge
+import io.github.rj_4.spendcairn.ui.expense.ExpensesTab
+import io.github.rj_4.spendcairn.ui.expense.ExpensesTitle
 import io.github.rj_4.spendcairn.ui.expense.DAY_AND_MONTH
 import io.github.rj_4.spendcairn.ui.expense.LoadFailed
+import io.github.rj_4.spendcairn.ui.expense.PeriodBar
+import io.github.rj_4.spendcairn.ui.expense.SearchBox
+import io.github.rj_4.spendcairn.ui.expense.highlighted
+import io.github.rj_4.spendcairn.ui.expense.periodTitle
 import io.github.rj_4.spendcairn.ui.expense.Message
 import io.github.rj_4.spendcairn.ui.expense.Spinner
+import io.github.rj_4.spendcairn.ui.expense.TickBadge
 import io.github.rj_4.spendcairn.ui.expense.WHOLE_DATE
 import io.github.rj_4.spendcairn.ui.expense.label
 import io.github.rj_4.spendcairn.ui.session.Corners
@@ -104,11 +99,17 @@ private val LOW_SCREEN = 560.dp
  * @param state the filter, the order, what the server answered and the date it was asked for.
  * @param initial letter of the user's avatar.
  * @param position where the list is scrolled to.
- * @param onFilter called when the user taps the period or the categories.
+ * @param onShowCollections called when the user taps the Collections tab.
+ * @param onEarlier called when the user taps the arrow back.
+ * @param onLater called when the user taps the arrow forward.
+ * @param onChoosePeriod called when the user taps the period.
+ * @param onOpenSearch called when the user taps the search icon.
+ * @param onCloseSearch called when the user closes the search box.
+ * @param onFilter called when the user taps the categories.
  * @param onClearFilters called when the user taps "Clear filters".
  * @param onType called with the new text of the search field.
  * @param onSearch called for the keyboard's Search key.
- * @param onClearSearch called when the user empties the search.
+ * @param onClearSearch called when the user taps "Clear search" under an empty list.
  * @param onSearchAllTime called when the user taps "Search all time".
  * @param onSort called with the order that the user chooses.
  * @param onRetry called to ask for the first page again.
@@ -124,6 +125,12 @@ internal fun ExpenseListScreen(
     state: ExpenseListState,
     initial: String,
     position: LazyListState,
+    onShowCollections: () -> Unit,
+    onEarlier: () -> Unit,
+    onLater: () -> Unit,
+    onChoosePeriod: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onCloseSearch: () -> Unit,
     onFilter: () -> Unit,
     onClearFilters: () -> Unit,
     onType: (String) -> Unit,
@@ -144,8 +151,24 @@ internal fun ExpenseListScreen(
     // The app draws edge to edge, so the screen makes room for the keyboard itself. The bar stays
     // under the keyboard, where it would otherwise take room from the results.
     val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val focus = LocalFocusManager.current
+    // Only a box that the user just opened takes the cursor, not one that comes back.
+    var opening by remember { mutableStateOf(false) }
     val top: @Composable () -> Unit = {
-        FilterBar(state.filter, stacked = largeText, onFilter)
+        val filter = state.filter
+        PeriodBar(
+            title = shownPeriod(filter, content),
+            arrows = filter.period.kind.hasArrows,
+            laterEnabled = filter.back > 0,
+            onEarlier = onEarlier,
+            onLater = onLater,
+            onChoose = {
+                // A search field that kept the cursor would bring the keyboard back.
+                focus.clearFocus()
+                onChoosePeriod()
+            },
+        )
+        CategoriesAndSort(filter, onFilter, state.sort, onSort)
         Totals((content as? ListContent.Loaded)?.latest?.totals)
     }
     Column(
@@ -157,22 +180,36 @@ internal fun ExpenseListScreen(
             )
             .imePadding(),
     ) {
-        Header(initial, onProfile)
+        // Outside what scrolls: the keyboard can make the screen low, and a field that moved
+        // into the list then would lose the cursor.
+        if (state.searching) {
+            SearchBox(
+                text = state.typed,
+                hint = stringResource(R.string.search_hint),
+                takeFocus = opening,
+                onType = onType,
+                onSearch = onSearch,
+                onClose = {
+                    opening = false
+                    onCloseSearch()
+                },
+            )
+        } else {
+            ExpensesTitle(
+                shown = ExpensesTab.EXPENSES,
+                onShow = { onShowCollections() },
+                searchName = stringResource(R.string.search_hint),
+                onSearch = {
+                    opening = true
+                    onOpenSearch()
+                },
+                initial = initial,
+                onProfile = onProfile,
+            )
+        }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val topScrolls = largeText || maxHeight < LOW_SCREEN
             Column {
-                // Outside what scrolls: the keyboard can make the screen low, and a field that
-                // moved into the list then would lose the cursor.
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 18.dp, end = 18.dp, bottom = 10.dp),
-                ) {
-                    SearchField(state.typed, onType, onSearch, onClearSearch, Modifier.weight(1f))
-                    SortButton(state.sort, onSort)
-                }
                 if (!topScrolls) top()
                 LazyColumn(state = position, modifier = Modifier.fillMaxSize()) {
                     if (topScrolls) item(key = "top") { Column { top() } }
@@ -185,13 +222,24 @@ internal fun ExpenseListScreen(
                         }
                         is ListContent.Loaded -> if (content.expenses.isEmpty()) {
                             item(key = "empty") {
-                                Empty(state.filter, onClearFilters, onClearSearch, onSearchAllTime)
+                                Empty(
+                                    state.filter,
+                                    shownPeriod(state.filter, content),
+                                    onClearFilters,
+                                    onClearSearch,
+                                    onSearchAllTime,
+                                )
                             }
                         } else {
+                            val search = state.filter.search
                             if (state.sort.byAmount) {
-                                byAmount(content.expenses, state.today, largeText, onOpen)
+                                byAmount(content.expenses, state.today, largeText, onOpen) { it, date ->
+                                    ExpenseRow(it, largeText, onOpen, date = date, search = search)
+                                }
                             } else {
-                                days(content, state.today, largeText, onOpen)
+                                days(content, state.today, largeText, onOpen) {
+                                    ExpenseRow(it, largeText, onOpen, search = search)
+                                }
                             }
                             if (content.latest.nextCursor != null) {
                                 item(key = "more") { More(content, onLoadMore, onRetryMore) }
@@ -206,146 +254,44 @@ internal fun ExpenseListScreen(
 }
 
 /**
- * The title of the screen, and the avatar that opens Profile.
+ * What the shown period is called: by the days of the server's answer once it is there.
  *
  * Throws no exceptions.
  *
- * @param initial letter of the avatar.
- * @param onProfile called when the user taps the avatar.
+ * @param filter which expenses the list shows.
+ * @param content what the server answered.
+ * @return the title.
  */
 @Composable
-private fun Header(initial: String, onProfile: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 6.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.list_title),
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, lineHeight = 1.2.em),
-            color = TaxiTheme.colors.ink,
-            modifier = Modifier.weight(1f).padding(start = 12.dp).semantics { heading() },
-        )
-        ProfileButton(initial, onProfile, Modifier.padding(end = 6.dp))
-    }
-}
-
-/**
- * The field that searches the descriptions (LIST-6), with a cross that empties it when it has
- * text. The keyboard's Search key searches at once and closes the keyboard.
- *
- * Throws no exceptions.
- *
- * @param text what is typed.
- * @param onType called with the new text.
- * @param onSearch called for the Search key.
- * @param onClear called when the user taps the cross.
- * @param modifier changes the size or place of the field.
- */
-@Composable
-private fun SearchField(
-    text: String,
-    onType: (String) -> Unit,
-    onSearch: () -> Unit,
-    onClear: () -> Unit,
-    modifier: Modifier,
-) {
-    val colors = TaxiTheme.colors
-    val focus = LocalFocusManager.current
-    var focused by remember { mutableStateOf(false) }
-    val style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, color = colors.ink)
-    BasicTextField(
-        value = text,
-        onValueChange = onType,
-        singleLine = true,
-        textStyle = style,
-        cursorBrush = SolidColor(colors.act),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(
-            onSearch = {
-                onSearch()
-                focus.clearFocus()
-            },
-        ),
-        modifier = modifier.onFocusChanged { focused = it.isFocused },
-        decorationBox = { field ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .border(
-                        width = if (focused) 2.dp else 1.dp,
-                        color = if (focused) colors.act else colors.edge,
-                        shape = Corners,
-                    )
-                    .heightIn(min = 48.dp)
-                    .padding(start = 13.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_search),
-                    // With text the hint is gone, and TalkBack would read the field without a
-                    // name. So the sign carries it then.
-                    contentDescription =
-                        if (text.isEmpty()) null else stringResource(R.string.search_hint),
-                    tint = colors.mute,
-                    modifier = Modifier.size(20.dp),
-                )
-                Box(Modifier.weight(1f).padding(vertical = 6.dp)) {
-                    if (text.isEmpty()) {
-                        Text(
-                            stringResource(R.string.search_hint),
-                            style = style,
-                            color = colors.mute,
-                        )
-                    }
-                    field()
-                }
-                if (text.isEmpty()) {
-                    Spacer(Modifier.width(3.dp))
-                } else {
-                    IconButton(onClick = onClear) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_close),
-                            contentDescription = stringResource(R.string.search_clear),
-                            tint = colors.ink,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-            }
-        },
+internal fun shownPeriod(filter: ExpenseFilter, content: ListContent): String {
+    val answer = (content as? ListContent.Loaded)?.latest
+    return periodTitle(
+        filter.period.kind,
+        filter.back,
+        answer?.from ?: filter.from,
+        answer?.to ?: filter.to,
     )
 }
 
 /**
- * What a filter's period is called, or its two days for custom dates.
+ * The row under the period: the categories, which open their filter screen, and the order. The two
+ * go under each other when they do not fit on one line, such as with large text.
  *
  * Throws no exceptions.
  *
  * @param filter which expenses the list shows.
- * @return the name.
+ * @param onFilter called when the user taps the categories.
+ * @param sort the order of the list.
+ * @param onSort called with the order that the user chooses.
  */
 @Composable
-private fun periodText(filter: ExpenseFilter): String =
-    if (filter.period == ListPeriod.CUSTOM) {
-        // ExpenseFilter refuses a custom period without both dates.
-        datesText(filter.from!!, filter.to!!)
-    } else {
-        stringResource(filter.period.label)
-    }
-
-/**
- * The period and the categories of the list. Tapping either opens the filter screen.
- *
- * Throws no exceptions.
- *
- * @param filter which expenses the list shows.
- * @param stacked whether the two go under each other, so that large text breaks no word.
- * @param onFilter called when the user taps one.
- */
-@Composable
-private fun FilterBar(filter: ExpenseFilter, stacked: Boolean, onFilter: () -> Unit) {
-    val line = TaxiTheme.colors.line
-    val period = periodText(filter)
+internal fun CategoriesAndSort(
+    filter: ExpenseFilter,
+    onFilter: () -> Unit,
+    sort: ExpenseSort,
+    onSort: (ExpenseSort) -> Unit,
+) {
+    val colors = TaxiTheme.colors
     val categories = when (filter.categories.size) {
         0 -> stringResource(R.string.list_all_categories)
         1 -> stringResource(filter.categories.single().label)
@@ -355,60 +301,41 @@ private fun FilterBar(filter: ExpenseFilter, stacked: Boolean, onFilter: () -> U
             filter.categories.size,
         )
     }
-    // The line colour shows through the gaps.
-    val bar = Modifier.fillMaxWidth().background(line).padding(vertical = 1.dp)
-    val gaps = Arrangement.spacedBy(1.dp)
-    if (stacked) {
-        Column(bar, verticalArrangement = gaps) {
-            FilterButton(period, onFilter, Modifier.fillMaxWidth())
-            FilterButton(categories, onFilter, Modifier.fillMaxWidth())
-        }
-    } else {
-        Row(bar.height(IntrinsicSize.Min), horizontalArrangement = gaps) {
-            FilterButton(period, onFilter, Modifier.weight(1f).fillMaxHeight())
-            FilterButton(categories, onFilter, Modifier.weight(1f).fillMaxHeight())
-        }
-    }
-}
-
-/**
- * One half of the filter bar.
- *
- * Throws no exceptions.
- *
- * @param text what is chosen.
- * @param onClick called when the user taps it.
- * @param modifier changes the size or place of the button.
- */
-@Composable
-private fun FilterButton(text: String, onClick: () -> Unit, modifier: Modifier) {
-    val colors = TaxiTheme.colors
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = modifier
-            .background(colors.soft)
-            .clickable(
-                onClickLabel = stringResource(R.string.list_change_filters),
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .heightIn(min = 48.dp)
-            .padding(start = 18.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+    FlowRow(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = colors.ink,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            painter = painterResource(R.drawable.ic_down),
-            contentDescription = null,
-            tint = colors.ink,
-            modifier = Modifier.size(18.dp),
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier
+                .clickable(
+                    onClickLabel = stringResource(R.string.list_change_filters),
+                    role = Role.Button,
+                    onClick = onFilter,
+                )
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 12.dp),
+        ) {
+            Text(
+                text = categories,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = colors.ink,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Icon(
+                painter = painterResource(R.drawable.ic_down),
+                contentDescription = null,
+                tint = colors.ink,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        SortButton(sort, onSort)
     }
+    HorizontalDivider(color = colors.line)
 }
 
 /**
@@ -476,12 +403,14 @@ private fun Total(name: Int, amount: BigDecimal, modifier: Modifier) {
  * @param today the current date in India.
  * @param largeText whether the amounts go under the description.
  * @param onOpen called with the ID of the expense that the user taps.
+ * @param row shows one expense, when a screen other than the list shows it differently.
  */
-private fun LazyListScope.days(
+internal fun LazyListScope.days(
     list: ListContent.Loaded,
     today: LocalDate,
     largeText: Boolean,
     onOpen: (id: String) -> Unit,
+    row: @Composable (Expense) -> Unit = { ExpenseRow(it, largeText, onOpen) },
 ) {
     list.expenses.groupBy { it.date }.forEach { (date, ofDay) ->
         item(key = date.toString()) { DayHeading(date, list.dayTotals[date], today) }
@@ -489,7 +418,7 @@ private fun LazyListScope.days(
             if (index > 0) {
                 HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = TaxiTheme.colors.line)
             }
-            ExpenseRow(expense, largeText, onOpen)
+            row(expense)
         }
     }
 }
@@ -504,19 +433,23 @@ private fun LazyListScope.days(
  * @param today the current date in India, whose year is not written.
  * @param largeText whether the amounts go under the description.
  * @param onOpen called with the ID of the expense that the user taps.
+ * @param row shows one expense with its date as written, when a screen other than the list shows it
+ *   differently.
  */
-private fun LazyListScope.byAmount(
+internal fun LazyListScope.byAmount(
     expenses: List<Expense>,
     today: LocalDate,
     largeText: Boolean,
     onOpen: (id: String) -> Unit,
+    row: @Composable (Expense, String) -> Unit =
+        { expense, date -> ExpenseRow(expense, largeText, onOpen, date = date) },
 ) {
     itemsIndexed(expenses, key = { _, expense -> expense.id }) { index, expense ->
         if (index > 0) {
             HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = TaxiTheme.colors.line)
         }
         val format = if (expense.date.year == today.year) DAY_AND_MONTH else WHOLE_DATE
-        ExpenseRow(expense, largeText, onOpen, date = format.format(expense.date))
+        row(expense, format.format(expense.date))
     }
 }
 
@@ -532,7 +465,7 @@ private fun LazyListScope.byAmount(
  * @param today the current date in India.
  */
 @Composable
-private fun DayHeading(date: LocalDate, total: BigDecimal?, today: LocalDate) {
+internal fun DayHeading(date: LocalDate, total: BigDecimal?, today: LocalDate) {
     val colors = TaxiTheme.colors
     val weekday = weekdayText(date)
     Row(
@@ -606,31 +539,43 @@ private fun DayHeading(date: LocalDate, total: BigDecimal?, today: LocalDate) {
  * @param largeText whether the amounts go under the description, for large text.
  * @param onOpen called with its ID when the user taps it.
  * @param date the expense's date as written, for a list without days, or `null`.
+ * @param alsoIn names of other collections that it is in, on the screen of a collection, or `null`.
+ * @param ticked whether it is in the collection that is being filled, or `null` if the row opens
+ *   the expense. With a value, the row is a checkbox and a ticked one has a tick for its badge.
+ * @param search what the list was searched for, whose words are marked in the description.
  */
 @Composable
-private fun ExpenseRow(
+internal fun ExpenseRow(
     expense: Expense,
     largeText: Boolean,
     onOpen: (id: String) -> Unit,
     date: String? = null,
+    alsoIn: String? = null,
+    ticked: Boolean? = null,
+    search: String = "",
 ) {
     val colors = TaxiTheme.colors
+    val tap = if (ticked == null) {
+        Modifier.clickable(
+            onClickLabel = stringResource(R.string.list_open),
+            role = Role.Button,
+        ) { onOpen(expense.id) }
+    } else {
+        Modifier.toggleable(ticked, role = Role.Checkbox) { onOpen(expense.id) }
+    }
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(
-                onClickLabel = stringResource(R.string.list_open),
-                role = Role.Button,
-            ) { onOpen(expense.id) }
+            .then(tap)
             .padding(horizontal = 18.dp)
             .heightIn(min = 56.dp)
             .padding(top = 9.dp, bottom = 7.dp),
     ) {
-        CategoryBadge(expense.category)
+        if (ticked == true) TickBadge() else CategoryBadge(expense.category)
         Column(Modifier.weight(1f)) {
             Text(
-                text = expense.description,
+                text = highlighted(expense.description, search, colors.gr),
                 style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 1.25.em),
                 color = colors.ink,
             )
@@ -646,6 +591,13 @@ private fun ExpenseRow(
                 style = small(),
                 color = colors.mute,
             )
+            if (alsoIn != null) {
+                Text(
+                    text = stringResource(R.string.collection_also_in, alsoIn),
+                    style = small(),
+                    color = colors.mute,
+                )
+            }
             if (expense.pendingBackAmount.signum() > 0) PendingBack(expense.pendingBackAmount)
             if (largeText) Amounts(expense, Alignment.Start)
         }
@@ -721,7 +673,7 @@ private fun Amounts(expense: Expense, alignment: Alignment.Horizontal) {
  * @param onRetryMore called when the user taps "Retry".
  */
 @Composable
-private fun More(list: ListContent.Loaded, onLoadMore: () -> Unit, onRetryMore: () -> Unit) {
+internal fun More(list: ListContent.Loaded, onLoadMore: () -> Unit, onRetryMore: () -> Unit) {
     val failure = list.moreFailure
     if (failure == null) {
         // Once per page: the cursor changes when the page arrives.
@@ -758,6 +710,7 @@ private fun More(list: ListContent.Loaded, onLoadMore: () -> Unit, onRetryMore: 
  * Throws no exceptions.
  *
  * @param filter which expenses the list shows.
+ * @param period what the period is called.
  * @param onClearFilters called when the user taps "Clear filters".
  * @param onClearSearch called when the user taps "Clear search".
  * @param onSearchAllTime called when the user taps "Search all time".
@@ -765,6 +718,7 @@ private fun More(list: ListContent.Loaded, onLoadMore: () -> Unit, onRetryMore: 
 @Composable
 private fun Empty(
     filter: ExpenseFilter,
+    period: String,
     onClearFilters: () -> Unit,
     onClearSearch: () -> Unit,
     onSearchAllTime: () -> Unit,
@@ -773,7 +727,7 @@ private fun Empty(
         val allTime = filter.period == ListPeriod.ALL_TIME
         Message(
             title = stringResource(R.string.list_none_title),
-            text = stringResource(R.string.list_search_none_text, periodText(filter), filter.search),
+            text = stringResource(R.string.list_search_none_text, period, filter.search),
             button = if (allTime) null else stringResource(R.string.search_all_time),
             onClick = onSearchAllTime,
             link = stringResource(R.string.search_clear),

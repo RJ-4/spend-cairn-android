@@ -4,12 +4,15 @@ import androidx.lifecycle.SavedStateHandle
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.Category
+import io.github.rj_4.spendcairn.data.CollectionRef
+import io.github.rj_4.spendcairn.data.FakeCollectionRepository
 import io.github.rj_4.spendcairn.data.Expense
 import io.github.rj_4.spendcairn.data.ExpenseEdit
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.MovableClock
 import io.github.rj_4.spendcairn.data.PaymentMode
 import io.github.rj_4.spendcairn.data.RepaymentStatus
+import io.github.rj_4.spendcairn.data.StoredCollections
 import io.github.rj_4.spendcairn.data.StoredExpenses
 import io.github.rj_4.spendcairn.data.madeUpExpense
 import java.math.BigDecimal
@@ -54,6 +57,8 @@ private val DINNER: Expense = madeUpExpense(ID).copy(
 class EditExpenseViewModelTest {
     private val expenses = FakeExpenseRepository()
     private val server = StoredExpenses(expenses)
+    private val collections = FakeCollectionRepository(expenses)
+    private val storedCollections = StoredCollections(collections, server)
     private val saved = SavedStateHandle()
 
     /** Runs the ViewModel's coroutines on the test's clock. Throws no exceptions. */
@@ -74,7 +79,7 @@ class EditExpenseViewModelTest {
      */
     private fun TestScope.open(expense: Expense? = DINNER): EditExpenseViewModel {
         if (expense != null && expense.id !in server.stored) server.put(expense)
-        val viewModel = EditExpenseViewModel(ID, expenses, saved, MovableClock(NOW))
+        val viewModel = EditExpenseViewModel(ID, expenses, collections, saved, MovableClock(NOW))
         advanceUntilIdle()
         return viewModel
     }
@@ -761,7 +766,7 @@ class EditExpenseViewModelTest {
     fun `EXP-1 yesterday and today count from the date in India`() = runTest {
         server.put(DINNER)
         val clock = MovableClock(NOW)
-        val form = EditExpenseViewModel(ID, expenses, saved, clock)
+        val form = EditExpenseViewModel(ID, expenses, collections, saved, clock)
         advanceUntilIdle()
 
         form.chooseYesterday()
@@ -964,5 +969,192 @@ class EditExpenseViewModelTest {
         advanceUntilIdle()
 
         assertEquals("Made-up dinner", form.shown().form.draft.description)
+    }
+
+    /**
+     * Ticks a stored collection on the form, or takes the tick away.
+     *
+     * Throws no exceptions.
+     *
+     * @param collection the collection.
+     */
+    private fun EditExpenseViewModel.tick(collection: CollectionRef) =
+        change { it.toggled(collection) }
+
+    /**
+     * The collections of the stored expense.
+     *
+     * @return their IDs.
+     * @throws NoSuchElementException if the expense is not stored.
+     */
+    private fun storedIds() = server.stored.getValue(ID).collections.map { it.id }
+
+    /**
+     * COL-12: the collections are sent only when the ticks changed.
+     *
+     * @throws AssertionError if an edit holds them without a change, or not with one.
+     */
+    @Test
+    fun `COL-12 an edit sends the collections only when they changed`() = runTest {
+        server.put(DINNER)
+        val trip = storedCollections.put(expenseIds = arrayOf(ID))
+        val other = storedCollections.put("Made-up other trip")
+        val first = open()
+        first.tick(trip)
+        first.tick(trip)
+        first.change { it.copy(description = "Made-up supper") }
+
+        save(first)
+
+        assertNull(server.edits.single().collectionIds)
+        val second = open()
+        second.tick(trip)
+        second.tick(other)
+
+        save(second)
+
+        assertEquals(listOf(other.id), server.edits.last().collectionIds)
+        assertEquals(EditState.Done, second.state)
+    }
+
+    /**
+     * COL-12, APP-3: an edit of the collections whose answer was lost is found stored.
+     *
+     * @throws AssertionError if the user is told of a change elsewhere.
+     */
+    @Test
+    fun `COL-12 a lost answer of a change to the collections closes the form`() = runTest {
+        val trip = storedCollections.put()
+        val form = open()
+        form.tick(trip)
+        saveWhoseAnswerIsLost(form)
+
+        save(form)
+
+        assertEquals(EditState.Done, form.state)
+        assertEquals(listOf(trip.id), storedIds())
+    }
+
+    /**
+     * COL-12, APP-3: ticks taken away after a lost answer are saved over the own earlier save.
+     *
+     * @throws AssertionError if the stored expense keeps the collection.
+     */
+    @Test
+    fun `COL-12 a tick taken away after a lost answer is saved too`() = runTest {
+        val trip = storedCollections.put()
+        val form = open()
+        form.tick(trip)
+        saveWhoseAnswerIsLost(form)
+        form.tick(trip)
+
+        save(form)
+
+        assertEquals(EditState.Done, form.state)
+        assertTrue(storedIds().isEmpty())
+    }
+
+    /**
+     * COL-12, APP-3: a later change of another field keeps the collections of the own earlier
+     * save.
+     *
+     * @throws AssertionError if the collection or the new description is not stored.
+     */
+    @Test
+    fun `COL-12 a later change is saved on top of a lost change to the collections`() = runTest {
+        val trip = storedCollections.put()
+        val form = open()
+        form.tick(trip)
+        saveWhoseAnswerIsLost(form)
+        form.change { it.copy(description = "Made-up supper") }
+
+        save(form)
+
+        assertEquals(EditState.Done, form.state)
+        assertEquals(listOf(trip.id), storedIds())
+        assertEquals("Made-up supper", server.stored.getValue(ID).description)
+    }
+
+    /**
+     * COL-12: a collection that was deleted meanwhile is refused. The app loads the collections,
+     * drops that tick and says so.
+     *
+     * @throws AssertionError if the form does not do this.
+     */
+    @Test
+    fun `COL-12 a collection deleted before the edit is said and loses its tick`() = runTest {
+        val gone = storedCollections.put()
+        val form = open()
+        form.tick(gone)
+        storedCollections.names.remove(gone.id)
+
+        save(form)
+
+        val shown = form.shown().form
+        assertEquals(FieldProblem.CollectionsGone, shown.problems[Field.COLLECTIONS])
+        assertTrue(shown.draft.collections.isEmpty())
+        assertTrue(shown.draft.expanded)
+    }
+
+    /**
+     * COL-12: the expense is not saved while a new collection is being created, so that it is not
+     * saved without it.
+     *
+     * @throws AssertionError if the screen closes early or the collection is not saved.
+     */
+    @Test
+    fun `COL-12 no save while a collection is being created`() = runTest {
+        val held = CompletableDeferred<Unit>()
+        val creates = collections.onCreate
+        collections.onCreate = { id, name ->
+            held.await()
+            creates(id, name)
+        }
+        val viewModel = open()
+        viewModel.picker.startNew()
+        viewModel.picker.type("Made-up trip")
+        viewModel.picker.create()
+
+        save(viewModel)
+        assertTrue(viewModel.state is EditState.Open)
+        held.complete(Unit)
+        advanceUntilIdle()
+        save(viewModel)
+
+        assertEquals(EditState.Done, viewModel.state)
+        assertEquals(
+            listOf("Made-up trip"),
+            server.stored.getValue(ID).collections.map { it.name },
+        )
+    }
+
+    /**
+     * COL-12: the delete question does not open while a new collection is being created, so that
+     * its tick is not dropped.
+     *
+     * @throws AssertionError if the question opens or the tick is missing.
+     */
+    @Test
+    fun `COL-12 no delete question while a collection is being created`() = runTest {
+        val held = CompletableDeferred<Unit>()
+        val creates = collections.onCreate
+        collections.onCreate = { id, name ->
+            held.await()
+            creates(id, name)
+        }
+        val viewModel = open()
+        viewModel.picker.startNew()
+        viewModel.picker.type("Made-up trip")
+        viewModel.picker.create()
+
+        viewModel.askToDelete()
+        assertNull(viewModel.shown().dialog)
+        held.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf("Made-up trip"),
+            viewModel.shown().form.draft.collections.map { it.name },
+        )
     }
 }

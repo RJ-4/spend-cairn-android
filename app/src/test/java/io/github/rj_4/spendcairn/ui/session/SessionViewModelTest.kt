@@ -13,6 +13,7 @@ import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.AuthRepository
 import io.github.rj_4.spendcairn.data.CredentialState
+import io.github.rj_4.spendcairn.data.FakeCollectionRepository
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.FakePaymentModeStore
 import io.github.rj_4.spendcairn.data.FakeProfileRepository
@@ -240,6 +241,7 @@ class SessionViewModelTest {
     private val google = FakeGoogle()
     private val expenses = FakeExpenseRepository()
     private val profiles = FakeProfileRepository()
+    private val collections = FakeCollectionRepository(expenses)
     private val modes = FakePaymentModeStore()
     private var cleared = 0
 
@@ -260,7 +262,8 @@ class SessionViewModelTest {
      */
     private fun TestScope.open(): SessionViewModel {
         val viewModel = SessionViewModel(
-            auth, accounts, expenses, profiles, SavedStateHandle(), modes, CredentialState { cleared++ },
+            auth, accounts, expenses, profiles, collections, SavedStateHandle(), modes,
+            CredentialState { cleared++ },
         )
         advanceUntilIdle()
         return viewModel
@@ -287,7 +290,7 @@ class SessionViewModelTest {
      */
     @Test
     fun `AUTH-5 without a token the login screen links to the notice`() = runTest {
-        val viewModel = SessionViewModel(auth, accounts, expenses, profiles, SavedStateHandle(), modes, CredentialState {})
+        val viewModel = SessionViewModel(auth, accounts, expenses, profiles, collections, SavedStateHandle(), modes, CredentialState {})
         assertEquals(SessionState.Loading, viewModel.state.value)
 
         advanceUntilIdle()
@@ -969,6 +972,22 @@ class SessionViewModelTest {
     }
 
     /**
+     * A failure of a call about collections that concerns the session is acted on too.
+     *
+     * @throws AssertionError if the user stays in.
+     */
+    @Test
+    fun `COL-2 a session that is over in a collection call leaves the signed-in screens`() =
+        runTest {
+            val viewModel = open()
+
+            collections.sessionFailures.tryEmit(ApiFailure.Unauthenticated)
+            advanceUntilIdle()
+
+            assertEquals(SessionState.LoggedOut(NOTICE), viewModel.state.value)
+        }
+
+    /**
      * A late answer of a screen that the user has left changes nothing.
      *
      * @throws AssertionError if the screen changes or the token is deleted again.
@@ -999,7 +1018,7 @@ class SessionViewModelTest {
             activity,
             viewModelFactory {
                 initializer {
-                    SessionViewModel(auth, accounts, expenses, profiles, SavedStateHandle(), modes, CredentialState {})
+                    SessionViewModel(auth, accounts, expenses, profiles, collections, SavedStateHandle(), modes, CredentialState {})
                 }
             },
         )[SessionViewModel::class]
@@ -1069,7 +1088,7 @@ class SessionViewModelTest {
         accounts.account = ApiResult.Failure(ApiFailure.NoConnection)
         val saved = SavedStateHandle(mapOf("made-up" to "typed text"))
 
-        val viewModel = SessionViewModel(auth, accounts, expenses, profiles, saved, modes, CredentialState {})
+        val viewModel = SessionViewModel(auth, accounts, expenses, profiles, collections, saved, modes, CredentialState {})
         advanceUntilIdle()
 
         assertEquals(SessionState.NoConnection, viewModel.state.value)
@@ -1435,7 +1454,7 @@ class SessionViewModelTest {
         /** The saved state as Android gives it back. */
         fun copy() = SavedStateHandle(first.drafts.keys().associateWith { first.drafts.get<Any>(it) })
         fun restart(drafts: SavedStateHandle) = SessionViewModel(
-            auth, accounts, expenses, profiles, drafts, modes, CredentialState {},
+            auth, accounts, expenses, profiles, collections, drafts, modes, CredentialState {},
         )
 
         val stillThere = restart(copy())

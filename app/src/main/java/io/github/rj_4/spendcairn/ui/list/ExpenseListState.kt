@@ -15,22 +15,21 @@ import java.time.LocalDate
  *   the list count from it.
  * @property filter which expenses the list shows.
  * @property content what the server answered for [filter].
- * @property typed the text of the search field. It becomes the search of [filter] when the user
+ * @property typed the text of the search box. It becomes the search of [filter] when the user
  *   stops typing (LIST-6).
+ * @property searching whether the search box is open, over the title.
  * @property sort the order of the list (LIST-7). It is not part of [filter], so it stays when the
  *   filter changes or is cleared.
  * @property draft what the filter screen holds, or `null` when it is closed.
- * @property choosingDates whether the date picker is open over the filter screen. It is kept here
- *   with [draft], so that both are gone together when Android ends the app.
  */
 data class ExpenseListState(
     val today: LocalDate,
     val filter: ExpenseFilter = ExpenseFilter(),
     val content: ListContent = ListContent.Loading,
     val draft: ExpenseFilter? = null,
-    val choosingDates: Boolean = false,
     val typed: String = filter.search,
     val sort: ExpenseSort = ExpenseSort.NEWEST,
+    val searching: Boolean = typed.isNotEmpty(),
 )
 
 /** The expenses of the list, or why there are none to show yet. */

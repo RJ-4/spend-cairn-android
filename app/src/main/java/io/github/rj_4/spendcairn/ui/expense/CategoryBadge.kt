@@ -18,6 +18,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import io.github.rj_4.spendcairn.R
 import io.github.rj_4.spendcairn.data.Category
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 
@@ -76,6 +77,28 @@ internal fun CategoryBadge(category: Category, modifier: Modifier = Modifier) {
             contentDescription = null,
             tint = colors.ink,
             modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+/**
+ * The pebble of an expense that is ticked for a collection, in place of its category's badge. It is
+ * decoration: the row says that it is checked, and its category in words.
+ *
+ * Throws no exceptions.
+ */
+@Composable
+internal fun TickBadge() {
+    val colors = TaxiTheme.colors
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.size(38.dp).background(colors.act, Pebble),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_check),
+            contentDescription = null,
+            tint = colors.on,
+            modifier = Modifier.size(22.dp),
         )
     }
 }

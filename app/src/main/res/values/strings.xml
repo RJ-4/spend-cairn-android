@@ -68,14 +68,14 @@
     <string name="category_none">Not chosen</string>
     <string name="notes">Notes</string>
     <string name="notes_hint">Add a note</string>
-    <string name="form_more">Amount paid, sharing, category or notes</string>
+    <string name="form_more">Amount paid, sharing, category and more</string>
     <string name="save_expense">Save expense</string>
     <string name="saving">Saving</string>
     <!-- A stored expense -->
     <string name="edit_expense">Edit expense</string>
     <string name="back">Back</string>
     <string name="delete_expense">Delete expense</string>
-    <string name="form_more_stored">Amount paid, sharing or notes</string>
+    <string name="form_more_stored">Amount paid, sharing and more</string>
     <string name="save_changes">Save changes</string>
     <string name="delete_title">Delete this expense?</string>
     <!-- %1$s is the description, %2$s the bill amount and %3$s the date. -->

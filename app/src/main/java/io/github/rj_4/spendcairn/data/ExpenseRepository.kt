@@ -139,9 +139,12 @@ interface ExpenseRepository {
  * Reads and changes expenses over HTTP. It keeps none of them.
  *
  * @property api the expense endpoints.
+ * @property changeCount the number behind [changes], which [HttpCollectionRepository] gets too.
  */
-class HttpExpenseRepository(private val api: ExpenseApi) : ExpenseRepository {
-    private val changeCount = MutableStateFlow(0)
+class HttpExpenseRepository(
+    private val api: ExpenseApi,
+    private val changeCount: MutableStateFlow<Int> = MutableStateFlow(0),
+) : ExpenseRepository {
     private val failures = MutableSharedFlow<ApiFailure>(extraBufferCapacity = 1)
 
     override val changes: StateFlow<Int> = changeCount.asStateFlow()
@@ -220,7 +223,11 @@ class HttpExpenseRepository(private val api: ExpenseApi) : ExpenseRepository {
         val categories = filter.categories.toList()
         // Left out, it means newest first, which is what an app without the choice asks for.
         val order = sort.takeIf { it != ExpenseSort.NEWEST }
-        return reported(apiCall { api.list(period, from, to, categories, search, cursor, order) })
+        // The further pages name the days, which a count back from today could move.
+        val back = filter.back.takeIf { after == null && it > 0 }
+        return reported(
+            apiCall { api.list(period, from, to, categories, search, cursor, order, back, filter.collection) },
+        )
     }
 
     /**

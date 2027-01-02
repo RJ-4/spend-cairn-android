@@ -6,6 +6,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -43,6 +44,29 @@ class ExpensesTest {
     @Test
     fun `CAT-1 an unchanged form sends no field, and amounts are compared by value`() {
         assertEquals(ExpenseEdit(version = 3), STORED.editTo(UNCHANGED))
+    }
+
+    /**
+     * Collections are sent only when the chosen ones differ, also when none are left.
+     *
+     * @throws AssertionError if unchanged ones are sent, or a change is not.
+     */
+    @Test
+    fun `COL-12 an edit sends the collections only when they changed`() {
+        val stored = STORED.copy(
+            collections = listOf(CollectionRef("a", "Made-up trip"), CollectionRef("b", "Repairs")),
+        )
+
+        assertNull(stored.editTo(UNCHANGED).collectionIds)
+        assertNull(stored.editTo(UNCHANGED.copy(collectionIds = listOf("b", "a"))).collectionIds)
+        assertEquals(
+            listOf("a"),
+            stored.editTo(UNCHANGED.copy(collectionIds = listOf("a"))).collectionIds,
+        )
+        assertEquals(
+            emptyList<String>(),
+            stored.editTo(UNCHANGED.copy(collectionIds = emptyList())).collectionIds,
+        )
     }
 
     /**
@@ -129,8 +153,28 @@ class ExpensesTest {
             { ExpenseFilter(ListPeriod.CUSTOM) },
             { ExpenseFilter(ListPeriod.CUSTOM, from = day) },
             { ExpenseFilter(ListPeriod.CUSTOM, to = day) },
-            { ExpenseFilter(ListPeriod.PREVIOUS_MONTH, from = day) },
-            { ExpenseFilter(ListPeriod.PREVIOUS_MONTH, to = day) },
+            { ExpenseFilter(ListPeriod.CURRENT_MONTH, from = day) },
+            { ExpenseFilter(ListPeriod.CURRENT_MONTH, to = day) },
+        )) {
+            assertThrows(IllegalArgumentException::class.java) { wrong() }
+        }
+    }
+
+    /**
+     * Only a month or year counts back, never forward, and the list asks for no "previous"
+     * period by name.
+     *
+     * @throws AssertionError if a wrong filter can be made.
+     */
+    @Test
+    fun `LIST-1 only a month or a year counts back`() {
+        ExpenseFilter(back = 2)
+        ExpenseFilter(ListPeriod.CURRENT_YEAR, back = 2)
+        for (wrong in listOf<() -> Unit>(
+            { ExpenseFilter(back = -1) },
+            { ExpenseFilter(ListPeriod.ALL_TIME, back = 1) },
+            { ExpenseFilter(ListPeriod.PREVIOUS_MONTH) },
+            { ExpenseFilter(ListPeriod.LAST_YEAR) },
         )) {
             assertThrows(IllegalArgumentException::class.java) { wrong() }
         }

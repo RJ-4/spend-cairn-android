@@ -1,6 +1,5 @@
 package io.github.rj_4.spendcairn.ui.home
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -13,12 +12,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.ExpenseRepository
 import io.github.rj_4.spendcairn.data.todayInIndia
-import io.github.rj_4.spendcairn.ui.list.DatesScreen
+import io.github.rj_4.spendcairn.ui.expense.PeriodKind
+import io.github.rj_4.spendcairn.ui.expense.PeriodSheet
+import io.github.rj_4.spendcairn.ui.expense.periodChoice
+import io.github.rj_4.spendcairn.ui.expense.recentYears
 import io.github.rj_4.spendcairn.ui.list.initialOf
 import java.time.LocalDate
 
 /**
- * The home screen with its panel of periods and its date picker, connected to their ViewModel. It
+ * The home screen with its panel of periods, connected to their ViewModel. It
  * is the first screen after login.
  *
  * Throws no exceptions.
@@ -49,17 +51,6 @@ internal fun HomeRoute(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.checkDate() }
     // Kept while the form or the list is open. A new period starts at the top.
     val scroll = rememberSaveable(state.filter, saver = ScrollState.Saver) { ScrollState(0) }
-    if (state.choosing == Choosing.DATES) {
-        BackHandler(onBack = viewModel::closeChoosing)
-        DatesScreen(
-            from = state.filter.from,
-            to = state.filter.to,
-            onChosen = viewModel::chooseDates,
-            onClose = viewModel::closeChoosing,
-            modifier = modifier,
-        )
-        return
-    }
     HomeScreen(
         state = state,
         initial = initialOf(displayName),
@@ -76,10 +67,15 @@ internal fun HomeRoute(
         modifier = modifier,
     )
     if (state.choosing == Choosing.PERIOD) {
+        val filter = state.filter
+        val shown =
+            periodChoice(filter.period.kind, filter.back, filter.from, filter.to, state.today)
         PeriodSheet(
-            filter = state.filter,
+            selected = shown,
+            kinds = PeriodKind.entries,
+            years = recentYears(state.today, shown),
+            today = state.today,
             onChoose = viewModel::choose,
-            onCustom = viewModel::openDates,
             onDismiss = viewModel::closeChoosing,
         )
     }
