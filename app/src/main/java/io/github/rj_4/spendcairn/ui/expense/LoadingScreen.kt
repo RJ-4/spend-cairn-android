@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -85,6 +86,7 @@ internal fun LoadFailed(failure: ApiFailure, onRetry: () -> Unit) {
  * @param onClick called when the user taps the button.
  * @param link text of an underlined choice under the button, or `null` for none.
  * @param onLink called when the user taps the link.
+ * @param top room above the title, less under a drawing.
  */
 @Composable
 internal fun Message(
@@ -94,10 +96,11 @@ internal fun Message(
     onClick: () -> Unit,
     link: String? = null,
     onLink: () -> Unit = {},
+    top: Dp = 64.dp,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.fillMaxWidth().padding(top = 64.dp, bottom = 16.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = top, bottom = 16.dp),
     ) {
         Text(
             text = title,

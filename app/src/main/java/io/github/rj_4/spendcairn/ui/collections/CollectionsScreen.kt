@@ -1,5 +1,6 @@
 package io.github.rj_4.spendcairn.ui.collections
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
@@ -71,11 +73,12 @@ import io.github.rj_4.spendcairn.ui.expense.Message
 import io.github.rj_4.spendcairn.ui.expense.PeriodBar
 import io.github.rj_4.spendcairn.ui.expense.PeriodKind
 import io.github.rj_4.spendcairn.ui.expense.SearchBox
-import io.github.rj_4.spendcairn.ui.expense.highlighted
 import io.github.rj_4.spendcairn.ui.expense.Spinner
+import io.github.rj_4.spendcairn.ui.expense.highlighted
 import io.github.rj_4.spendcairn.ui.expense.periodTitle
 import io.github.rj_4.spendcairn.ui.list.LARGE_TEXT
 import io.github.rj_4.spendcairn.ui.list.label
+import io.github.rj_4.spendcairn.ui.session.stonePath
 import io.github.rj_4.spendcairn.ui.theme.Laila
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 
@@ -240,7 +243,7 @@ private fun SortCell(current: ExpenseSort, onSort: (ExpenseSort) -> Unit) {
         modifier = Modifier
             .width(50.dp)
             .heightIn(min = 48.dp)
-            .background(if (filled) colors.act else colors.soft)
+            .background(if (filled) colors.dg else colors.soft)
             .clickable(role = Role.Button) {
                 focus.clearFocus()
                 open = true
@@ -250,7 +253,7 @@ private fun SortCell(current: ExpenseSort, onSort: (ExpenseSort) -> Unit) {
         Icon(
             painter = painterResource(R.drawable.ic_sort),
             contentDescription = null,
-            tint = if (filled) colors.on else colors.ink,
+            tint = if (filled) colors.ondg else colors.ink,
             modifier = Modifier.size(20.dp),
         )
     }
@@ -331,6 +334,7 @@ private fun YearHeading(year: Int, count: Int) {
     val colors = TaxiTheme.colors
     FlowRow(
         horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .background(colors.soft)
@@ -492,12 +496,16 @@ private fun Empty(
             link = stringResource(R.string.search_clear),
             onLink = onClearSearch,
         )
-        allTime -> Message(
-            title = stringResource(R.string.collections_none_title),
-            text = stringResource(R.string.collections_none_text),
-            button = null,
-            onClick = {},
-        )
+        allTime -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            OneStone()
+            Message(
+                title = stringResource(R.string.collections_none_title),
+                text = stringResource(R.string.collections_none_text),
+                button = null,
+                onClick = {},
+                top = 24.dp,
+            )
+        }
         else -> Message(
             title = stringResource(R.string.collections_none_found_title),
             text = stringResource(R.string.collections_none_in_period, period),
@@ -517,3 +525,18 @@ private fun Empty(
 @Composable
 private fun small(): TextStyle =
     MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 1.35.em)
+
+/**
+ * One stone on the ground, above the text of a user without collections, as in the design.
+ * Decoration only, so TalkBack skips it.
+ *
+ * Throws no exceptions.
+ */
+@Composable
+private fun OneStone() {
+    val colors = TaxiTheme.colors
+    Canvas(Modifier.padding(top = 112.dp).size(100.dp, 27.dp)) {
+        drawPath(stonePath(size.width, size.height, seed = 4), colors.s3)
+    }
+    Box(Modifier.fillMaxWidth().height(14.dp).background(colors.gr))
+}
