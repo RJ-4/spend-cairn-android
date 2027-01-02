@@ -35,6 +35,7 @@ import io.github.rj_4.spendcairn.data.RepaymentStatus
 import io.github.rj_4.spendcairn.data.StoredExpenses
 import io.github.rj_4.spendcairn.data.madeUpExpense
 import io.github.rj_4.spendcairn.data.todayInIndia
+import io.github.rj_4.spendcairn.ui.collection.CollectionStep
 import io.github.rj_4.spendcairn.ui.WithoutKeyboard
 import io.github.rj_4.spendcairn.ui.listTitle
 import io.github.rj_4.spendcairn.ui.noDeletion
@@ -639,7 +640,17 @@ class EditExpenseTest {
         node("Made-up dinner").assertIsDisplayed()
         assertEquals(0, server.edits.size)
         // Nothing that was typed is left, only which screens are shown and the session's ID.
-        assertEquals(setOf("tab", "profileOpen", "session"), drafts.keys())
+        assertEquals(
+            setOf(
+                "tab", "profileOpen", "session", "expensesTab",
+                "collectionOpen", "collectionStep", "collectionCreated",
+            ),
+            drafts.keys(),
+        )
+        // The ones of the collections say that none is open.
+        assertEquals(null, drafts.get<String>("collectionOpen"))
+        assertEquals(CollectionStep.VIEW, drafts.get<CollectionStep>("collectionStep"))
+        assertEquals(null, drafts.get<String>("collectionCreated"))
     }
 
     /**

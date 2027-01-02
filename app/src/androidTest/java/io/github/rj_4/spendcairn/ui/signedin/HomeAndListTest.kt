@@ -150,6 +150,8 @@ class HomeAndListTest {
         rule.onNodeWithContentDescription("New collection").performClick()
         rule.onAllNodesWithText("Save expense").assertCountEquals(0)
         rule.onAllNodesWithContentDescription("Add expense").assertCountEquals(0)
+        // The screen of the new collection covers the bar.
+        rule.onNodeWithContentDescription("Close").performClick()
         rule.onNode(tab("Home")).performClick()
         rule.onNodeWithContentDescription("Add expense").assertIsDisplayed()
         rule.openExpenses()

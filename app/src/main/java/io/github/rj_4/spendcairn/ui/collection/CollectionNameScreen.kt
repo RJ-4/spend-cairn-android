@@ -155,7 +155,7 @@ internal fun EditCollectionScreen(
             back = true,
         ) {
             if (open != null) {
-                IconButton(onClick = onDelete, enabled = !open.saving) {
+                IconButton(onClick = onDelete, enabled = !open.saving, modifier = Modifier.size(48.dp)) {
                     Icon(
                         painter = painterResource(R.drawable.ic_trash),
                         contentDescription = stringResource(R.string.collection_delete_action),
