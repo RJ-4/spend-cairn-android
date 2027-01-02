@@ -16,6 +16,8 @@
     <string name="list_today">Today, %1$s</string>
     <string name="list_yesterday">Yesterday, %1$s</string>
     <string name="list_category_and_mode">%1$s, %2$s</string>
+    <!-- In an order by amount: %1$s is the date, %2$s the category and the payment mode. -->
+    <string name="list_date_and_about">%1$s, %2$s</string>
     <string name="list_row_pending">%1$s pending back</string>
     <!-- Under the user's own expense: what was paid. -->
     <string name="list_row_of">of %1$s</string>
@@ -24,17 +26,25 @@
     <string name="list_none_title">No expenses found</string>
     <string name="list_none_text">Nothing matches these filters.</string>
     <string name="list_clear_filters">Clear filters</string>
-    <string name="list_more_no_connection">No connection. The older expenses were not loaded.</string>
-    <string name="list_more_failed">The older expenses could not be loaded.</string>
+    <string name="list_more_no_connection">No connection. More expenses were not loaded.</string>
+    <string name="list_more_failed">More expenses could not be loaded.</string>
 
     <!-- Search -->
-    <string name="search_hint">Search descriptions</string>
+    <string name="search_hint">Search expenses</string>
     <string name="search_clear">Clear search</string>
     <string name="search_all_time">Search all time</string>
     <!-- %1$s is the period, %2$s what was searched for. -->
     <string name="list_search_none_text">Nothing in %1$s matches “%2$s”.</string>
     <!-- %1$s is what is searched for. It follows the categories and dates. -->
     <string name="filter_summary_search">matching “%1$s”</string>
+
+    <!-- Order of the list -->
+    <!-- What the sort button is called. %1$s is the current order. -->
+    <string name="sort_button">Sort: %1$s</string>
+    <string name="sort_newest">Newest first</string>
+    <string name="sort_oldest">Oldest first</string>
+    <string name="sort_amount_high">Highest amount first</string>
+    <string name="sort_amount_low">Lowest amount first</string>
 
     <!-- Filter screen -->
     <string name="filter_title">Filter expenses</string>

@@ -72,6 +72,7 @@ interface ExpenseApi {
      * @param categories any of these matches.
      * @param search words that the description must hold.
      * @param cursor where a further page starts.
+     * @param sort the order. Not sent means newest first.
      * @return the whole response, so that errors can be read.
      * @throws java.io.IOException if the server cannot be reached or does not answer in time.
      * @throws kotlinx.serialization.SerializationException if a successful answer is not the
@@ -85,6 +86,7 @@ interface ExpenseApi {
         @Query("category") categories: @JvmSuppressWildcards List<Category>,
         @Query("search") search: String?,
         @Query("cursor") cursor: String?,
+        @Query("sort") sort: ExpenseSort?,
     ): Response<ExpensePage>
 
     /**

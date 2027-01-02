@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -22,6 +23,7 @@ import java.time.LocalDate
  *
  * @param displayName the user's name, for the avatar.
  * @param expenses the user's expenses.
+ * @param drafts saved state that logout empties, which keeps the order of the list.
  * @param onOpen called with the ID of the expense that the user taps.
  * @param onProfile called when the user taps the avatar.
  * @param bottomBar the bar under the list. The filter screen and the date picker have none.
@@ -32,18 +34,21 @@ import java.time.LocalDate
 fun ExpenseListRoute(
     displayName: String,
     expenses: ExpenseRepository,
+    drafts: SavedStateHandle,
     onOpen: (id: String) -> Unit,
     onProfile: () -> Unit,
     bottomBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     today: () -> LocalDate = { todayInIndia() },
 ) {
-    val viewModel = viewModel { ExpenseListViewModel(expenses, today = today) }
+    val viewModel = viewModel { ExpenseListViewModel(expenses, drafts, today = today) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     // The app can stay in memory for days, and nothing else tells the list that the day changed.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.checkDate() }
-    // Kept while the form or the filter screen is open. A new filter starts at the top.
-    val position = rememberSaveable(state.filter, saver = LazyListState.Saver) { LazyListState() }
+    // Kept while the form or the filter screen is open. A new filter or order starts at the top.
+    val position = rememberSaveable(state.filter, state.sort, saver = LazyListState.Saver) {
+        LazyListState()
+    }
     val draft = state.draft
     when {
         draft == null -> ExpenseListScreen(
@@ -56,6 +61,7 @@ fun ExpenseListRoute(
             onSearch = viewModel::search,
             onClearSearch = viewModel::clearSearch,
             onSearchAllTime = viewModel::searchAllTime,
+            onSort = viewModel::sortBy,
             onRetry = viewModel::retry,
             onLoadMore = viewModel::loadMore,
             onRetryMore = viewModel::retryMore,

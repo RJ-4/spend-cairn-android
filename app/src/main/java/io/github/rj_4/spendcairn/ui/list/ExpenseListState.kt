@@ -4,6 +4,7 @@ import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.Expense
 import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.ExpensePage
+import io.github.rj_4.spendcairn.data.ExpenseSort
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -16,6 +17,8 @@ import java.time.LocalDate
  * @property content what the server answered for [filter].
  * @property typed the text of the search field. It becomes the search of [filter] when the user
  *   stops typing (LIST-6).
+ * @property sort the order of the list (LIST-7). It is not part of [filter], so it stays when the
+ *   filter changes or is cleared.
  * @property draft what the filter screen holds, or `null` when it is closed.
  * @property choosingDates whether the date picker is open over the filter screen. It is kept here
  *   with [draft], so that both are gone together when Android ends the app.
@@ -27,6 +30,7 @@ data class ExpenseListState(
     val draft: ExpenseFilter? = null,
     val choosingDates: Boolean = false,
     val typed: String = filter.search,
+    val sort: ExpenseSort = ExpenseSort.NEWEST,
 )
 
 /** The expenses of the list, or why there are none to show yet. */
@@ -44,7 +48,7 @@ sealed interface ListContent {
     /**
      * The pages that have arrived.
      *
-     * @property expenses their expenses, newest first, each one once.
+     * @property expenses their expenses, in the order of the list, each one once.
      * @property latest the newest answer of the server. Its totals are the ones to show, and it
      *   says whether there is a further page.
      * @property dayTotals the server's total of each date (LIST-5), from all pages that have

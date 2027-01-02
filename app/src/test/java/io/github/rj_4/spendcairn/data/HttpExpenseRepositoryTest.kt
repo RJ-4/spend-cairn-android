@@ -353,6 +353,45 @@ class HttpExpenseRepositoryTest : FakeServerTest() {
     }
 
     /**
+     * Newest first is not sent, so that the request is the same as before there was a choice.
+     *
+     * @throws AssertionError if the query has another order, or one for newest first.
+     * @throws InterruptedException if interrupted while reading the request.
+     */
+    @Test
+    fun `LIST-7 each order is sent by its name, and newest first is left out`() {
+        val sent = ExpenseSort.entries.map { sort ->
+            requestOf(200, page("null")) { expenses.list(ExpenseFilter(), sort = sort) }
+                .url.queryParameter("sort")
+        }
+
+        assertEquals(listOf(null, "OLDEST", "AMOUNT_HIGH", "AMOUNT_LOW"), sent)
+    }
+
+    /**
+     * A further page is asked for in the same order as the first one.
+     *
+     * @throws AssertionError if the order or the cursor is missing.
+     * @throws InterruptedException if interrupted while reading the request.
+     */
+    @Test
+    fun `LIST-7 the next page is asked for in the same order`() {
+        answer(200, page(nextCursor = "\"made-up-cursor\""))
+        val first = (
+            runBlocking { expenses.list(ExpenseFilter(), sort = ExpenseSort.AMOUNT_HIGH) }
+                as ApiResult.Success
+            ).value
+        server.takeRequest()
+
+        val request = requestOf(200, page("null")) {
+            expenses.list(ExpenseFilter(), after = first, sort = ExpenseSort.AMOUNT_HIGH)
+        }
+
+        assertEquals("AMOUNT_HIGH", request.url.queryParameter("sort"))
+        assertEquals("made-up-cursor", request.url.queryParameter("cursor"))
+    }
+
+    /**
      * A further page is asked for with the days of the first answer and its cursor.
      *
      * @throws AssertionError if the query moves with the day, or the last page has a next one.

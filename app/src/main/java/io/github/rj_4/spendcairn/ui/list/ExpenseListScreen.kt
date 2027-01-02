@@ -71,14 +71,17 @@ import io.github.rj_4.spendcairn.R
 import io.github.rj_4.spendcairn.data.ApiFailure
 import io.github.rj_4.spendcairn.data.Expense
 import io.github.rj_4.spendcairn.data.ExpenseFilter
+import io.github.rj_4.spendcairn.data.ExpenseSort
 import io.github.rj_4.spendcairn.data.ExpenseTotals
 import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.data.formatAmount
 import io.github.rj_4.spendcairn.ui.expense.ProfileButton
 import io.github.rj_4.spendcairn.ui.expense.CategoryBadge
+import io.github.rj_4.spendcairn.ui.expense.DAY_AND_MONTH
 import io.github.rj_4.spendcairn.ui.expense.LoadFailed
 import io.github.rj_4.spendcairn.ui.expense.Message
 import io.github.rj_4.spendcairn.ui.expense.Spinner
+import io.github.rj_4.spendcairn.ui.expense.WHOLE_DATE
 import io.github.rj_4.spendcairn.ui.expense.label
 import io.github.rj_4.spendcairn.ui.session.Corners
 import io.github.rj_4.spendcairn.ui.session.FootButton
@@ -98,7 +101,7 @@ private val LOW_SCREEN = 560.dp
  *
  * Throws no exceptions.
  *
- * @param state the filter, what the server answered for it and the date it was asked for.
+ * @param state the filter, the order, what the server answered and the date it was asked for.
  * @param initial letter of the user's avatar.
  * @param position where the list is scrolled to.
  * @param onFilter called when the user taps the period or the categories.
@@ -107,6 +110,7 @@ private val LOW_SCREEN = 560.dp
  * @param onSearch called for the keyboard's Search key.
  * @param onClearSearch called when the user empties the search.
  * @param onSearchAllTime called when the user taps "Search all time".
+ * @param onSort called with the order that the user chooses.
  * @param onRetry called to ask for the first page again.
  * @param onLoadMore called when the end of the loaded expenses comes into view.
  * @param onRetryMore called to ask for a next page again.
@@ -126,6 +130,7 @@ internal fun ExpenseListScreen(
     onSearch: () -> Unit,
     onClearSearch: () -> Unit,
     onSearchAllTime: () -> Unit,
+    onSort: (ExpenseSort) -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onRetryMore: () -> Unit,
@@ -158,7 +163,16 @@ internal fun ExpenseListScreen(
             Column {
                 // Outside what scrolls: the keyboard can make the screen low, and a field that
                 // moved into the list then would lose the cursor.
-                SearchField(state.typed, onType, onSearch, onClearSearch)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 18.dp, end = 18.dp, bottom = 10.dp),
+                ) {
+                    SearchField(state.typed, onType, onSearch, onClearSearch, Modifier.weight(1f))
+                    SortButton(state.sort, onSort)
+                }
                 if (!topScrolls) top()
                 LazyColumn(state = position, modifier = Modifier.fillMaxSize()) {
                     if (topScrolls) item(key = "top") { Column { top() } }
@@ -174,7 +188,11 @@ internal fun ExpenseListScreen(
                                 Empty(state.filter, onClearFilters, onClearSearch, onSearchAllTime)
                             }
                         } else {
-                            days(content, state.today, largeText, onOpen)
+                            if (state.sort.byAmount) {
+                                byAmount(content.expenses, state.today, largeText, onOpen)
+                            } else {
+                                days(content, state.today, largeText, onOpen)
+                            }
                             if (content.latest.nextCursor != null) {
                                 item(key = "more") { More(content, onLoadMore, onRetryMore) }
                             }
@@ -221,6 +239,7 @@ private fun Header(initial: String, onProfile: () -> Unit) {
  * @param onType called with the new text.
  * @param onSearch called for the Search key.
  * @param onClear called when the user taps the cross.
+ * @param modifier changes the size or place of the field.
  */
 @Composable
 private fun SearchField(
@@ -228,6 +247,7 @@ private fun SearchField(
     onType: (String) -> Unit,
     onSearch: () -> Unit,
     onClear: () -> Unit,
+    modifier: Modifier,
 ) {
     val colors = TaxiTheme.colors
     val focus = LocalFocusManager.current
@@ -246,10 +266,7 @@ private fun SearchField(
                 focus.clearFocus()
             },
         ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 18.dp, end = 18.dp, bottom = 10.dp)
-            .onFocusChanged { focused = it.isFocused },
+        modifier = modifier.onFocusChanged { focused = it.isFocused },
         decorationBox = { field ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -450,7 +467,8 @@ private fun Total(name: Int, amount: BigDecimal, modifier: Modifier) {
 }
 
 /**
- * Adds a heading for each day and its expenses to the list. The server sends them newest first.
+ * Adds a heading for each day and its expenses to the list, in the order the server sent them:
+ * newest or oldest first.
  *
  * Throws no exceptions.
  *
@@ -473,6 +491,32 @@ private fun LazyListScope.days(
             }
             ExpenseRow(expense, largeText, onOpen)
         }
+    }
+}
+
+/**
+ * Adds the expenses to the list without days, for an order by amount (LIST-7). Each row says its
+ * date.
+ *
+ * Throws no exceptions.
+ *
+ * @param expenses the loaded expenses, as the server ordered them.
+ * @param today the current date in India, whose year is not written.
+ * @param largeText whether the amounts go under the description.
+ * @param onOpen called with the ID of the expense that the user taps.
+ */
+private fun LazyListScope.byAmount(
+    expenses: List<Expense>,
+    today: LocalDate,
+    largeText: Boolean,
+    onOpen: (id: String) -> Unit,
+) {
+    itemsIndexed(expenses, key = { _, expense -> expense.id }) { index, expense ->
+        if (index > 0) {
+            HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = TaxiTheme.colors.line)
+        }
+        val format = if (expense.date.year == today.year) DAY_AND_MONTH else WHOLE_DATE
+        ExpenseRow(expense, largeText, onOpen, date = format.format(expense.date))
     }
 }
 
@@ -561,9 +605,15 @@ private fun DayHeading(date: LocalDate, total: BigDecimal?, today: LocalDate) {
  * @param expense the expense.
  * @param largeText whether the amounts go under the description, for large text.
  * @param onOpen called with its ID when the user taps it.
+ * @param date the expense's date as written, for a list without days, or `null`.
  */
 @Composable
-private fun ExpenseRow(expense: Expense, largeText: Boolean, onOpen: (id: String) -> Unit) {
+private fun ExpenseRow(
+    expense: Expense,
+    largeText: Boolean,
+    onOpen: (id: String) -> Unit,
+    date: String? = null,
+) {
     val colors = TaxiTheme.colors
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -584,12 +634,15 @@ private fun ExpenseRow(expense: Expense, largeText: Boolean, onOpen: (id: String
                 style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 1.25.em),
                 color = colors.ink,
             )
+            val about = stringResource(
+                R.string.list_category_and_mode,
+                stringResource(expense.category.label),
+                stringResource(expense.paymentMode.label),
+            )
             Text(
-                text = stringResource(
-                    R.string.list_category_and_mode,
-                    stringResource(expense.category.label),
-                    stringResource(expense.paymentMode.label),
-                ),
+                text = if (date == null) about else {
+                    stringResource(R.string.list_date_and_about, date, about)
+                },
                 style = small(),
                 color = colors.mute,
             )

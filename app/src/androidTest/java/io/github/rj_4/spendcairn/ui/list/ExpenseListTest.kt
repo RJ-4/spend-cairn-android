@@ -14,7 +14,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -46,6 +49,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -54,6 +58,7 @@ import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.Category
 import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.ExpensePage
+import io.github.rj_4.spendcairn.data.ExpenseSort
 import io.github.rj_4.spendcairn.data.ExpenseTotals
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.ListPeriod
@@ -173,6 +178,7 @@ class ExpenseListTest {
                             ExpenseListRoute(
                                 displayName = "Asha",
                                 expenses = expenses,
+                                drafts = SavedStateHandle(),
                                 onOpen = { tapped += "open $it" },
                                 onProfile = { tapped += "profile" },
                                 bottomBar = { BottomBar(Tab.EXPENSES, {}) { tapped += "add" } },
@@ -331,7 +337,15 @@ class ExpenseListTest {
                 override val viewModelStore = models
             }
             CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-                TaxiTheme { ExpenseListRoute("Asha", expenses, {}, {}, {}, today = { TODAY }) }
+                TaxiTheme { ExpenseListRoute(
+                    "Asha",
+                    expenses,
+                    SavedStateHandle(),
+                    {},
+                    {},
+                    {},
+                    today = { TODAY },
+                ) }
             }
         }
         tap("Current month")
@@ -513,7 +527,7 @@ class ExpenseListTest {
         awaitSearch("swiggy")
         rule.onNodeWithContentDescription("Clear search").performClick()
         awaitSearch("")
-        rule.onNodeWithText("Search descriptions").assertIsDisplayed()
+        rule.onNodeWithText("Search expenses").assertIsDisplayed()
     }
 
     /**
@@ -528,7 +542,7 @@ class ExpenseListTest {
 
         rule.onNode(hasSetTextAction()).performTextInput("swiggy")
 
-        rule.onNode(hasSetTextAction()).assert(hasContentDescription("Search descriptions"))
+        rule.onNode(hasSetTextAction()).assert(hasContentDescription("Search expenses"))
     }
 
     /**
@@ -680,7 +694,15 @@ class ExpenseListTest {
             WithoutKeyboard {
                 TaxiTheme {
                     Box(Modifier.size(360.dp, height)) {
-                        ExpenseListRoute("Asha", expenses, {}, {}, {}, today = { TODAY })
+                        ExpenseListRoute(
+                    "Asha",
+                    expenses,
+                    SavedStateHandle(),
+                    {},
+                    {},
+                    {},
+                    today = { TODAY },
+                )
                     }
                 }
             }
@@ -964,7 +986,15 @@ class ExpenseListTest {
     fun list4_aSpinnerShowsWhileTheListLoads() {
         expenses.onList = { _, _ -> awaitCancellation() }
         rule.setContent {
-            TaxiTheme { ExpenseListRoute("Asha", expenses, {}, {}, {}, today = { TODAY }) }
+            TaxiTheme { ExpenseListRoute(
+                    "Asha",
+                    expenses,
+                    SavedStateHandle(),
+                    {},
+                    {},
+                    {},
+                    today = { TODAY },
+                ) }
         }
 
         rule.onNodeWithContentDescription("Loading").assertIsDisplayed()
@@ -1005,7 +1035,7 @@ class ExpenseListTest {
                 else -> ApiResult.Failure(ApiFailure.NoConnection)
             }
         }
-        scrollTo("No connection. The older expenses were not loaded.")
+        scrollTo("No connection. More expenses were not loaded.")
         rule.onNodeWithText("Made-up expense 1").assertExists()
 
         online = true
@@ -1033,6 +1063,143 @@ class ExpenseListTest {
         tap("Show expenses")
 
         assertEquals(setOf(Category.OTHER), asked.last().first.categories)
+    }
+
+    /**
+     * The button beside the search field is large enough to tap, says the order, and opens a menu
+     * with the four orders, of which the current one is marked.
+     *
+     * @throws AssertionError if the button or the menu is wrong.
+     */
+    @Test
+    fun list7_ux2_theSortButtonOffersTheFourOrders() {
+        show { _, _ -> ApiResult.Success(madeUpPage(madeUpExpense())) }
+        rule.onNodeWithContentDescription("Sort: Newest first")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        rule.onNodeWithText("Newest first").assertIsSelected()
+        rule.onNodeWithText("Oldest first").assertIsNotSelected()
+        rule.onNodeWithText("Highest amount first").assertIsNotSelected()
+        rule.onNodeWithText("Lowest amount first").assertIsNotSelected()
+        listOf("Newest first", "Oldest first", "Highest amount first", "Lowest amount first")
+            .map { boundsOf(it).top }
+            .zipWithNext()
+            .forEach { (above, below) -> assertTrue(above < below) }
+    }
+
+    /**
+     * Choosing an order closes the menu, asks for the first page in it and says it on the button.
+     *
+     * @throws AssertionError if the order is not asked for or not marked.
+     */
+    @Test
+    fun list7_choosingAnOrderLoadsTheListInIt() {
+        show { _, _ -> ApiResult.Success(madeUpPage(madeUpExpense())) }
+
+        chooseOrder("Newest first", "Lowest amount first")
+
+        assertEquals(ExpenseSort.AMOUNT_LOW, expenses.sorts.last())
+        assertEquals(ExpenseFilter() to null, asked.last())
+        rule.onAllNodesWithText("Newest first").assertCountEquals(0)
+        rule.onNodeWithContentDescription("Sort: Lowest amount first")
+            .assertContentDescriptionEquals("Sort: Lowest amount first")
+            .performClick()
+        rule.onNodeWithText("Lowest amount first").assertIsSelected()
+        rule.onNodeWithText("Newest first").assertIsNotSelected()
+    }
+
+    /**
+     * Ordered by amount, the list has no days, and each row says its date, with the year for
+     * another year. TalkBack reads it as part of the row.
+     *
+     * @throws AssertionError if a day is headed, or a row lacks its date.
+     */
+    @Test
+    fun list7_anOrderByAmountDatesEachRowAndHasNoDays() {
+        show { _, _ ->
+            val answer = apiJson.decodeFromString<ExpensePage>(API_ANSWER_WITH_DAYS)
+            val byAmount = expenses.sorts.last().byAmount
+            ApiResult.Success(if (byAmount) answer.copy(days = emptyList()) else answer)
+        }
+
+        chooseOrder("Newest first", "Highest amount first")
+
+        rule.onNodeWithText("Made-up dinner")
+            .assert(hasText("22 Dec, Dining, Credit card"))
+        scrollTo("Made-up pizza")
+        rule.onNodeWithText("Made-up pizza")
+            .assert(hasText("5 Dec 2025, Dining, Cash"))
+        rule.onAllNodesWithText("Today, Wed").assertCountEquals(0)
+        rule.onAllNodesWithText("Yesterday, Tue").assertCountEquals(0)
+    }
+
+    /**
+     * Oldest first keeps the day headings, with the oldest day first, and the rows do not say
+     * their dates.
+     *
+     * @throws AssertionError if the days stand in another order, or a row has a date.
+     */
+    @Test
+    fun list7_list5_oldestFirstKeepsTheDays() {
+        val old = madeUpExpense("old").copy(date = TODAY.minusDays(1), description = "Made-up tea")
+        val new = madeUpExpense("new").copy(date = TODAY, description = "Made-up taxi")
+        show { _, _ ->
+            ApiResult.Success(
+                madeUpPage(
+                    *if (expenses.sorts.last() == ExpenseSort.OLDEST) arrayOf(old, new)
+                    else arrayOf(new, old),
+                ),
+            )
+        }
+
+        chooseOrder("Newest first", "Oldest first")
+
+        assertTrue(boundsOf("Yesterday, Tue").top < boundsOf("Today, Wed").top)
+        rule.onAllNodesWithText("23 Dec, Other, UPI").assertCountEquals(0)
+    }
+
+    /**
+     * Another order is shown from the top, also when the list was scrolled down.
+     *
+     * @throws AssertionError if the first row is not in sight.
+     */
+    @Test
+    fun list7_anotherOrderStartsAtTheTop() {
+        show { _, _ -> ApiResult.Success(madeUpPage(*page(1..30))) }
+        scrollTo("Made-up expense 30")
+
+        chooseOrder("Newest first", "Highest amount first")
+
+        rule.onNodeWithText("Made-up expense 1").assertIsDisplayed()
+    }
+
+    /**
+     * With the largest text every order can still be chosen.
+     *
+     * @throws AssertionError if an order cannot be tapped.
+     */
+    @Test
+    fun list7_ux1_theLargestTextKeepsTheMenuWithinReach() {
+        show(fontScale = 2f) { _, _ -> ApiResult.Success(madeUpPage(madeUpExpense())) }
+
+        chooseOrder("Newest first", "Lowest amount first")
+
+        assertEquals(ExpenseSort.AMOUNT_LOW, expenses.sorts.last())
+    }
+
+    /**
+     * Opens the menu of the orders and taps one.
+     *
+     * @param current the order of the list, which the button says.
+     * @param wanted the order to choose.
+     * @throws AssertionError if there is no such button or order.
+     */
+    private fun chooseOrder(current: String, wanted: String) {
+        rule.onNodeWithContentDescription("Sort: $current").performClick()
+        rule.onNodeWithText(wanted).performClick()
+        rule.waitForIdle()
     }
 
     /**

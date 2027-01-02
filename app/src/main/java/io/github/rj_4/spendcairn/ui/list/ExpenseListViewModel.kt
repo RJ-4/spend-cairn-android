@@ -1,11 +1,13 @@
 package io.github.rj_4.spendcairn.ui.list
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.ExpenseFilter
 import io.github.rj_4.spendcairn.data.ExpensePage
 import io.github.rj_4.spendcairn.data.ExpenseRepository
+import io.github.rj_4.spendcairn.data.ExpenseSort
 import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.data.todayInIndia
 import java.math.BigDecimal
@@ -24,8 +26,11 @@ internal const val SEARCH_DELAY_MILLIS = 500L
 /** The most characters of a search, as the server takes them. */
 private const val LONGEST_SEARCH = 200
 
+/** Key of the order of the list in the saved state. */
+private const val SORT_KEY = "listSort"
+
 /**
- * Holds the expense list and its filter. It loads the first page at the start, again after every
+ * Holds the expense list, its filter and its order. It loads the first page at the start, again after every
  * change of an expense (EXP-9), and when the screen comes back on another day. It never adds
  * anything up: the totals, also those of the days, are the server's.
  *
@@ -33,16 +38,21 @@ private const val LONGEST_SEARCH = 200
  * for an old filter never replaces the answer for the new one.
  *
  * @property expenses the user's expenses.
+ * @property saved saved state that logout empties. It keeps the order of the list when Android
+ *   ends the process (LIST-7).
  * @param initial which expenses it first shows. The home screen gives the one it opens the list
  *   with (HOME-5).
  * @property today gives the current date in India. Tests replace it.
  */
 class ExpenseListViewModel(
     private val expenses: ExpenseRepository,
+    private val saved: SavedStateHandle,
     initial: ExpenseFilter = ExpenseFilter(),
     private val today: () -> LocalDate = { todayInIndia() },
 ) : ViewModel() {
-    private val mutableState = MutableStateFlow(ExpenseListState(today(), initial))
+    private val mutableState = MutableStateFlow(
+        ExpenseListState(today(), initial, sort = saved[SORT_KEY] ?: ExpenseSort.NEWEST),
+    )
 
     /** What the screens show. */
     val state: StateFlow<ExpenseListState> = mutableState.asStateFlow()
@@ -144,6 +154,24 @@ class ExpenseListViewModel(
     }
 
     /**
+     * Shows the list in another order, from its first page (LIST-7). The filter stays, and what
+     * was just typed is searched for with it. Nothing happens if the list has that order already.
+     *
+     * Throws no exceptions.
+     *
+     * @param sort the order.
+     */
+    fun sortBy(sort: ExpenseSort) {
+        if (sort == state.value.sort) return
+        typing?.cancel()
+        saved[SORT_KEY] = sort
+        mutableState.update {
+            it.copy(sort = sort, filter = it.filter.copy(search = it.typed.trim()))
+        }
+        load()
+    }
+
+    /**
      * Searches all time for what is typed, in the same categories, for the button under "No
      * expenses found".
      *
@@ -213,7 +241,7 @@ class ExpenseListViewModel(
     }
 
     /**
-     * Goes back to the current month and all categories, without a search.
+     * Goes back to the current month and all categories, without a search. The order stays.
      *
      * Throws no exceptions.
      */
@@ -230,12 +258,13 @@ class ExpenseListViewModel(
     fun show(filter: ExpenseFilter) {
         // What was typed for the list before must not come back.
         typing?.cancel()
-        mutableState.value = ExpenseListState(state.value.today, filter)
+        mutableState.value =
+            ExpenseListState(state.value.today, filter, sort = state.value.sort)
         load()
     }
 
     /**
-     * Asks for the first page of the current filter. Until it arrives nothing old is shown, so that
+     * Asks for the first page of the current filter and order. Until it arrives nothing old is shown, so that
      * no total is out of date.
      *
      * Throws no exceptions.
@@ -244,9 +273,10 @@ class ExpenseListViewModel(
         request?.cancel()
         mutableState.update { it.copy(today = today(), content = ListContent.Loading) }
         val filter = state.value.filter
+        val sort = state.value.sort
         request = viewModelScope.launch {
             setContent(
-                when (val answer = expenses.list(filter)) {
+                when (val answer = expenses.list(filter, sort = sort)) {
                     is ApiResult.Success -> ListContent.Loaded(
                         answer.value.expenses,
                         answer.value,
@@ -268,9 +298,10 @@ class ExpenseListViewModel(
     private fun loadAfter(shown: ListContent.Loaded) {
         setContent(shown.copy(loadingMore = true, moreFailure = null))
         val filter = state.value.filter
+        val sort = state.value.sort
         request = viewModelScope.launch {
             setContent(
-                when (val answer = expenses.list(filter, after = shown.latest)) {
+                when (val answer = expenses.list(filter, after = shown.latest, sort = sort)) {
                     is ApiResult.Success -> ListContent.Loaded(
                         // An expense whose date was edited elsewhere can come a second time.
                         (shown.expenses + answer.value.expenses).distinctBy { it.id },

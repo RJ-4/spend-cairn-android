@@ -93,7 +93,7 @@ fun SignedInScreen(
                                     expenses = expenses,
                                     onAdd = onAdd,
                                     onCategory = { filter ->
-                                        filterList(owner, expenses, filter)
+                                        filterList(owner, expenses, drafts, filter)
                                         showExpenses()
                                     },
                                     onProfile = onProfile,
@@ -105,6 +105,7 @@ fun SignedInScreen(
                                 ExpenseListRoute(
                                     displayName = displayName,
                                     expenses = expenses,
+                                    drafts = drafts,
                                     onOpen = onOpen,
                                     onProfile = onProfile,
                                     bottomBar = bottomBar,
@@ -176,11 +177,13 @@ private fun SavedForThisSession(drafts: SavedStateHandle, content: @Composable (
  *
  * @param owner where the list's ViewModel lives.
  * @param expenses the user's expenses.
+ * @param drafts saved state that logout empties, for a list that is not there yet.
  * @param filter which expenses.
  */
 private fun filterList(
     owner: ViewModelStoreOwner,
     expenses: ExpenseRepository,
+    drafts: SavedStateHandle,
     filter: ExpenseFilter,
 ) {
     var opened = false
@@ -188,7 +191,7 @@ private fun filterList(
     val factory = viewModelFactory {
         initializer {
             opened = true
-            ExpenseListViewModel(expenses, initial = filter)
+            ExpenseListViewModel(expenses, drafts, initial = filter)
         }
     }
     val list = ViewModelProvider(owner, factory)[ExpenseListViewModel::class.java]
