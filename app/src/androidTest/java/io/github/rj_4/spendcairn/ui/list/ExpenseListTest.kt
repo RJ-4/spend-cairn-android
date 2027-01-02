@@ -486,20 +486,71 @@ class ExpenseListTest {
     }
 
     /**
-     * Typing searches, and a cross empties the field (LIST-6).
+     * Opens the search box with the icon beside the avatar.
+     *
+     * @throws AssertionError if there is no icon.
+     */
+    private fun openSearch() {
+        rule.onNodeWithContentDescription("Search expenses").performClick()
+    }
+
+    /**
+     * The icon opens the box over the title, with the cursor in it (LIST-6).
+     *
+     * @throws AssertionError if the box does not take the title's place or the cursor.
+     */
+    @Test
+    fun list6_ux2_theIconOpensTheBoxOverTheTitle() {
+        show { _, _ -> ApiResult.Success(madeUpPage(madeUpExpense())) }
+        rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        rule.onNodeWithContentDescription("Search expenses")
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        openSearch()
+
+        rule.onNode(hasSetTextAction()).assertIsFocused()
+        rule.onNodeWithText("Search expenses").assertIsDisplayed()
+        rule.onAllNodes(listTitle).assertCountEquals(0)
+        rule.onAllNodesWithContentDescription("Profile").assertCountEquals(0)
+    }
+
+    /**
+     * Back closes the box and clears the search (LIST-6).
+     *
+     * @throws AssertionError if the title does not come back or the search stays.
+     */
+    @Test
+    fun list6_backClosesTheSearchAndClearsIt() {
+        show { _, _ -> ApiResult.Success(madeUpPage(madeUpExpense())) }
+        openSearch()
+        rule.onNode(hasSetTextAction()).performTextInput("swiggy")
+        awaitSearch("swiggy")
+
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+
+        awaitSearch("")
+        rule.onNode(listTitle).assertIsDisplayed()
+        rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+    }
+
+    /**
+     * Typing searches, and the cross closes the box and clears the search (LIST-6).
      *
      * @throws AssertionError if nothing is searched for, or the cross does not clear it.
      */
     @Test
     fun list6_typingSearchesAndTheCrossClears() {
         show { _, _ -> ApiResult.Success(madeUpPage(madeUpExpense())) }
-        rule.onAllNodesWithContentDescription("Clear search").assertCountEquals(0)
+        openSearch()
 
         rule.onNode(hasSetTextAction()).performTextInput("swiggy")
 
         awaitSearch("swiggy")
-        rule.onNodeWithContentDescription("Clear search").performClick()
+        rule.onNodeWithContentDescription("Close search").performClick()
         awaitSearch("")
+        rule.onNode(listTitle).assertIsDisplayed()
+        openSearch()
         rule.onNodeWithText("Search expenses").assertIsDisplayed()
     }
 
@@ -512,6 +563,7 @@ class ExpenseListTest {
     @Test
     fun ux2_theSearchFieldKeepsItsNameWithText() {
         show { _, _ -> ApiResult.Success(madeUpPage(madeUpExpense())) }
+        openSearch()
 
         rule.onNode(hasSetTextAction()).performTextInput("swiggy")
 
@@ -580,6 +632,7 @@ class ExpenseListTest {
     @Test
     fun list6_theSearchKeySearches() {
         show { _, _ -> ApiResult.Success(madeUpPage(madeUpExpense())) }
+        openSearch()
         rule.onNode(hasSetTextAction()).performTextInput("swiggy")
 
         rule.onNode(hasSetTextAction()).performImeAction()
@@ -603,6 +656,7 @@ class ExpenseListTest {
                 if (filter.search.isEmpty()) madeUpPage(madeUpExpense()) else madeUpPage(),
             )
         }
+        openSearch()
         rule.onNode(hasSetTextAction()).performTextInput("geyser")
         awaitSearch("geyser")
         rule.onNodeWithText("Nothing in December 2026 matches “geyser”.").assertIsDisplayed()
@@ -650,7 +704,7 @@ class ExpenseListTest {
                 }
             }
         }
-        rule.onNode(hasSetTextAction()).performClick()
+        openSearch()
 
         height = 400.dp
 

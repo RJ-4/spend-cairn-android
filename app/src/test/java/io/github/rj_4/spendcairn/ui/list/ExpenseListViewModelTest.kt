@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -763,6 +764,45 @@ class ExpenseListViewModelTest {
         advanceUntilIdle()
 
         assertEquals(SWIGGY to first, asked.last())
+    }
+
+    /**
+     * The box opens and closes, and closing it loads the list without a search, at once.
+     *
+     * @throws AssertionError if the box is in the wrong state or the search stays.
+     */
+    @Test
+    fun list6_closingTheSearchClearsIt() = runTest {
+        val viewModel = open()
+        viewModel.openSearch()
+        viewModel.type("swiggy")
+        viewModel.search()
+        runCurrent()
+        assertTrue(viewModel.state.value.searching)
+
+        viewModel.closeSearch()
+        runCurrent()
+
+        assertFalse(viewModel.state.value.searching)
+        assertEquals("", viewModel.state.value.typed)
+        assertEquals("", asked.last().first.search)
+    }
+
+    /**
+     * Another period keeps the box open, also while it is empty, and a filter from Home closes it.
+     *
+     * @throws AssertionError if the box closes with a period or stays with Home's filter.
+     */
+    @Test
+    fun list6_home5_thePeriodKeepsTheBoxAndHomeClosesIt() = runTest {
+        val viewModel = open()
+        viewModel.openSearch()
+
+        viewModel.earlier()
+        assertTrue(viewModel.state.value.searching)
+
+        viewModel.show(ExpenseFilter(categories = setOf(Category.DINING)))
+        assertFalse(viewModel.state.value.searching)
     }
 
     /**
