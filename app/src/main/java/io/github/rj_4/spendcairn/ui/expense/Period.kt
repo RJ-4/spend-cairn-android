@@ -114,6 +114,31 @@ internal fun PeriodChoice.back(today: LocalDate): Int = when (this) {
 }
 
 /**
+ * What `back` must be on a later day, so that a month or year that was chosen stays the same one.
+ * The server counts `back` from its today. The current month or year, which is 0, stays the current
+ * one.
+ *
+ * Throws no exceptions.
+ *
+ * @param kind the kind of period.
+ * @param back how many months or years before the one of [counted].
+ * @param counted the day that [back] was counted from.
+ * @param today the current date in India.
+ * @return how many months or years before the one of [today].
+ */
+internal fun backOn(kind: PeriodKind, back: Int, counted: LocalDate, today: LocalDate): Int {
+    if (back == 0) return 0
+    val passed = when (kind) {
+        PeriodKind.MONTH ->
+            ChronoUnit.MONTHS.between(YearMonth.from(counted), YearMonth.from(today)).toInt()
+        PeriodKind.YEAR -> today.year - counted.year
+        PeriodKind.CUSTOM, PeriodKind.ALL_TIME -> 0
+    }
+    // A phone clock that was set back could make it negative, which the server refuses.
+    return (back + passed).coerceAtLeast(0)
+}
+
+/**
  * The years that the Year list offers when the server does not say which have expenses: the last
  * ten, and further back if the chosen period is older.
  *

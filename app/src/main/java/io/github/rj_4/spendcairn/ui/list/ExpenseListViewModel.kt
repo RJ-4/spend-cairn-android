@@ -11,6 +11,7 @@ import io.github.rj_4.spendcairn.data.ExpenseSort
 import io.github.rj_4.spendcairn.data.ListPeriod
 import io.github.rj_4.spendcairn.data.todayInIndia
 import io.github.rj_4.spendcairn.ui.expense.PeriodChoice
+import io.github.rj_4.spendcairn.ui.expense.backOn
 import java.math.BigDecimal
 import java.time.LocalDate
 import kotlinx.coroutines.Job
@@ -222,7 +223,8 @@ class ExpenseListViewModel(
      */
     internal fun choose(choice: PeriodChoice) {
         val now = state.value
-        replace(now.filter.withPeriod(choice, today()).copy(search = now.typed.trim()))
+        val day = today()
+        replace(now.filter.withPeriod(choice, day).copy(search = now.typed.trim()), counted = day)
     }
 
     /**
@@ -318,7 +320,8 @@ class ExpenseListViewModel(
      *
      * @param filter which expenses.
      */
-    fun show(filter: ExpenseFilter) = replace(filter, searching = filter.search.isNotEmpty())
+    fun show(filter: ExpenseFilter) =
+        replace(filter, searching = filter.search.isNotEmpty(), counted = today())
 
     /**
      * Closes the filter screen and asks for the expenses of a filter.
@@ -327,12 +330,18 @@ class ExpenseListViewModel(
      *
      * @param filter which expenses.
      * @param searching whether the search box is open. It stays as it is when not given.
+     * @param counted the day that the filter's `back` is counted from. Without it, it is the day of
+     *   the list that is shown.
      */
-    private fun replace(filter: ExpenseFilter, searching: Boolean = state.value.searching) {
+    private fun replace(
+        filter: ExpenseFilter,
+        searching: Boolean = state.value.searching,
+        counted: LocalDate = state.value.today,
+    ) {
         // What was typed for the list before must not come back.
         typing?.cancel()
         mutableState.value = ExpenseListState(
-            state.value.today,
+            counted,
             filter,
             sort = state.value.sort,
             searching = searching,
@@ -342,13 +351,22 @@ class ExpenseListViewModel(
 
     /**
      * Asks for the first page of the current filter and order. Until it arrives nothing old is shown, so that
-     * no total is out of date.
+     * no total is out of date. On a new day, a month or year chosen by name is counted again, also
+     * the one of an open filter screen.
      *
      * Throws no exceptions.
      */
     private fun load() {
         request?.cancel()
-        mutableState.update { it.copy(today = today(), content = ListContent.Loading) }
+        val day = today()
+        mutableState.update {
+            it.copy(
+                today = day,
+                filter = it.filter.countedAgain(it.today, day),
+                draft = it.draft?.countedAgain(it.today, day),
+                content = ListContent.Loading,
+            )
+        }
         val filter = state.value.filter
         val sort = state.value.sort
         request = viewModelScope.launch {
@@ -364,6 +382,18 @@ class ExpenseListViewModel(
             )
         }
     }
+
+    /**
+     * The filter with its `back` counted from another day, so that it means the same month or year.
+     *
+     * Throws no exceptions.
+     *
+     * @param counted the day that `back` was counted from.
+     * @param day the current date in India.
+     * @return the filter for [day].
+     */
+    private fun ExpenseFilter.countedAgain(counted: LocalDate, day: LocalDate): ExpenseFilter =
+        copy(back = backOn(period.kind, back, counted, day))
 
     /**
      * Asks for the page after the ones shown, and adds it to them.

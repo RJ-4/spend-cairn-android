@@ -165,6 +165,35 @@ class CollectionsViewModelTest {
     }
 
     /**
+     * A year chosen by name stays that year when the list loads again in the next one, and what is
+     * kept for the end of the process says so too.
+     *
+     * @throws AssertionError if another year is asked for.
+     */
+    @Test
+    fun col5_aChosenYearStaysTheSameOnANewYear() = runTest {
+        today = LocalDate.of(2026, 12, 31)
+        val saved = SavedStateHandle()
+        val viewModel = open(saved)
+        viewModel.choose(PeriodChoice.Year(2025))
+        advanceUntilIdle()
+        val kept = saved.keys().associateWith { saved.get<Any>(it) }
+
+        today = LocalDate.of(2027, 1, 1)
+        viewModel.checkDate()
+        advanceUntilIdle()
+
+        val year = CollectionFilter(CollectionPeriod.CURRENT_YEAR, back = 2)
+        assertEquals(year, asked.last().first)
+
+        // Android ended the process before the year turned.
+        val again = open(SavedStateHandle(kept))
+
+        assertEquals(year, asked.last().first)
+        assertEquals(year, again.state.value.filter)
+    }
+
+    /**
      * Another order is asked for once, and the period and search stay.
      *
      * @throws AssertionError if it is not asked for so.

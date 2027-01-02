@@ -73,6 +73,14 @@ private val GRID_MONTH = DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH)
 /** A day as TalkBack says it, such as `20 November 2026`. */
 private val SPOKEN_DAY = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
 
+/**
+ * The space beside the calendar's grid. With it a day is 48 dp wide on a 360 dp phone.
+ */
+private val GRID_SIDE = 12.dp
+
+/** What the rest of the panel is further from the sides than the grid, to stand 18 dp from them. */
+private val INSET = 6.dp
+
 /** Corners of a month or a year, as the controls of the design. */
 private val CellShape = RoundedCornerShape(8.dp)
 
@@ -121,24 +129,44 @@ internal fun PeriodSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 18.dp, end = 18.dp, bottom = 18.dp),
+                .padding(start = GRID_SIDE, end = GRID_SIDE, bottom = 18.dp),
         ) {
-            Text(
-                text = stringResource(R.string.filter_period),
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp),
-                color = colors.ink,
-                modifier = Modifier.semantics { heading() },
-            )
-            Kinds(kinds, kind) {
-                if (it == PeriodKind.ALL_TIME) onChoose(PeriodChoice.AllTime) else kind = it
+            Inset {
+                Text(
+                    text = stringResource(R.string.filter_period),
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp),
+                    color = colors.ink,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Kinds(kinds, kind) {
+                    if (it == PeriodKind.ALL_TIME) onChoose(PeriodChoice.AllTime) else kind = it
+                }
+                when (kind) {
+                    PeriodKind.MONTH -> Months(selected, today, onChoose)
+                    PeriodKind.YEAR -> Years(selected, years, onChoose)
+                    PeriodKind.CUSTOM, PeriodKind.ALL_TIME -> Unit
+                }
             }
-            when (kind) {
-                PeriodKind.MONTH -> Months(selected, today, onChoose)
-                PeriodKind.YEAR -> Years(selected, years, onChoose)
-                PeriodKind.CUSTOM -> Calendar(selected, today, onChoose)
-                PeriodKind.ALL_TIME -> Unit
-            }
+            // Outside the inset: its grid needs the width.
+            if (kind == PeriodKind.CUSTOM) Calendar(selected, today, onChoose)
         }
+    }
+}
+
+/**
+ * A part of the panel that stands further from the sides than the calendar's grid.
+ *
+ * Throws no exceptions.
+ *
+ * @param content what the part holds, one thing under the other.
+ */
+@Composable
+private fun Inset(content: @Composable () -> Unit) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = INSET),
+    ) {
+        content()
     }
 }
 
@@ -409,17 +437,23 @@ private fun Calendar(selected: PeriodChoice, today: LocalDate, onChoose: (Period
     val from = first?.let(LocalDate::ofEpochDay)
     val to = last?.let(LocalDate::ofEpochDay)
     val month = YearMonth.parse(shown)
-    Steps(
-        title = LONG_MONTH_AND_YEAR.format(month),
-        previous = R.string.period_previous_calendar_month,
-        next = R.string.period_next_calendar_month,
-        onPrevious = if (month > FIRST_MONTH) ({ shown = month.minusMonths(1).toString() }) else null,
-        onNext = if (month < YearMonth.from(today)) {
-            ({ shown = month.plusMonths(1).toString() })
-        } else {
-            null
-        },
-    )
+    Inset {
+        Steps(
+            title = LONG_MONTH_AND_YEAR.format(month),
+            previous = R.string.period_previous_calendar_month,
+            next = R.string.period_next_calendar_month,
+            onPrevious = if (month > FIRST_MONTH) {
+                ({ shown = month.minusMonths(1).toString() })
+            } else {
+                null
+            },
+            onNext = if (month < YearMonth.from(today)) {
+                ({ shown = month.plusMonths(1).toString() })
+            } else {
+                null
+            },
+        )
+    }
     Column {
         Row {
             DayOfWeek.entries.forEach {
@@ -459,15 +493,17 @@ private fun Calendar(selected: PeriodChoice, today: LocalDate, onChoose: (Period
             }
         }
     }
-    FootButton(
-        text = if (from == null) {
-            stringResource(R.string.dates_choose)
-        } else {
-            stringResource(R.string.period_show_dates, datesText(from, to ?: from))
-        },
-        onClick = { if (from != null) onChoose(PeriodChoice.Custom(from, to ?: from)) },
-        enabled = from != null,
-    )
+    Inset {
+        FootButton(
+            text = if (from == null) {
+                stringResource(R.string.dates_choose)
+            } else {
+                stringResource(R.string.period_show_dates, datesText(from, to ?: from))
+            },
+            onClick = { if (from != null) onChoose(PeriodChoice.Custom(from, to ?: from)) },
+            enabled = from != null,
+        )
+    }
 }
 
 /**

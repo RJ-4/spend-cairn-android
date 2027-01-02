@@ -158,16 +158,60 @@ class HomeViewModelTest {
         viewModel.earlier()
         advanceUntilIdle()
 
-        assertEquals(listOf(SummaryFilter(back = 1)), asked)
+        // The same month as before, which is now one further back.
+        assertEquals(listOf(SummaryFilter(back = 2)), asked)
         assertEquals(today, viewModel.state.value.today)
 
-        today = today.plusDays(1)
         viewModel.later()
         advanceUntilIdle()
 
-        assertEquals(List(2) { SummaryFilter(back = 1) }, asked)
+        assertEquals(SummaryFilter(back = 1), asked.last())
+    }
 
-        viewModel.later()
+    /**
+     * A month chosen by name stays that month when the month turns, and the stone's list is the
+     * same month.
+     *
+     * @throws AssertionError if another month is asked for.
+     */
+    @Test
+    fun home1_aChosenMonthStaysTheSameOnANewMonth() = runTest {
+        today = LocalDate.of(2026, 12, 31)
+        val viewModel = open()
+        viewModel.choose(PeriodChoice.Month(YearMonth.of(2026, 11)))
+        advanceUntilIdle()
+
+        today = LocalDate.of(2027, 1, 1)
+        viewModel.checkDate()
+        advanceUntilIdle()
+
+        assertEquals(SummaryFilter(back = 2), asked.last())
+        assertEquals(2, viewModel.listFilter(Category.DINING)?.back)
+    }
+
+    /**
+     * A year chosen by name stays that year when Home loads again in the next one, and the current
+     * month stays the current one.
+     *
+     * @throws AssertionError if another period is asked for.
+     */
+    @Test
+    fun home1_aChosenYearStaysTheSameOnANewYear() = runTest {
+        today = LocalDate.of(2026, 12, 31)
+        val viewModel = open()
+        viewModel.choose(PeriodChoice.Year(2025))
+        advanceUntilIdle()
+
+        today = LocalDate.of(2027, 1, 1)
+        expenses.changes.value++
+        advanceUntilIdle()
+
+        assertEquals(SummaryFilter(SummaryPeriod.CURRENT_YEAR, back = 2), asked.last())
+
+        viewModel.choose(SummaryFilter())
+        advanceUntilIdle()
+        today = LocalDate.of(2027, 2, 1)
+        viewModel.checkDate()
         advanceUntilIdle()
 
         assertEquals(SummaryFilter(), asked.last())
