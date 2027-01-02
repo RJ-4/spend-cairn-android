@@ -71,6 +71,7 @@ import io.github.rj_4.spendcairn.ui.expense.Message
 import io.github.rj_4.spendcairn.ui.expense.PeriodBar
 import io.github.rj_4.spendcairn.ui.expense.PeriodKind
 import io.github.rj_4.spendcairn.ui.expense.SearchBox
+import io.github.rj_4.spendcairn.ui.expense.highlighted
 import io.github.rj_4.spendcairn.ui.expense.Spinner
 import io.github.rj_4.spendcairn.ui.expense.periodTitle
 import io.github.rj_4.spendcairn.ui.list.LARGE_TEXT
@@ -311,7 +312,7 @@ private fun LazyListScope.sections(
             item(key = "year$year") { YearHeading(year, section.collections.size) }
         }
         items(section.collections, key = { it.id }) {
-            Line(it, year ?: state.today.year, period, largeText, onOpen)
+            Line(it, year ?: state.today.year, period, largeText, onOpen, state.filter.search)
             HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = TaxiTheme.colors.line)
         }
     }
@@ -366,6 +367,7 @@ private fun YearHeading(year: Int, count: Int) {
  * @param period what the period is called.
  * @param largeText whether the amounts go under the name.
  * @param onOpen called with its ID when the user taps it.
+ * @param search what was searched for, whose words are marked in the name.
  */
 @Composable
 private fun Line(
@@ -374,6 +376,7 @@ private fun Line(
     period: String,
     largeText: Boolean,
     onOpen: (id: String) -> Unit,
+    search: String,
 ) {
     val colors = TaxiTheme.colors
     Row(
@@ -391,7 +394,7 @@ private fun Line(
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                text = collection.name,
+                text = highlighted(collection.name, search, colors.gr),
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                 color = colors.ink,
             )

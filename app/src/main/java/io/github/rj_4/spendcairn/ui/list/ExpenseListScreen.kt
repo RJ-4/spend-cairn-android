@@ -71,6 +71,7 @@ import io.github.rj_4.spendcairn.ui.expense.DAY_AND_MONTH
 import io.github.rj_4.spendcairn.ui.expense.LoadFailed
 import io.github.rj_4.spendcairn.ui.expense.PeriodBar
 import io.github.rj_4.spendcairn.ui.expense.SearchBox
+import io.github.rj_4.spendcairn.ui.expense.highlighted
 import io.github.rj_4.spendcairn.ui.expense.periodTitle
 import io.github.rj_4.spendcairn.ui.expense.Message
 import io.github.rj_4.spendcairn.ui.expense.Spinner
@@ -230,10 +231,15 @@ internal fun ExpenseListScreen(
                                 )
                             }
                         } else {
+                            val search = state.filter.search
                             if (state.sort.byAmount) {
-                                byAmount(content.expenses, state.today, largeText, onOpen)
+                                byAmount(content.expenses, state.today, largeText, onOpen) { it, date ->
+                                    ExpenseRow(it, largeText, onOpen, date = date, search = search)
+                                }
                             } else {
-                                days(content, state.today, largeText, onOpen)
+                                days(content, state.today, largeText, onOpen) {
+                                    ExpenseRow(it, largeText, onOpen, search = search)
+                                }
                             }
                             if (content.latest.nextCursor != null) {
                                 item(key = "more") { More(content, onLoadMore, onRetryMore) }
@@ -536,6 +542,7 @@ internal fun DayHeading(date: LocalDate, total: BigDecimal?, today: LocalDate) {
  * @param alsoIn names of other collections that it is in, on the screen of a collection, or `null`.
  * @param ticked whether it is in the collection that is being filled, or `null` if the row opens
  *   the expense. With a value, the row is a checkbox and a ticked one has a tick for its badge.
+ * @param search what the list was searched for, whose words are marked in the description.
  */
 @Composable
 internal fun ExpenseRow(
@@ -545,6 +552,7 @@ internal fun ExpenseRow(
     date: String? = null,
     alsoIn: String? = null,
     ticked: Boolean? = null,
+    search: String = "",
 ) {
     val colors = TaxiTheme.colors
     val tap = if (ticked == null) {
@@ -567,7 +575,7 @@ internal fun ExpenseRow(
         if (ticked == true) TickBadge() else CategoryBadge(expense.category)
         Column(Modifier.weight(1f)) {
             Text(
-                text = expense.description,
+                text = highlighted(expense.description, search, colors.gr),
                 style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 1.25.em),
                 color = colors.ink,
             )
