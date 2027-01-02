@@ -1127,4 +1127,34 @@ class EditExpenseViewModelTest {
             server.stored.getValue(ID).collections.map { it.name },
         )
     }
+
+    /**
+     * COL-12: the delete question does not open while a new collection is being created, so that
+     * its tick is not dropped.
+     *
+     * @throws AssertionError if the question opens or the tick is missing.
+     */
+    @Test
+    fun `COL-12 no delete question while a collection is being created`() = runTest {
+        val held = CompletableDeferred<Unit>()
+        val creates = collections.onCreate
+        collections.onCreate = { id, name ->
+            held.await()
+            creates(id, name)
+        }
+        val viewModel = open()
+        viewModel.picker.startNew()
+        viewModel.picker.type("Made-up trip")
+        viewModel.picker.create()
+
+        viewModel.askToDelete()
+        assertNull(viewModel.shown().dialog)
+        held.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf("Made-up trip"),
+            viewModel.shown().form.draft.collections.map { it.name },
+        )
+    }
 }
