@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -143,7 +144,33 @@ class HomeAndListTest {
     }
 
     /**
-     * On a narrow phone with the largest font, no word of the bar breaks.
+     * The bar goes to Chat, which says that it is coming. The add button opens the form from
+     * there too, and Back goes to Home.
+     *
+     * @throws AssertionError if another screen shows.
+     */
+    @Test
+    fun chat1_theBarOpensChatWhichIsComingSoon() {
+        rule.setContent(screen)
+
+        rule.onNode(tab("Chat")).performClick()
+        rule.onNode(tab("Chat")).assertIsSelected()
+        rule.onNode(hasText("Chat") and isHeading()).assertIsDisplayed()
+        rule.onNodeWithText("Coming soon").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Profile").assertIsDisplayed()
+
+        rule.onNodeWithContentDescription("Add expense").performClick()
+        rule.onNodeWithText("Save expense").assertIsDisplayed()
+        back()
+        rule.onNodeWithText("Coming soon").assertIsDisplayed()
+        back()
+
+        rule.onNode(tab("Home")).assertIsSelected()
+    }
+
+    /**
+     * On a narrow phone with the largest font, no word of the bar breaks. The chosen word is
+     * bold, so the longest one is chosen.
      *
      * @throws AssertionError if one takes two lines.
      */
@@ -154,12 +181,12 @@ class HomeAndListTest {
                 LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f),
             ) {
                 TaxiTheme {
-                    Box(Modifier.requiredWidth(320.dp)) { BottomBar(Tab.ANALYSIS, {}, {}) }
+                    Box(Modifier.requiredWidth(320.dp)) { BottomBar(Tab.EXPENSES, {}, {}) }
                 }
             }
         }
 
-        listOf("Home", "Expenses", "Analysis").forEach { word ->
+        listOf("Home", "Expenses", "Analysis", "Chat").forEach { word ->
             val layouts = mutableListOf<TextLayoutResult>()
             rule.onNodeWithText(word, useUnmergedTree = true)
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }

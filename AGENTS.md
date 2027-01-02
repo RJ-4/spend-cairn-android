@@ -6,7 +6,7 @@ Instructions for coding agents working on `spend-cairn-android`, the Android app
 
 ## Status and layout
 
-The theme, login, the data layer for expenses, Home, which is the first screen after login, the expense list with its search, filters and sort order, the expense form, and the Analysis screen with its Breakdown, Trend and Compare tabs. A bottom bar switches between Home, the list and Analysis. Its add button opens the form for a new expense, and a tap on a row of the list the form of that expense, which can be edited and deleted there. The avatar opens Profile.
+The theme, login, the data layer for expenses, Home, which is the first screen after login, the expense list with its search, filters and sort order, the expense form, the Analysis screen with its Breakdown, Trend and Compare tabs, and a Chat tab that only says "Coming soon". A bottom bar switches between Home, the list, Analysis and Chat. Its add button opens the form for a new expense, and a tap on a row of the list the form of that expense, which can be edited and deleted there. The avatar opens Profile.
 
 All code is in `app/`, package `io.github.rj_4.spendcairn`:
 
@@ -14,12 +14,13 @@ All code is in `app/`, package `io.github.rj_4.spendcairn`:
 |---|---|
 | `java/.../data/` | Retrofit interfaces and repositories, the encrypted token store, Google sign-in, the profile (`ProfileRepository.kt`), the expense models (`Expenses.kt`), the models of the home screen and the reports (`Summary.kt`, `Breakdown.kt`, `Trend.kt`, `Comparison.kt`), amounts (`Amounts.kt`), the date in India (`Dates.kt`) and the last used payment mode (`PaymentModeStore.kt`) |
 | `java/.../ui/session/` | `SessionViewModel` and `SessionState` (login, logout, the privacy notice and what blocks the app) and their screens |
-| `java/.../ui/signedin/` | What a user who is in sees. `MainTabs` switches between Home, the list and Analysis, with the `BottomBar`, `ExpenseScreens` between them and the expense form, and `ProfileOver` between all of those and Profile. |
+| `java/.../ui/signedin/` | What a user who is in sees. `MainTabs` switches between Home, the list, Analysis and Chat, with the `BottomBar`, `ExpenseScreens` between them and the expense form, and `ProfileOver` between all of those and Profile. |
 | `java/.../ui/home/` | Home: its stones (`CategoryPile`), the panel of periods (`PeriodSheet`) and `HomeViewModel`. It reuses the list's date picker. Its texts are in `res/values/strings_home.xml`. |
 | `java/.../ui/list/` | The expense list, its sort menu (`SortButton.kt`), its filter screen and date picker, and `ExpenseListViewModel`. Its texts are in `res/values/strings_list.xml`. |
 | `java/.../ui/expense/` | What the expense screens share: names, icons and stone colours of categories and payment modes, the category badge, the top of a screen (`ScreenHeader`), the avatar that opens Profile (`ProfileButton`), what is shown while expenses are not there (`LoadingScreen.kt`), the panel of choices (`ChoiceSheet`), the days of the date pickers (`DayWords.kt`) and what makes them fit a narrow screen (`FitWidth.kt`) |
 | `java/.../ui/expenseform/` | The form for an expense: what was typed and its rules (`ExpenseDraft`), what it shows (`ExpenseFormState`), and for a new and for a stored expense a ViewModel. `EditExpenseScreen` puts the delete and "changed elsewhere" dialogs over the shared `ExpenseFormScreen`. |
 | `java/.../ui/analysis/` | The Analysis screen: its frame and bar (`AnalysisScreen.kt`), the view that its tabs share (`AnalysisViewModel`), and for each tab a screen and a ViewModel of its own, such as `BreakdownViewModel`, and the panel of months (`MonthSheet.kt`). Its texts are in `res/values/strings_analysis.xml`. |
+| `java/.../ui/chat/` | The Chat tab: its title, the avatar and a drawing with "Coming soon". Its texts are in `res/values/strings_chat.xml`. |
 | `java/.../ui/profile/` | Profile, the screen that changes the display name, the privacy notice from there and the screen that deletes the account, with `ProfileViewModel`. `SessionViewModel` sends the deletion, because it ends the session. Its texts are in `res/values/strings_profile.xml`. |
 | `java/.../ui/theme/` | Taxi colours and fonts |
 | `res/xml/network_security_config.xml` | HTTPS only. `app/src/debug/` replaces it so the test version can reach the PC. |

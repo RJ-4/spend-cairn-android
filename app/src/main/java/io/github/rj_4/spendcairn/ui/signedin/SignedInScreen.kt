@@ -24,16 +24,18 @@ import io.github.rj_4.spendcairn.data.ExpenseRepository
 import io.github.rj_4.spendcairn.data.ProfileRepository
 import io.github.rj_4.spendcairn.data.paymentModeStore
 import io.github.rj_4.spendcairn.ui.analysis.AnalysisRoute
+import io.github.rj_4.spendcairn.ui.chat.ChatScreen
 import io.github.rj_4.spendcairn.ui.expenseform.AddExpenseRoute
 import io.github.rj_4.spendcairn.ui.expenseform.EditExpenseRoute
 import io.github.rj_4.spendcairn.ui.home.HomeRoute
 import io.github.rj_4.spendcairn.ui.list.ExpenseListRoute
 import io.github.rj_4.spendcairn.ui.list.ExpenseListViewModel
+import io.github.rj_4.spendcairn.ui.list.initialOf
 import io.github.rj_4.spendcairn.ui.profile.AccountDeletion
 import io.github.rj_4.spendcairn.ui.profile.ProfileRoute
 import java.util.UUID
 
-/** Key of the shown screen, Home, the list or Analysis, in the saved state. */
+/** Key of the shown screen, Home, the list, Analysis or Chat, in the saved state. */
 private const val TAB_KEY = "tab"
 
 /** Key of whether Profile is open, in the saved state. */
@@ -43,9 +45,9 @@ private const val PROFILE_KEY = "profileOpen"
 private const val SESSION_KEY = "session"
 
 /**
- * Everything a user who is in sees. The screens of the expenses plug in here: Home, the list and
- * Analysis in [MainTabs], and the expense form over them in [ExpenseScreens]. Home is the first screen. The add
- * button of the bottom bar opens the form for a new expense, and a tap on a row of the list the
+ * Everything a user who is in sees. The main screens plug in here: Home, the list, Analysis and
+ * Chat in [MainTabs], and the expense form over them in [ExpenseScreens]. Home is the first screen.
+ * The add button of the bottom bar opens the form for a new expense, and a tap on a row of the list the
  * form of that expense. A tap on the avatar opens Profile over them.
  *
  * A ViewModel made here or below lives until the user is no longer in.
@@ -117,6 +119,14 @@ fun SignedInScreen(
                                     displayName = displayName,
                                     expenses = expenses,
                                     drafts = drafts,
+                                    onProfile = onProfile,
+                                    bottomBar = bottomBar,
+                                    modifier = modifier,
+                                )
+                            },
+                            chat = { bottomBar ->
+                                ChatScreen(
+                                    initial = initialOf(displayName),
                                     onProfile = onProfile,
                                     bottomBar = bottomBar,
                                     modifier = modifier,
@@ -236,8 +246,8 @@ private fun ProfileOver(
 }
 
 /**
- * Home, the expense list and Analysis, switched by the bottom bar. A plain state says which one.
- * The back button on the list or on Analysis goes to Home, unless that screen has something of its
+ * Home, the expense list, Analysis and Chat, switched by the bottom bar. A plain state says which
+ * one. The back button on any of them but Home goes to Home, unless that screen has something of its
  * own to close first.
  *
  * Each keeps its saved state, such as the scroll position, while the other is shown.
@@ -253,6 +263,7 @@ private fun ProfileOver(
  *   with a new filter.
  * @param list the expense list. It shows `bottomBar`.
  * @param analysis the Analysis screen. It shows `bottomBar`.
+ * @param chat the Chat screen. It shows `bottomBar`.
  */
 @Composable
 fun MainTabs(
@@ -261,6 +272,7 @@ fun MainTabs(
     home: @Composable (bottomBar: @Composable () -> Unit, showExpenses: () -> Unit) -> Unit,
     list: @Composable (bottomBar: @Composable () -> Unit) -> Unit,
     analysis: @Composable (bottomBar: @Composable () -> Unit) -> Unit,
+    chat: @Composable (bottomBar: @Composable () -> Unit) -> Unit,
 ) {
     // Survives a turned phone, the form and the end of the process, and starts at Home after a
     // logout.
@@ -279,6 +291,7 @@ fun MainTabs(
             }
             Tab.EXPENSES -> list(bottomBar)
             Tab.ANALYSIS -> analysis(bottomBar)
+            Tab.CHAT -> chat(bottomBar)
         }
     }
 }
@@ -293,7 +306,7 @@ fun MainTabs(
  *
  * Throws no exceptions.
  *
- * @param main Home, the list and Analysis. It calls `onAdd` for a new expense and `onOpen` with the ID of
+ * @param main Home, the list, Analysis and Chat. It calls `onAdd` for a new expense and `onOpen` with the ID of
  *   one to edit.
  * @param form the expense form. Its `id` is `null` for a new expense. It calls `onClose` when it
  *   is done.
