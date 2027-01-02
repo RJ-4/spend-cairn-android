@@ -6,6 +6,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -43,6 +44,29 @@ class ExpensesTest {
     @Test
     fun `CAT-1 an unchanged form sends no field, and amounts are compared by value`() {
         assertEquals(ExpenseEdit(version = 3), STORED.editTo(UNCHANGED))
+    }
+
+    /**
+     * Collections are sent only when the chosen ones differ, also when none are left.
+     *
+     * @throws AssertionError if unchanged ones are sent, or a change is not.
+     */
+    @Test
+    fun `COL-12 an edit sends the collections only when they changed`() {
+        val stored = STORED.copy(
+            collections = listOf(CollectionRef("a", "Made-up trip"), CollectionRef("b", "Repairs")),
+        )
+
+        assertNull(stored.editTo(UNCHANGED).collectionIds)
+        assertNull(stored.editTo(UNCHANGED.copy(collectionIds = listOf("b", "a"))).collectionIds)
+        assertEquals(
+            listOf("a"),
+            stored.editTo(UNCHANGED.copy(collectionIds = listOf("a"))).collectionIds,
+        )
+        assertEquals(
+            emptyList<String>(),
+            stored.editTo(UNCHANGED.copy(collectionIds = emptyList())).collectionIds,
+        )
     }
 
     /**

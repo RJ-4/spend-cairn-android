@@ -52,6 +52,7 @@ fun SessionRoute(
             name,
             viewModel.expenses,
             viewModel.profiles,
+            viewModel.collections,
             viewModel.drafts,
             installedVersion,
             viewModel::logOut,

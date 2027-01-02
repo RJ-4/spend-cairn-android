@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.rj_4.spendcairn.data.ApiFailure
+import io.github.rj_4.spendcairn.data.FakeCollectionRepository
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.FakeProfileRepository
 import io.github.rj_4.spendcairn.data.Notice
@@ -125,6 +126,7 @@ class SessionScreenTest {
                                     name,
                                     expenses,
                                     FakeProfileRepository(),
+                                    FakeCollectionRepository(expenses),
                                     drafts,
                                     "1.0.0",
                                     { tapped += "logOut" },
