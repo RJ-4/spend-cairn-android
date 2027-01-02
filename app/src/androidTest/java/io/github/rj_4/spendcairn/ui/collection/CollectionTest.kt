@@ -4,12 +4,19 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -61,13 +68,18 @@ class CollectionTest {
                 CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
                     TaxiTheme {
                         Box(Modifier.size(360.dp, 740.dp)) {
-                            CollectionRoute(
+                            // As the host does, a closed collection leaves the screen.
+                            var open by remember { mutableStateOf(true) }
+                            if (open) CollectionRoute(
                                 id = id,
                                 expenses = expenses,
                                 collections = collections,
                                 drafts = drafts,
                                 onOpen = { events += "open $it" },
-                                onClose = { events += "close" },
+                                onClose = {
+                                    events += "close"
+                                    open = false
+                                },
                                 today = { LocalDate.of(2026, 12, 23) },
                             )
                         }
@@ -139,6 +151,8 @@ class CollectionTest {
         rule.onNodeWithText("Start adding expenses").assertIsNotEnabled()
         rule.onNode(hasSetTextAction()).performTextReplacement("Made-up fair")
         rule.onNodeWithText("Start adding expenses").performClick()
+        rule.onNodeWithText("Add to Made-up fair").assertIsDisplayed()
+        rule.onNodeWithText("Done").performClick()
         rule.onNodeWithContentDescription("Edit collection").assertIsDisplayed()
         assertEquals(setOf("Made-up trip", "Made-up fair"), stored.names.values.toSet())
     }
@@ -171,5 +185,50 @@ class CollectionTest {
         assertEquals(listOf("close"), events)
         assertEquals(null, stored.names[id])
         assertEquals(setOf("lunch"), storedExpenses.stored.keys)
+    }
+
+    /** "Add more" opens the list with ticks, and each tap is saved and counted. */
+    @Test
+    fun col11TicksExpenses() {
+        val id = trip()
+        storedExpenses.put(madeUpExpense("taxi").copy(description = "Made-up taxi"))
+        show(id)
+
+        rule.onNodeWithText("Add more").performClick()
+        rule.onNode(hasText("Made-up lunch", substring = true) and isToggleable()).assertIsOn()
+        rule.onNode(hasText("Made-up taxi", substring = true) and isToggleable())
+            .assertIsOff()
+            .performClick()
+            .assertIsOn()
+
+        rule.onNodeWithText("Made-up trip, 2 expenses", substring = true).assertIsDisplayed()
+        assertEquals(setOf("lunch", "taxi"), stored.members(id).map { it.id }.toSet())
+        rule.onNodeWithText("Done").performClick()
+        scrollTo("2 expenses")
+    }
+
+    /** With the largest text the ticks and "Done" are still there. */
+    @Test
+    fun col11WorksWithLargeText() {
+        val id = trip()
+        show(id, fontScale = 2f)
+        scrollTo("Add more")
+        rule.onNodeWithText("Add more").performClick()
+
+        scrollTo("Made-up lunch")
+
+        rule.onNode(hasText("Made-up lunch", substring = true) and isToggleable()).assertIsOn()
+        rule.onNodeWithText("Done").assertIsDisplayed()
+    }
+
+    /** An empty collection says so and offers to add expenses. */
+    @Test
+    fun col2ShowsAnEmptyCollection() {
+        show(stored.put("Made-up fair").id)
+
+        rule.onNodeWithText("No expenses yet").assertIsDisplayed()
+        rule.onNodeWithText("Add expenses").performClick()
+
+        rule.onNodeWithText("Add to Made-up fair").assertIsDisplayed()
     }
 }

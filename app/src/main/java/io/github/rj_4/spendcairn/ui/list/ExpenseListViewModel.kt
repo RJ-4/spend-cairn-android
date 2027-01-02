@@ -15,6 +15,7 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,26 +34,31 @@ private const val SORT_KEY = "listSort"
 /**
  * Holds the expense list, its filter and its order. It loads the first page at the start, again
  * after every change of an expense (EXP-9), and when the screen comes back on another day. It never adds
- * anything up: the totals, also those of the days, are the server's.
+ * anything up: the totals, also those of the days, are the server's. The screen that chooses the
+ * expenses of a collection uses it too.
  *
  * Only one request runs at a time. A new first page cancels the one before, so that a late answer
  * for an old filter never replaces the answer for the new one.
  *
  * @property expenses the user's expenses.
  * @property saved saved state that logout empties. It keeps the order of the list when Android
- *   ends the process (LIST-7).
+ *   ends the process (LIST-7). `null` if the order is not to be kept, as when expenses are
+ *   chosen for a collection.
  * @param initial which expenses it first shows. The home screen gives the one it opens the list
  *   with (HOME-5).
+ * @param reloads the first page is asked for on each of its values. The screen that chooses
+ *   expenses gives one value only, so that its own ticks do not start the list again.
  * @property today gives the current date in India. Tests replace it.
  */
 class ExpenseListViewModel(
     private val expenses: ExpenseRepository,
-    private val saved: SavedStateHandle,
+    private val saved: SavedStateHandle?,
     initial: ExpenseFilter = ExpenseFilter(),
+    reloads: Flow<Int> = expenses.changes,
     private val today: () -> LocalDate = { todayInIndia() },
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(
-        ExpenseListState(today(), initial, sort = saved[SORT_KEY] ?: ExpenseSort.NEWEST),
+        ExpenseListState(today(), initial, sort = saved?.get(SORT_KEY) ?: ExpenseSort.NEWEST),
     )
 
     /** What the screens show. */
@@ -64,7 +70,7 @@ class ExpenseListViewModel(
     private var typing: Job? = null
 
     init {
-        viewModelScope.launch { expenses.changes.collect { load() } }
+        viewModelScope.launch { reloads.collect { load() } }
     }
 
     /**
@@ -182,7 +188,7 @@ class ExpenseListViewModel(
     fun sortBy(sort: ExpenseSort) {
         if (sort == state.value.sort) return
         typing?.cancel()
-        saved[SORT_KEY] = sort
+        saved?.set(SORT_KEY, sort)
         mutableState.update {
             it.copy(sort = sort, filter = it.filter.copy(search = it.typed.trim()))
         }

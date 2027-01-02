@@ -25,6 +25,9 @@ enum class CollectionStep {
 
     /** Its name, to change it, and its deletion. */
     EDIT,
+
+    /** The expense list, to choose its expenses. */
+    CHOOSE,
 }
 
 /**
@@ -71,7 +74,7 @@ class CollectionSteps(private val drafts: SavedStateHandle) {
     }
 
     /**
-     * Keeps the ID of the collection that was just created, and shows it.
+     * Keeps the ID of the collection that was just created, and goes on to choose its expenses.
      *
      * Throws no exceptions.
      *
@@ -80,7 +83,7 @@ class CollectionSteps(private val drafts: SavedStateHandle) {
     fun created(id: String) {
         drafts[CREATED_KEY] = id
         drafts.remove<String>(NEW_ID_KEY)
-        go(CollectionStep.VIEW)
+        go(CollectionStep.CHOOSE)
     }
 
     /** Closes the collection, and forgets what was typed for it. Throws no exceptions. */

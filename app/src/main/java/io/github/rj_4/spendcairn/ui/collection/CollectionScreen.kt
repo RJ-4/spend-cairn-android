@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -17,7 +18,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -25,6 +28,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.rj_4.spendcairn.R
@@ -56,6 +61,7 @@ import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
  * @param onLoadMore called when the end of the loaded expenses comes into view.
  * @param onRetryMore called to ask for a next page again.
  * @param onOpen called with the ID of the expense that the user taps.
+ * @param onAdd called when the user taps "Add more", or "Add expenses" of an empty collection.
  * @param modifier changes the size or place of the screen.
  */
 @Composable
@@ -69,6 +75,7 @@ internal fun CollectionScreen(
     onLoadMore: () -> Unit,
     onRetryMore: () -> Unit,
     onOpen: (id: String) -> Unit,
+    onAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = TaxiTheme.colors
@@ -115,13 +122,13 @@ internal fun CollectionScreen(
                         item(key = "empty") {
                             Message(
                                 title = stringResource(R.string.collection_none_title),
-                                text = "",
-                                button = null,
-                                onClick = {},
+                                text = stringResource(R.string.collection_none_text),
+                                button = stringResource(R.string.collection_add_expenses),
+                                onClick = onAdd,
                             )
                         }
                     } else {
-                        item(key = "count") { Count(details.expenseCount) }
+                        item(key = "count") { Count(details.expenseCount, onAdd) }
                         days(content.list, state.today, largeText, onOpen) { expense ->
                             ExpenseRow(
                                 expense,
@@ -144,17 +151,19 @@ internal fun CollectionScreen(
 }
 
 /**
- * How many expenses the collection has, as a heading above them.
+ * How many expenses the collection has, as a heading above them, and "Add more".
  *
  * Throws no exceptions.
  *
  * @param count the server's count.
+ * @param onAdd called when the user taps "Add more".
  */
 @Composable
-private fun Count(count: Int) {
+private fun Count(count: Int, onAdd: () -> Unit) {
     FlowRow(
         horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 6.dp),
     ) {
         Text(
             text = pluralStringResource(R.plurals.collection_expenses, count, count),
@@ -162,5 +171,15 @@ private fun Count(count: Int) {
             color = TaxiTheme.colors.ink,
             modifier = Modifier.semantics { heading() },
         )
+        TextButton(onClick = onAdd, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(
+                text = stringResource(R.string.collection_add_more),
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    textDecoration = TextDecoration.Underline,
+                ),
+                color = TaxiTheme.colors.ink,
+            )
+        }
     }
 }

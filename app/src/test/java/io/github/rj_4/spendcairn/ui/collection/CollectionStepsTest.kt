@@ -21,6 +21,7 @@ class CollectionStepsTest {
         drafts[NAME_KEY] = "Made-up trip"
 
         steps.created("id-1")
+        assertEquals(CollectionStep.CHOOSE, steps.step.value)
         steps.go(CollectionStep.EDIT)
 
         val again = CollectionSteps(

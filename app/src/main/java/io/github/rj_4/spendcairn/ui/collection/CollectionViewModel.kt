@@ -84,8 +84,32 @@ class CollectionViewModel(
 
     private var request: Job? = null
 
+    /** Whether another screen of the collection is shown over this one. */
+    private var held = false
+
+    /** Whether a change arrived while [held]. */
+    private var stale = false
+
     init {
-        viewModelScope.launch { collections.changes.collect { load() } }
+        viewModelScope.launch {
+            collections.changes.collect { if (held) stale = true else load() }
+        }
+    }
+
+    /**
+     * Keeps changes from loading while expenses are chosen, where every tick is one, and loads once
+     * afterwards if there was a change.
+     *
+     * Throws no exceptions.
+     *
+     * @param on whether to hold back.
+     */
+    fun hold(on: Boolean) {
+        held = on
+        if (!on && stale) {
+            stale = false
+            load()
+        }
     }
 
     /**

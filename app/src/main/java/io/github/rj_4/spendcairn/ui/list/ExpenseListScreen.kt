@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +74,7 @@ import io.github.rj_4.spendcairn.ui.expense.SearchBox
 import io.github.rj_4.spendcairn.ui.expense.periodTitle
 import io.github.rj_4.spendcairn.ui.expense.Message
 import io.github.rj_4.spendcairn.ui.expense.Spinner
+import io.github.rj_4.spendcairn.ui.expense.TickBadge
 import io.github.rj_4.spendcairn.ui.expense.WHOLE_DATE
 import io.github.rj_4.spendcairn.ui.expense.label
 import io.github.rj_4.spendcairn.ui.session.Corners
@@ -255,7 +257,7 @@ internal fun ExpenseListScreen(
  * @return the title.
  */
 @Composable
-private fun shownPeriod(filter: ExpenseFilter, content: ListContent): String {
+internal fun shownPeriod(filter: ExpenseFilter, content: ListContent): String {
     val answer = (content as? ListContent.Loaded)?.latest
     return periodTitle(
         filter.period.kind,
@@ -277,7 +279,7 @@ private fun shownPeriod(filter: ExpenseFilter, content: ListContent): String {
  * @param onSort called with the order that the user chooses.
  */
 @Composable
-private fun CategoriesAndSort(
+internal fun CategoriesAndSort(
     filter: ExpenseFilter,
     onFilter: () -> Unit,
     sort: ExpenseSort,
@@ -425,19 +427,23 @@ internal fun LazyListScope.days(
  * @param today the current date in India, whose year is not written.
  * @param largeText whether the amounts go under the description.
  * @param onOpen called with the ID of the expense that the user taps.
+ * @param row shows one expense with its date as written, when a screen other than the list shows it
+ *   differently.
  */
-private fun LazyListScope.byAmount(
+internal fun LazyListScope.byAmount(
     expenses: List<Expense>,
     today: LocalDate,
     largeText: Boolean,
     onOpen: (id: String) -> Unit,
+    row: @Composable (Expense, String) -> Unit =
+        { expense, date -> ExpenseRow(expense, largeText, onOpen, date = date) },
 ) {
     itemsIndexed(expenses, key = { _, expense -> expense.id }) { index, expense ->
         if (index > 0) {
             HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = TaxiTheme.colors.line)
         }
         val format = if (expense.date.year == today.year) DAY_AND_MONTH else WHOLE_DATE
-        ExpenseRow(expense, largeText, onOpen, date = format.format(expense.date))
+        row(expense, format.format(expense.date))
     }
 }
 
@@ -528,6 +534,8 @@ internal fun DayHeading(date: LocalDate, total: BigDecimal?, today: LocalDate) {
  * @param onOpen called with its ID when the user taps it.
  * @param date the expense's date as written, for a list without days, or `null`.
  * @param alsoIn names of other collections that it is in, on the screen of a collection, or `null`.
+ * @param ticked whether it is in the collection that is being filled, or `null` if the row opens
+ *   the expense. With a value, the row is a checkbox and a ticked one has a tick for its badge.
  */
 @Composable
 internal fun ExpenseRow(
@@ -536,21 +544,27 @@ internal fun ExpenseRow(
     onOpen: (id: String) -> Unit,
     date: String? = null,
     alsoIn: String? = null,
+    ticked: Boolean? = null,
 ) {
     val colors = TaxiTheme.colors
+    val tap = if (ticked == null) {
+        Modifier.clickable(
+            onClickLabel = stringResource(R.string.list_open),
+            role = Role.Button,
+        ) { onOpen(expense.id) }
+    } else {
+        Modifier.toggleable(ticked, role = Role.Checkbox) { onOpen(expense.id) }
+    }
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(
-                onClickLabel = stringResource(R.string.list_open),
-                role = Role.Button,
-            ) { onOpen(expense.id) }
+            .then(tap)
             .padding(horizontal = 18.dp)
             .heightIn(min = 56.dp)
             .padding(top = 9.dp, bottom = 7.dp),
     ) {
-        CategoryBadge(expense.category)
+        if (ticked == true) TickBadge() else CategoryBadge(expense.category)
         Column(Modifier.weight(1f)) {
             Text(
                 text = expense.description,
