@@ -26,6 +26,8 @@ import io.github.rj_4.spendcairn.data.ProfileRepository
 import io.github.rj_4.spendcairn.data.paymentModeStore
 import io.github.rj_4.spendcairn.ui.analysis.AnalysisRoute
 import io.github.rj_4.spendcairn.ui.chat.ChatScreen
+import io.github.rj_4.spendcairn.ui.collections.CollectionsRoute
+import io.github.rj_4.spendcairn.ui.expense.ExpensesTab
 import io.github.rj_4.spendcairn.ui.expenseform.AddExpenseRoute
 import io.github.rj_4.spendcairn.ui.expenseform.EditExpenseRoute
 import io.github.rj_4.spendcairn.ui.home.HomeRoute
@@ -38,6 +40,9 @@ import java.util.UUID
 
 /** Key of the shown screen, Home, the list, Analysis or Chat, in the saved state. */
 private const val TAB_KEY = "tab"
+
+/** Key of the tab of the Expenses page, in the saved state. */
+private const val EXPENSES_TAB_KEY = "expensesTab"
 
 /** Key of whether Profile is open, in the saved state. */
 private const val PROFILE_KEY = "profileOpen"
@@ -83,6 +88,9 @@ fun SignedInScreen(
     val paymentModes = remember(context) { paymentModeStore(context) }
     // Where the ViewModels of the main screens live.
     val owner = checkNotNull(LocalViewModelStoreOwner.current)
+    // The screens of one collection and of a new one are wired in here by the step that builds them.
+    val onOpenCollection: (id: String) -> Unit = { _ -> }
+    val onNewCollection: () -> Unit = {}
     SavedForThisSession(drafts) {
         ProfileOver(
             saved = drafts,
@@ -92,6 +100,7 @@ fun SignedInScreen(
                         MainTabs(
                             saved = drafts,
                             onAdd = onAdd,
+                            onNewCollection = onNewCollection,
                             home = { bottomBar, showExpenses ->
                                 HomeRoute(
                                     displayName = displayName,
@@ -106,12 +115,25 @@ fun SignedInScreen(
                                     modifier = modifier,
                                 )
                             },
-                            list = { bottomBar ->
+                            list = { bottomBar, showCollections ->
                                 ExpenseListRoute(
                                     displayName = displayName,
                                     expenses = expenses,
                                     drafts = drafts,
                                     onOpen = onOpen,
+                                    onProfile = onProfile,
+                                    bottomBar = bottomBar,
+                                    modifier = modifier,
+                                    onShowCollections = showCollections,
+                                )
+                            },
+                            collections = { bottomBar, showList ->
+                                CollectionsRoute(
+                                    displayName = displayName,
+                                    collections = collections,
+                                    drafts = drafts,
+                                    onOpen = onOpenCollection,
+                                    onShowExpenses = showList,
                                     onProfile = onProfile,
                                     bottomBar = bottomBar,
                                     modifier = modifier,
@@ -258,13 +280,19 @@ private fun ProfileOver(
  * Which of them is shown is kept in [saved], which survives the end of the process and which
  * logout empties.
  *
+ * The Expenses page has two tabs, the list and the collections (COL-4). Which of them is shown is
+ * kept in [saved] too, and each keeps its own saved state.
+ *
  * Throws no exceptions.
  *
  * @param saved saved state that logout empties.
- * @param onAdd called when the user taps the add button of the bar.
+ * @param onAdd called when the user taps the add button of the bar, except on the collections.
  * @param home the first screen. It shows `bottomBar` and calls `showExpenses` to go to the list
  *   with a new filter.
- * @param list the expense list. It shows `bottomBar`.
+ * @param list the expense list. It shows `bottomBar` and calls `showCollections` for the other tab.
+ * @param collections the list of collections. It shows `bottomBar` and calls `showExpenses` for the
+ *   other tab.
+ * @param onNewCollection called when the user taps the add button on the collections.
  * @param analysis the Analysis screen. It shows `bottomBar`.
  * @param chat the Chat screen. It shows `bottomBar`.
  */
@@ -273,7 +301,9 @@ fun MainTabs(
     saved: SavedStateHandle,
     onAdd: () -> Unit,
     home: @Composable (bottomBar: @Composable () -> Unit, showExpenses: () -> Unit) -> Unit,
-    list: @Composable (bottomBar: @Composable () -> Unit) -> Unit,
+    list: @Composable (bottomBar: @Composable () -> Unit, showCollections: () -> Unit) -> Unit,
+    collections: @Composable (bottomBar: @Composable () -> Unit, showExpenses: () -> Unit) -> Unit,
+    onNewCollection: () -> Unit,
     analysis: @Composable (bottomBar: @Composable () -> Unit) -> Unit,
     chat: @Composable (bottomBar: @Composable () -> Unit) -> Unit,
 ) {
@@ -281,18 +311,34 @@ fun MainTabs(
     // logout.
     val tabs = remember(saved) { saved.getStateFlow(TAB_KEY, Tab.HOME) }
     val tab by tabs.collectAsStateWithLifecycle()
+    val pages = remember(saved) { saved.getStateFlow(EXPENSES_TAB_KEY, ExpensesTab.EXPENSES) }
+    val page by pages.collectAsStateWithLifecycle()
+    val onCollections = tab == Tab.EXPENSES && page == ExpensesTab.COLLECTIONS
     val kept = rememberSaveableStateHolder()
-    val bottomBar: @Composable () -> Unit = { BottomBar(tab, { saved[TAB_KEY] = it }, onAdd) }
+    val bottomBar: @Composable () -> Unit = {
+        BottomBar(
+            selected = tab,
+            onSelect = { saved[TAB_KEY] = it },
+            addsCollection = onCollections,
+            onAdd = if (onCollections) onNewCollection else onAdd,
+        )
+    }
     // Before the screens, so that theirs, such as closing the filter screen, come first.
     BackHandler(enabled = tab != Tab.HOME) { saved[TAB_KEY] = Tab.HOME }
-    kept.SaveableStateProvider(tab) {
+    // The collections keep a saved state of their own, beside that of the list.
+    kept.SaveableStateProvider(if (onCollections) ExpensesTab.COLLECTIONS else tab) {
         when (tab) {
             Tab.HOME -> home(bottomBar) {
                 // A new filter starts at the top of the list.
                 kept.removeState(Tab.EXPENSES)
+                saved[EXPENSES_TAB_KEY] = ExpensesTab.EXPENSES
                 saved[TAB_KEY] = Tab.EXPENSES
             }
-            Tab.EXPENSES -> list(bottomBar)
+            Tab.EXPENSES -> if (onCollections) {
+                collections(bottomBar) { saved[EXPENSES_TAB_KEY] = ExpensesTab.EXPENSES }
+            } else {
+                list(bottomBar) { saved[EXPENSES_TAB_KEY] = ExpensesTab.COLLECTIONS }
+            }
             Tab.ANALYSIS -> analysis(bottomBar)
             Tab.CHAT -> chat(bottomBar)
         }

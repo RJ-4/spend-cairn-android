@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The list of collections, the second tab of the Expenses page -->
+    <string name="collections_tab">Collections</string>
+    <string name="collections_new">New collection</string>
+    <string name="collections_open">Open</string>
+    <string name="collections_search_hint">Search collections</string>
+    <string name="collections_sort_title">Sort collections</string>
+    <plurals name="collections_match">
+        <item quantity="one">%d collection matches</item>
+        <item quantity="other">%d collections match</item>
+    </plurals>
+    <plurals name="collections_count">
+        <item quantity="one">%d collection</item>
+        <item quantity="other">%d collections</item>
+    </plurals>
+    <plurals name="collections_expenses">
+        <item quantity="one">%d expense</item>
+        <item quantity="other">%d expenses</item>
+    </plurals>
+    <!-- %1$s is the days of its expenses, %2$s how many there are. -->
+    <string name="collections_about">%1$s, %2$s</string>
+    <string name="collections_empty_row">No expenses yet</string>
+    <!-- What the part of a collection in the period adds up to: %1$s is the amount, %2$s the period. -->
+    <string name="collections_part">%1$s in %2$s</string>
+    <string name="collections_none_title">No collections yet</string>
+    <string name="collections_none_text">Put expenses from a trip, an event or a project together. Tap + to start.</string>
+    <string name="collections_none_found_title">No collections found</string>
+    <!-- %1$s is the period. -->
+    <string name="collections_none_in_period">No collection has an expense in %1$s.</string>
+    <string name="collections_show_all_time">Show all time</string>
+    <!-- %1$s is what was searched for. -->
+    <string name="collections_no_name_matches">No collection name matches “%1$s”.</string>
+</resources>

@@ -33,7 +33,7 @@ import io.github.rj_4.spendcairn.ui.expense.ChoiceSheet
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
 
 /** What the panel calls an order. */
-private val ExpenseSort.label: Int
+internal val ExpenseSort.label: Int
     get() = when (this) {
         ExpenseSort.NEWEST -> R.string.sort_newest
         ExpenseSort.OLDEST -> R.string.sort_oldest
