@@ -101,7 +101,10 @@ internal fun ChooseRoute(
             onChoosePeriod = { choosingPeriod = true },
             onFilter = list::openFilter,
             onSort = list::sortBy,
-            onRetry = list::retry,
+            onRetry = {
+                list.retry()
+                choose.load()
+            },
             onLoadMore = list::loadMore,
             onRetryMore = list::retryMore,
         ),

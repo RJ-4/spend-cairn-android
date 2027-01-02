@@ -1095,4 +1095,36 @@ class EditExpenseViewModelTest {
         assertTrue(shown.draft.collections.isEmpty())
         assertTrue(shown.draft.expanded)
     }
+
+    /**
+     * COL-12: the expense is not saved while a new collection is being created, so that it is not
+     * saved without it.
+     *
+     * @throws AssertionError if the screen closes early or the collection is not saved.
+     */
+    @Test
+    fun `COL-12 no save while a collection is being created`() = runTest {
+        val held = CompletableDeferred<Unit>()
+        val creates = collections.onCreate
+        collections.onCreate = { id, name ->
+            held.await()
+            creates(id, name)
+        }
+        val viewModel = open()
+        viewModel.picker.startNew()
+        viewModel.picker.type("Made-up trip")
+        viewModel.picker.create()
+
+        save(viewModel)
+        assertTrue(viewModel.state is EditState.Open)
+        held.complete(Unit)
+        advanceUntilIdle()
+        save(viewModel)
+
+        assertEquals(EditState.Done, viewModel.state)
+        assertEquals(
+            listOf("Made-up trip"),
+            server.stored.getValue(ID).collections.map { it.name },
+        )
+    }
 }

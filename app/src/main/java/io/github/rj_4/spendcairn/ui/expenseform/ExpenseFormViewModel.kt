@@ -93,12 +93,13 @@ class ExpenseFormViewModel(
 
     /**
      * Saves the expense, for "Save" and "Retry". While one try runs, further taps do nothing
-     * (EXP-10). Invalid values are shown and nothing is sent (EXP-5).
+     * (EXP-10). Invalid values are shown and nothing is sent (EXP-5). Nothing happens while a new
+     * collection is being created, which the expense would be saved without (COL-12).
      *
      * Throws no exceptions.
      */
     fun save() {
-        if (state.saving || state.saved) return
+        if (state.saving || state.saved || picker.state.creating) return
         val today = todayInIndia(clock)
         state = state.tapped(today)
         if (!state.saving) return

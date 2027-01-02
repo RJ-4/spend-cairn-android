@@ -193,12 +193,14 @@ class EditExpenseViewModel(
      * Saves the changed fields, for "Save changes" and "Retry" (EXP-6). Invalid values are shown
      * and nothing is sent (EXP-5). An unchanged expense is not sent, unless an earlier save may
      * have been stored: then the user set something back, and the server says that the version has
-     * moved on.
+     * moved on. Nothing happens while a new collection is being created, which the expense would
+     * be saved without (COL-12).
      *
      * Throws no exceptions.
      */
     fun save() {
         val open = idle() ?: return
+        if (picker.state.creating) return
         val today = todayInIndia(clock)
         val form = open.form.tapped(today)
         if (!form.saving) {

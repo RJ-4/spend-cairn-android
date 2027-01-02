@@ -310,9 +310,13 @@ private fun Footer(choice: ChooseState, largeText: Boolean, onDone: () -> Unit) 
         itemVerticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
     ) {
-        if (name != null && count != null) {
-            val words =
-                pluralStringResource(R.plurals.choose_count, count.expenseCount, name, count.expenseCount)
+        if (count != null) {
+            val number = count.expenseCount
+            val words = if (name != null) {
+                pluralStringResource(R.plurals.choose_count, number, name, number)
+            } else {
+                pluralStringResource(R.plurals.choose_count_unnamed, number, number)
+            }
             Text(
                 text = buildAnnotatedString {
                     withStyle(SpanStyle(color = colors.mute, fontSize = 14.sp)) { appendLine(words) }

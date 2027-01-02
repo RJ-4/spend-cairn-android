@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -154,6 +155,7 @@ internal fun EditCollectionScreen(
 ) {
     val colors = TaxiTheme.colors
     val open = state as? EditCollectionState.Open
+    val focus = LocalFocusManager.current
     NameFrame(modifier) {
         ScreenHeader(
             stringResource(R.string.collection_edit_title),
@@ -162,7 +164,15 @@ internal fun EditCollectionScreen(
             back = true,
         ) {
             if (open != null) {
-                IconButton(onClick = onDelete, enabled = !open.saving, modifier = Modifier.size(48.dp)) {
+                IconButton(
+                    // Or the keyboard comes back when the question closes, and moves the buttons.
+                    onClick = {
+                        focus.clearFocus()
+                        onDelete()
+                    },
+                    enabled = !open.saving,
+                    modifier = Modifier.size(48.dp),
+                ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_trash),
                         contentDescription = stringResource(R.string.collection_delete_action),

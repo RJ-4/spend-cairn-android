@@ -225,7 +225,7 @@ internal fun ExpenseFormScreen(
                 focus.clearFocus()
                 onSave()
             },
-            enabled = !state.saving,
+            enabled = !state.saving && !picker.state.creating,
         )
     }
 }

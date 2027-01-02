@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -208,5 +209,43 @@ class CollectionPickerTest {
         picker.startNew()
         picker.forget()
         assertNull(picker().state.new)
+    }
+
+    /**
+     * APP-3: after a lost answer a corrected name renames the stored collection, so that only one
+     * of the two names exists.
+     *
+     * @throws AssertionError if two collections exist or the corrected one is not ticked.
+     */
+    @Test
+    fun `COL-1 a corrected name after a lost answer leaves one collection`() = runTest {
+        val picker = picker()
+        stored.answersToLose = 1
+        create(picker, "Made-up trp")
+        val id = picker.state.new!!.id
+
+        create(picker, "Made-up trip")
+
+        assertEquals(mapOf(id to "Made-up trip"), stored.names.toMap())
+        assertEquals(CollectionRef(id, "Made-up trip"), ticked.single())
+    }
+
+    /**
+     * An ID that is taken and cannot be renamed is not this user's, so the next try has another.
+     *
+     * @throws AssertionError if the ID stays.
+     */
+    @Test
+    fun `COL-1 an ID that is not the user's is replaced`() = runTest {
+        collections.onCreate = { _, _ -> ApiResult.Failure(ApiFailure.CollectionIdConflict) }
+        collections.onRename = { _, _ -> ApiResult.Failure(ApiFailure.NotFound) }
+        val picker = picker()
+        picker.startNew()
+        val first = picker.state.new!!.id
+
+        create(picker, "Made-up trip")
+
+        assertNotEquals(first, picker.state.new!!.id)
+        assertEquals(NameProblem.Other, picker.state.problem)
     }
 }

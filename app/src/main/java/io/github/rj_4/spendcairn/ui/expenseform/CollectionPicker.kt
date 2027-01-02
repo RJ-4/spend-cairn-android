@@ -11,6 +11,7 @@ import io.github.rj_4.spendcairn.data.CollectionRef
 import io.github.rj_4.spendcairn.data.CollectionRepository
 import io.github.rj_4.spendcairn.data.CollectionRow
 import io.github.rj_4.spendcairn.data.MAX_COLLECTION_NAME
+import io.github.rj_4.spendcairn.data.createOrRename
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -53,12 +54,11 @@ sealed interface NameProblem {
  * The name of a new collection, as it is being typed. It is kept in the saved state.
  *
  * @property text what was typed.
- * @property id ID that the collection gets. It stays while [sent] is the name, so that a retry
- *   after a lost answer creates one collection.
- * @property sent the name that was last sent with [id], or `null` if none was.
+ * @property id ID that the collection gets. It stays while the field is open, whatever the name,
+ *   so that a retry after a lost answer creates one collection.
  */
 @Serializable
-data class NewName(val text: String = "", val id: String, val sent: String? = null)
+data class NewName(val text: String = "", val id: String)
 
 /**
  * What the panel "Which collections?" shows.
@@ -181,11 +181,8 @@ class CollectionPicker(
             state = state.copy(problem = NameProblem.TooLong)
             return
         }
-        // Another name is another collection, so it gets another ID.
-        val id = if (new.sent == null || new.sent == name) new.id else UUID.randomUUID().toString()
-        keep(new.copy(id = id, sent = name))
         state = state.copy(creating = true, problem = null)
-        scope.launch { finish(collections.create(id, name), name) }
+        scope.launch { finish(collections.createOrRename(new.id, name), name) }
     }
 
     /**
@@ -238,17 +235,24 @@ class CollectionPicker(
                 )
                 chosen(CollectionRef(made.id, made.name))
             }
-            is ApiResult.Failure -> state = state.copy(
-                creating = false,
-                problem = when (val failure = result.failure) {
-                    ApiFailure.CollectionNameUsed -> NameProblem.Used(name)
-                    ApiFailure.CollectionLimit -> NameProblem.Limit
-                    is ApiFailure.InvalidCollection ->
-                        failure.errors["name"]?.let { NameProblem.Server(it) } ?: NameProblem.Other
-                    ApiFailure.NoConnection -> NameProblem.NoConnection
-                    else -> NameProblem.Other
-                },
-            )
+            is ApiResult.Failure -> {
+                // The ID is not this user's: the next try needs another.
+                if (result.failure == ApiFailure.NotFound) {
+                    state.new?.let { keep(it.copy(id = UUID.randomUUID().toString())) }
+                }
+                state = state.copy(
+                    creating = false,
+                    problem = when (val failure = result.failure) {
+                        ApiFailure.CollectionNameUsed -> NameProblem.Used(name)
+                        ApiFailure.CollectionLimit -> NameProblem.Limit
+                        is ApiFailure.InvalidCollection ->
+                            failure.errors["name"]?.let { NameProblem.Server(it) }
+                                ?: NameProblem.Other
+                        ApiFailure.NoConnection -> NameProblem.NoConnection
+                        else -> NameProblem.Other
+                    },
+                )
+            }
         }
     }
 

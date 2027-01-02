@@ -2,6 +2,8 @@ package io.github.rj_4.spendcairn.ui.expenseform
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasText
@@ -20,6 +22,7 @@ import io.github.rj_4.spendcairn.data.StoredCollections
 import io.github.rj_4.spendcairn.data.StoredExpenses
 import io.github.rj_4.spendcairn.ui.WithoutKeyboard
 import io.github.rj_4.spendcairn.ui.theme.TaxiTheme
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -153,5 +156,29 @@ class FormCollectionsTest {
         rule.onNodeWithText("You already have a collection called “made-up trip”.")
             .performScrollTo()
             .assertIsDisplayed()
+    }
+
+    /**
+     * "Save" is off while a new collection is being created.
+     *
+     * @throws AssertionError if it can be tapped.
+     */
+    @Test
+    fun col12_saveIsOffWhileACollectionIsCreated() {
+        val held = CompletableDeferred<Unit>()
+        val creates = collections.onCreate
+        collections.onCreate = { id, name ->
+            held.await()
+            creates(id, name)
+        }
+        openPanel()
+        rule.onNodeWithText("New collection").performScrollTo().performClick()
+        rule.onNodeWithText("Name").performTextInput("Made-up move")
+        rule.onNodeWithText("Create").performScrollTo().performClick()
+
+        rule.onNodeWithText("Save expense").assertIsNotEnabled()
+        held.complete(Unit)
+
+        rule.onNodeWithText("Save expense").assertIsEnabled()
     }
 }

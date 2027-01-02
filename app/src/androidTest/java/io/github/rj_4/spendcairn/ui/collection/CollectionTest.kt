@@ -11,9 +11,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
@@ -24,10 +27,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
+import io.github.rj_4.spendcairn.data.ApiFailure
+import io.github.rj_4.spendcairn.data.ApiResult
 import io.github.rj_4.spendcairn.data.FakeCollectionRepository
 import io.github.rj_4.spendcairn.data.FakeExpenseRepository
 import io.github.rj_4.spendcairn.data.StoredCollections
@@ -230,5 +234,32 @@ class CollectionTest {
         rule.onNodeWithText("Add expenses").performClick()
 
         rule.onNodeWithText("Add to Made-up fair").assertIsDisplayed()
+    }
+
+    /** The count and total of the server show although the name did not arrive. */
+    @Test
+    fun col11ShowsTheCountWithoutTheName() {
+        val id = trip()
+        storedExpenses.put(madeUpExpense("taxi").copy(description = "Made-up taxi"))
+        show(id)
+        rule.waitForIdle()
+        collections.onGet = { ApiResult.Failure(ApiFailure.NoConnection) }
+
+        rule.onNodeWithText("Add more").performClick()
+        rule.onNode(hasText("Made-up taxi", substring = true) and isToggleable()).performClick()
+
+        rule.onNodeWithText("2 expenses", substring = true).assertIsDisplayed()
+    }
+
+    /** The field loses the focus before the delete question, so no keyboard comes back after it. */
+    @Test
+    fun col3ClearsTheFocusBeforeTheDeleteQuestion() {
+        show(trip())
+        rule.onNodeWithContentDescription("Edit collection").performClick()
+        rule.onNode(hasSetTextAction()).performClick().assertIsFocused()
+
+        rule.onNodeWithContentDescription("Delete collection").performClick()
+
+        rule.onNode(hasSetTextAction()).assertIsNotFocused()
     }
 }
