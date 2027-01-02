@@ -234,7 +234,7 @@ private fun DeleteDialog(
  * @param failure why the delete did not work.
  */
 @Composable
-private fun DeleteProblem(failure: ApiFailure) {
+internal fun DeleteProblem(failure: ApiFailure) {
     val colors = TaxiTheme.colors
     val offline = failure == ApiFailure.NoConnection
     Row(
@@ -316,7 +316,7 @@ private fun GoneDialog(onClose: () -> Unit) {
  * @param content the words and buttons.
  */
 @Composable
-private fun Slip(
+internal fun Slip(
     title: String,
     stripe: Color,
     onDismiss: () -> Unit,
@@ -366,7 +366,7 @@ private fun Slip(
  * @param text the words.
  */
 @Composable
-private fun SlipText(text: String) {
+internal fun SlipText(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
@@ -400,6 +400,6 @@ private fun MainButton(text: String, onClick: () -> Unit) {
  * @param text the words.
  */
 @Composable
-private fun ButtonText(text: String) {
+internal fun ButtonText(text: String) {
     Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
 }

@@ -491,12 +491,14 @@ private fun Total(name: Int, amount: BigDecimal, modifier: Modifier) {
  * @param today the current date in India.
  * @param largeText whether the amounts go under the description.
  * @param onOpen called with the ID of the expense that the user taps.
+ * @param row shows one expense, when a screen other than the list shows it differently.
  */
-private fun LazyListScope.days(
+internal fun LazyListScope.days(
     list: ListContent.Loaded,
     today: LocalDate,
     largeText: Boolean,
     onOpen: (id: String) -> Unit,
+    row: @Composable (Expense) -> Unit = { ExpenseRow(it, largeText, onOpen) },
 ) {
     list.expenses.groupBy { it.date }.forEach { (date, ofDay) ->
         item(key = date.toString()) { DayHeading(date, list.dayTotals[date], today) }
@@ -504,7 +506,7 @@ private fun LazyListScope.days(
             if (index > 0) {
                 HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = TaxiTheme.colors.line)
             }
-            ExpenseRow(expense, largeText, onOpen)
+            row(expense)
         }
     }
 }
@@ -547,7 +549,7 @@ private fun LazyListScope.byAmount(
  * @param today the current date in India.
  */
 @Composable
-private fun DayHeading(date: LocalDate, total: BigDecimal?, today: LocalDate) {
+internal fun DayHeading(date: LocalDate, total: BigDecimal?, today: LocalDate) {
     val colors = TaxiTheme.colors
     val weekday = weekdayText(date)
     Row(
@@ -621,13 +623,15 @@ private fun DayHeading(date: LocalDate, total: BigDecimal?, today: LocalDate) {
  * @param largeText whether the amounts go under the description, for large text.
  * @param onOpen called with its ID when the user taps it.
  * @param date the expense's date as written, for a list without days, or `null`.
+ * @param alsoIn names of other collections that it is in, on the screen of a collection, or `null`.
  */
 @Composable
-private fun ExpenseRow(
+internal fun ExpenseRow(
     expense: Expense,
     largeText: Boolean,
     onOpen: (id: String) -> Unit,
     date: String? = null,
+    alsoIn: String? = null,
 ) {
     val colors = TaxiTheme.colors
     Row(
@@ -661,6 +665,13 @@ private fun ExpenseRow(
                 style = small(),
                 color = colors.mute,
             )
+            if (alsoIn != null) {
+                Text(
+                    text = stringResource(R.string.collection_also_in, alsoIn),
+                    style = small(),
+                    color = colors.mute,
+                )
+            }
             if (expense.pendingBackAmount.signum() > 0) PendingBack(expense.pendingBackAmount)
             if (largeText) Amounts(expense, Alignment.Start)
         }
@@ -736,7 +747,7 @@ private fun Amounts(expense: Expense, alignment: Alignment.Horizontal) {
  * @param onRetryMore called when the user taps "Retry".
  */
 @Composable
-private fun More(list: ListContent.Loaded, onLoadMore: () -> Unit, onRetryMore: () -> Unit) {
+internal fun More(list: ListContent.Loaded, onLoadMore: () -> Unit, onRetryMore: () -> Unit) {
     val failure = list.moreFailure
     if (failure == null) {
         // Once per page: the cursor changes when the page arrives.

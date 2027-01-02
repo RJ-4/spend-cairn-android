@@ -67,10 +67,11 @@ private val END = 12.dp
  * Throws no exceptions.
  *
  * @param categories the server's categories, largest first. None shows nothing.
- * @param onCategory called with the category that the user taps.
+ * @param onCategory called with the category that the user taps, or `null` if a tap does nothing,
+ *   as on the screen of a collection. TalkBack then reads each row as plain text.
  */
 @Composable
-internal fun CategoryPile(categories: List<CategoryAmount>, onCategory: (Category) -> Unit) {
+internal fun CategoryPile(categories: List<CategoryAmount>, onCategory: ((Category) -> Unit)?) {
     if (categories.isEmpty()) return
     val colors = TaxiTheme.colors
     // Hind is tall. Material only lets a line be higher than the font, so without this mode the
@@ -114,7 +115,7 @@ internal fun CategoryPile(categories: List<CategoryAmount>, onCategory: (Categor
                     rowHeight = if (row >= last - 1) BOTTOM_ROW else ROW,
                     place = row,
                     order = index,
-                    onClick = { onCategory(category) },
+                    onClick = onCategory?.let { { it(category) } },
                 )
             }
             Box(Modifier.fillMaxWidth().height(14.dp).background(colors.gr))
@@ -137,7 +138,7 @@ internal fun CategoryPile(categories: List<CategoryAmount>, onCategory: (Categor
  * @param rowHeight least height of the row.
  * @param place how many rows are above this one, which picks the shape and the shift to a side.
  * @param order when TalkBack reads the row: 0 first.
- * @param onClick called when the user taps the row.
+ * @param onClick called when the user taps the row, or `null` if it is not a button.
  */
 @Composable
 private fun Stone(
@@ -151,21 +152,27 @@ private fun Stone(
     rowHeight: Dp,
     place: Int,
     order: Int,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
 ) {
     val colors = TaxiTheme.colors
     val tone = category.tone(colors)
     // The design has no Insurance. Its stone has the shield of the category.
     val shield = if (category == Category.INSURANCE) painterResource(category.icon) else null
+    val tap = if (onClick == null) {
+        // Without a button around them, the name and the amount would be read apart.
+        Modifier.semantics(mergeDescendants = true) {}
+    } else {
+        Modifier.clickable(
+            onClickLabel = stringResource(R.string.home_show_category),
+            role = Role.Button,
+            onClick = onClick,
+        )
+    }
     Box(
         contentAlignment = Alignment.CenterStart,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(
-                onClickLabel = stringResource(R.string.home_show_category),
-                role = Role.Button,
-                onClick = onClick,
-            )
+            .then(tap)
             .semantics { traversalIndex = order.toFloat() }
             .drawBehind {
                 val full = pileWidth.toPx()

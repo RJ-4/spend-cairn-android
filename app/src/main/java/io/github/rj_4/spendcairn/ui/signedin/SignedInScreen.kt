@@ -26,6 +26,9 @@ import io.github.rj_4.spendcairn.data.ProfileRepository
 import io.github.rj_4.spendcairn.data.paymentModeStore
 import io.github.rj_4.spendcairn.ui.analysis.AnalysisRoute
 import io.github.rj_4.spendcairn.ui.chat.ChatScreen
+import io.github.rj_4.spendcairn.ui.collection.CollectionOver
+import io.github.rj_4.spendcairn.ui.collection.CollectionRoute
+import io.github.rj_4.spendcairn.ui.collection.rememberCollectionHost
 import io.github.rj_4.spendcairn.ui.expenseform.AddExpenseRoute
 import io.github.rj_4.spendcairn.ui.expenseform.EditExpenseRoute
 import io.github.rj_4.spendcairn.ui.home.HomeRoute
@@ -87,55 +90,73 @@ fun SignedInScreen(
         ProfileOver(
             saved = drafts,
             main = { onProfile ->
+                // Above the form, so that an open collection keeps its place under it.
+                val collectionHost = rememberCollectionHost(drafts)
                 ExpenseScreens(
                     main = { onAdd, onOpen ->
-                        MainTabs(
-                            saved = drafts,
-                            onAdd = onAdd,
-                            home = { bottomBar, showExpenses ->
-                                HomeRoute(
-                                    displayName = displayName,
+                        CollectionOver(
+                            host = collectionHost,
+                            collection = { id, onClose ->
+                                CollectionRoute(
+                                    id = id,
                                     expenses = expenses,
-                                    onAdd = onAdd,
-                                    onCategory = { filter ->
-                                        filterList(owner, expenses, drafts, filter)
-                                        showExpenses()
-                                    },
-                                    onProfile = onProfile,
-                                    bottomBar = bottomBar,
-                                    modifier = modifier,
-                                )
-                            },
-                            list = { bottomBar ->
-                                ExpenseListRoute(
-                                    displayName = displayName,
-                                    expenses = expenses,
+                                    collections = collections,
                                     drafts = drafts,
                                     onOpen = onOpen,
-                                    onProfile = onProfile,
-                                    bottomBar = bottomBar,
+                                    onClose = onClose,
                                     modifier = modifier,
                                 )
                             },
-                            analysis = { bottomBar ->
-                                AnalysisRoute(
-                                    displayName = displayName,
-                                    expenses = expenses,
-                                    drafts = drafts,
-                                    onProfile = onProfile,
-                                    bottomBar = bottomBar,
-                                    modifier = modifier,
-                                )
-                            },
-                            chat = { bottomBar ->
-                                ChatScreen(
-                                    initial = initialOf(displayName),
-                                    onProfile = onProfile,
-                                    bottomBar = bottomBar,
-                                    modifier = modifier,
-                                )
-                            },
-                        )
+                        ) { onOpenCollection, onNewCollection ->
+                            // The list of collections calls these two.
+                            MainTabs(
+                                saved = drafts,
+                                onAdd = onAdd,
+                                home = { bottomBar, showExpenses ->
+                                    HomeRoute(
+                                        displayName = displayName,
+                                        expenses = expenses,
+                                        onAdd = onAdd,
+                                        onCategory = { filter ->
+                                            filterList(owner, expenses, drafts, filter)
+                                            showExpenses()
+                                        },
+                                        onProfile = onProfile,
+                                        bottomBar = bottomBar,
+                                        modifier = modifier,
+                                    )
+                                },
+                                list = { bottomBar ->
+                                    ExpenseListRoute(
+                                        displayName = displayName,
+                                        expenses = expenses,
+                                        drafts = drafts,
+                                        onOpen = onOpen,
+                                        onProfile = onProfile,
+                                        bottomBar = bottomBar,
+                                        modifier = modifier,
+                                    )
+                                },
+                                analysis = { bottomBar ->
+                                    AnalysisRoute(
+                                        displayName = displayName,
+                                        expenses = expenses,
+                                        drafts = drafts,
+                                        onProfile = onProfile,
+                                        bottomBar = bottomBar,
+                                        modifier = modifier,
+                                    )
+                                },
+                                chat = { bottomBar ->
+                                    ChatScreen(
+                                        initial = initialOf(displayName),
+                                        onProfile = onProfile,
+                                        bottomBar = bottomBar,
+                                        modifier = modifier,
+                                    )
+                                },
+                            )
+                        }
                     },
                     form = { id, onClose ->
                         if (id == null) {
